@@ -741,6 +741,7 @@ return [
     'BcPermission' => [
         'defaultAllows' => [
             '/baser/admin',
+            '/baser/admin/',
             '/baser/admin/baser-core/users/login',
             '/baser/admin/baser-core/users/login_code',
             '/baser/admin/baser-core/users/logout',
