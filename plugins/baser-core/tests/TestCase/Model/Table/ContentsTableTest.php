@@ -110,7 +110,29 @@ class ContentsTableTest extends BcTestCase
         foreach($validator->getIterator() as $key => $value) {
             $fields[] = $key;
         }
-        $this->assertEquals(['id', 'site_id', 'parent_id', 'name', 'title', 'eyecatch', 'self_publish_begin', 'self_publish_end', 'created_date', 'modified_date'], $fields);
+        $this->assertEquals(['id', 'site_id', 'parent_id', 'name', 'title', 'eyecatch', 'self_publish_begin', 'self_publish_end', 'created_date', 'modified_date', 'plugin', 'type'], $fields);
+    }
+
+    /**
+     * test registeredContentType
+     * 新規作成時、プラグインと種類が登録済みのコンテンツの種類か確かめる
+     */
+    public function testRegisteredContentType()
+    {
+        $base = ['site_id' => 1, 'parent_id' => 1, 'name' => 'test-type', 'title' => 'test', 'created_date' => '2026-11-30 00:00:00'];
+        $content = $this->Contents->newEntity($base + ['plugin' => 'BaserCore', 'type' => 'Page']);
+        $this->assertArrayNotHasKey('plugin', $content->getErrors());
+        $this->assertArrayNotHasKey('type', $content->getErrors());
+
+        $message = 'コンテンツのプラグインまたは種類に不正な値が指定されています。';
+        $content = $this->Contents->newEntity($base + ['plugin' => "BcContentLink<script>", 'type' => 'ContentLink']);
+        $this->assertSame($message, $content->getError('plugin')['registeredContentType']);
+        $content = $this->Contents->newEntity($base + ['plugin' => 'BaserCore', 'type' => "Page'"]);
+        $this->assertSame($message, $content->getError('type')['registeredContentType']);
+        $content = $this->Contents->newEntity($base + ['plugin' => 'BaserCore.Page', 'type' => 'Page']);
+        $this->assertSame($message, $content->getError('plugin')['registeredContentType']);
+        $content = $this->Contents->newEntity($base + ['plugin' => ['BaserCore'], 'type' => 'Page']);
+        $this->assertNotEmpty($content->getError('plugin'));
     }
 
     /**
@@ -856,8 +878,7 @@ class ContentsTableTest extends BcTestCase
     public function testCreateContent()
     {
         $content = ['title' => 'hoge', 'parent_id' => 1, 'site_id' => 1, 'url' => '/hoge'];
-        // $type = 'ContentFolder';
-        $type = 'Contents';
+        $type = 'ContentFolder';
         $result = $this->Contents->createContent($content, 'BaserCore', $type);
 
         $this->assertEquals($content['title'], $result->title);

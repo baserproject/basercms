@@ -241,7 +241,37 @@ class ContentsTable extends AppTable
                 ]
             ])
             ->notEmptyDateTime('modified_date', __d('baser_core', '更新日が空になってます。'), 'update');
+        // 新規作成時、プラグインと種類が登録済みのコンテンツの種類か確かめる
+        // （不正な値で保存されると、以後そのコンテンツの操作がエラーになるため）
+        foreach(['plugin', 'type'] as $field) {
+            $validator->add($field, 'registeredContentType', [
+                'rule' => [$this, 'registeredContentType'],
+                'on' => 'create',
+                'message' => __d('baser_core', 'コンテンツのプラグインまたは種類に不正な値が指定されています。')
+            ]);
+        }
         return $validator;
+    }
+
+    /**
+     * プラグインと種類の組み合わせが、登録済みのコンテンツの種類かどうか
+     *
+     * @param mixed $value
+     * @param array $context
+     * @return bool
+     * @checked
+     * @noTodo
+     * @unitTest
+     */
+    public function registeredContentType($value, array $context): bool
+    {
+        $plugin = $context['data']['plugin'] ?? null;
+        $type = $context['data']['type'] ?? null;
+        // プラグインの指定がない場合は確かめない
+        if ($plugin === null) return true;
+        if (!is_string($plugin) || !is_string($type)) return false;
+        $items = Configure::read('BcContents.items');
+        return isset($items[$plugin][$type]);
     }
 
     /**
