@@ -99,6 +99,12 @@ $fullUrl = $this->BcBaser->getContentsUrl(
     <?php echo $this->BcTime->format($post->posted, 'yyyy-MM-dd'); ?>
   </td>
 
+  <?php if ($post->blog_content->pinned_post_enabled): ?>
+    <td class="bca-table-listup__tbody-td"><?php // 先頭固定 ?>
+      <?php echo $post->pinned ? __d('baser_core', '固定') : '' ?>
+    </td>
+  <?php endif ?>
+
   <?php echo $this->BcListTable->dispatchShowRow($post) ?>
 
   <td class="row-tools bca-table-listup__tbody-td bca-table-listup__tbody-td--actions"><?php // アクション ?>
