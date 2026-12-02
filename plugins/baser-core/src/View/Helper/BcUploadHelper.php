@@ -17,6 +17,7 @@ use Cake\Utility\Hash;
 use Cake\Utility\Inflector;
 use Cake\View\Helper;
 use Cake\ORM\TableRegistry;
+use Cake\Routing\Asset;
 use BaserCore\Utility\BcUtil;
 use BaserCore\Annotation\NoTodo;
 use BaserCore\Error\BcException;
@@ -453,10 +454,10 @@ class BcUploadHelper  extends Helper
 
                     if ($fileExists || $options['force']) {
                         if ($check && !$mostSizeExists) {
-                            $mostSizeUrl = $fileUrl . $subdir . $imgPrefix . $basename . $imgSuffix . '.' . $ext . '?' . rand();
+                            $mostSizeUrl = $fileUrl . $subdir . $imgPrefix . $basename . $imgSuffix . '.' . $ext;
                             $mostSizeExists = true;
                         } elseif (!$mostSizeExists && !$maxSizeExists) {
-                            $maxSizeUrl = $fileUrl . $subdir . $imgPrefix . $basename . $imgSuffix . '.' . $ext . '?' . rand();
+                            $maxSizeUrl = $fileUrl . $subdir . $imgPrefix . $basename . $imgSuffix . '.' . $ext;
                             $maxSizeExists = true;
                         }
                     }
@@ -464,11 +465,18 @@ class BcUploadHelper  extends Helper
             }
 
             if (!isset($mostSizeUrl)) {
-                $mostSizeUrl = $fileUrl . $fileName . '?' . rand();
+                $mostSizeUrl = $fileUrl . $fileName;
             }
             if (!isset($maxSizeUrl)) {
-                $maxSizeUrl = $fileUrl . $fileName . '?' . rand();
+                $maxSizeUrl = $fileUrl . $fileName;
             }
+        }
+
+        if ($fileName != $options['noimage'] && !$options['tmp']) {
+            // 画像を差し替えたときだけ URL が変わるよう、乱数ではなくファイルの更新日時を付ける（CakePHP の Asset.timestamp と同じ仕組み）
+            // サイトの Asset.timestamp の設定に関係なく付ける（差し替えた画像が古いまま表示されないように）
+            $mostSizeUrl = Asset::assetTimestamp($mostSizeUrl, 'force');
+            $maxSizeUrl = Asset::assetTimestamp($maxSizeUrl, 'force');
         }
 
         $output = $options['output'];
