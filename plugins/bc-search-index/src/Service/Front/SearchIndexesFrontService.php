@@ -20,6 +20,7 @@ use BaserCore\Annotation\UnitTest;
 use Cake\Datasource\Paging\PaginatedInterface;
 use Cake\Datasource\ResultSetInterface;
 use Cake\Http\ServerRequest;
+use Cake\ORM\TableRegistry;
 
 /**
  * SearchIndexesFrontService
@@ -50,12 +51,17 @@ class SearchIndexesFrontService extends SearchIndexesService implements SearchIn
         $currentSiteId = $request->getAttribute('currentSite')->id;
         $frontForm = new SearchIndexesFrontForm();
         $frontForm->setData($request->getQuery());
+        // 公開側なので、公開中のフォルダだけにする（親フォルダの公開状態は status・publish_begin・publish_end に反映されている）
+        $contentsTable = TableRegistry::getTableLocator()->get('BaserCore.Contents');
         return [
             'searchIndexes' => $searchIndexes,
             'query' => $this->parseQuery($request->getQuery('q')),
             'contentFolders' => $contentsService->getContentFolderList(
                 $currentSiteId,
-                ['excludeId' => $contentsService->getSiteRoot($currentSiteId)['id']]
+                [
+                    'excludeId' => $contentsService->getSiteRoot($currentSiteId)['id'],
+                    'conditions' => $contentsTable->getConditionAllowPublish()
+                ]
             ),
             'searchIndexesFront' => $frontForm
         ];
