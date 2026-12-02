@@ -731,6 +731,49 @@ class BcDatabaseServiceTest extends BcTestCase
         $file->delete();
     }
     /**
+     * test writeCsv
+     * 一度に読み込む行数（chunk）より多い行を、重複・欠落なく書き出す
+     * @return void
+     */
+    public function test_writeCsv_chunk()
+    {
+        for($i = 1; $i <= 5; $i++) {
+            ContentFactory::make([
+                'id' => 100 + $i,
+                'name' => 'chunk' . $i,
+                'type' => 'Page',
+                'entity_id' => $i,
+                'title' => 'チャンク' . $i,
+                'lft' => $i * 2,
+                'rght' => $i * 2 + 1,
+            ])->persist();
+        }
+        $path = TMP . 'contents_chunk.csv';
+        $this->BcDatabaseService->writeCsv('contents', [
+            'path' => $path,
+            'encoding' => 'UTF-8',
+            'chunk' => 2,
+        ]);
+        $rs = $this->BcDatabaseService->loadCsvToArray($path);
+        $this->assertEquals([101, 102, 103, 104, 105], array_map('intval', array_column($rs, 'id')));
+        $this->assertEquals('チャンク5', $rs[4]['title']);
+
+        // 行が無いテーブルでも、ヘッダだけを書き出す
+        $this->BcDatabaseService->truncate('contents');
+        $this->BcDatabaseService->writeCsv('contents', [
+            'path' => $path,
+            'encoding' => 'UTF-8',
+            'chunk' => 2,
+        ]);
+        $lines = file($path, FILE_IGNORE_NEW_LINES);
+        $this->assertCount(1, $lines);
+        $this->assertStringContainsString('"id"', $lines[0]);
+
+        $file = new BcFile($path);
+        $file->delete();
+    }
+
+    /**
      * test _dbEncToPhp
      * @param $value
      * @param $expected
