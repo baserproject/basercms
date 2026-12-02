@@ -143,7 +143,7 @@ class BcContentsRoute extends Route
     public function getParams($requestUrl, $entryUrl, $plugin, $type, $entityId, $alias)
     {
         $ext = '';
-        if(preg_match('/([^.]+)\.([^.]+)$/', $requestUrl, $matches)) {
+        if(preg_match('/^(.+)\.([^.\/]+)$/', $requestUrl, $matches)) {
             $requestUrl = $matches[1];
             $ext = $matches[2];
         }
