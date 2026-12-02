@@ -67,7 +67,32 @@ class BcContentsRouteTest extends BcTestCase
      */
     public function testGetParams()
     {
-        $this->markTestIncomplete('このテストは、まだ実装されていません。');
+        // 名前付きパラメーター
+        $result = $this->BcContentsRoute->getParams('/service/contact/index/user_id:abc/event_name:def', '/service/contact/', 'BcMail', 'MailContent', 1, null);
+        $this->assertEquals('index', $result['action']);
+        $this->assertEquals(['user_id' => 'abc', 'event_name' => 'def'], $result['named']);
+        $this->assertArrayNotHasKey('_ext', $result);
+
+        // 途中の階層に「.」がある場合、拡張子とみなさない
+        $result = $this->BcContentsRoute->getParams('/service/contact/index/user_id:MTg./event_name:abc', '/service/contact/', 'BcMail', 'MailContent', 1, null);
+        $this->assertEquals('index', $result['action']);
+        $this->assertEquals(['user_id' => 'MTg.', 'event_name' => 'abc'], $result['named']);
+        $this->assertArrayNotHasKey('_ext', $result);
+
+        $result = $this->BcContentsRoute->getParams('/news/archives/category/a.b/2', '/news/', 'BcBlog', 'BlogContent', 1, null);
+        $this->assertEquals('archives', $result['action']);
+        $this->assertEquals(['category', 'a.b', '2'], $result['pass']);
+        $this->assertArrayNotHasKey('_ext', $result);
+
+        // 最後の階層の拡張子
+        $result = $this->BcContentsRoute->getParams('/news/index.rss', '/news/', 'BcBlog', 'BlogContent', 1, null);
+        $this->assertEquals('index', $result['action']);
+        $this->assertEquals('rss', $result['_ext']);
+
+        $result = $this->BcContentsRoute->getParams('/news/archives/1.html', '/news/', 'BcBlog', 'BlogContent', 1, null);
+        $this->assertEquals('archives', $result['action']);
+        $this->assertEquals(['1'], $result['pass']);
+        $this->assertEquals('html', $result['_ext']);
     }
 
     /**
