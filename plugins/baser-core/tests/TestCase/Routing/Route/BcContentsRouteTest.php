@@ -84,6 +84,12 @@ class BcContentsRouteTest extends BcTestCase
         $this->assertEquals(['category', 'a.b', '2'], $result['pass']);
         $this->assertArrayNotHasKey('_ext', $result);
 
+        // 途中の階層に「.」があり、最後の階層に拡張子がある場合
+        $result = $this->BcContentsRoute->getParams('/news/archives/category/a.b/1.rss', '/news/', 'BcBlog', 'BlogContent', 1, null);
+        $this->assertEquals('archives', $result['action']);
+        $this->assertEquals(['category', 'a.b', '1'], $result['pass']);
+        $this->assertEquals('rss', $result['_ext']);
+
         // 最後の階層の拡張子
         $result = $this->BcContentsRoute->getParams('/news/index.rss', '/news/', 'BcBlog', 'BlogContent', 1, null);
         $this->assertEquals('index', $result['action']);
