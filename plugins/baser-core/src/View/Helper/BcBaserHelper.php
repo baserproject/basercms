@@ -2603,7 +2603,7 @@ class BcBaserHelper extends Helper
             return;
         }
         if ($canonicalUrl) {
-            $this->_View->assign('meta',
+            $this->_View->append('meta',
                 $this->BcHtml->meta('canonical',
                     $this->getUrl($canonicalUrl, true),
                     [
@@ -2637,7 +2637,7 @@ class BcBaserHelper extends Helper
         $url = preg_replace('/\.html$/', '', $url);
         $url = preg_replace('/\/page:1$/', '', $url);
         $url = preg_replace('/\\/index$/', '/', $url);
-        $view->assign('meta',
+        $view->append('meta',
             $this->BcHtml->meta('canonical',
                 $this->getUrl($url, true),
                 [
@@ -2671,7 +2671,7 @@ class BcBaserHelper extends Helper
             $request->getAttribute('currentSite')->id
         )]));
 
-        $view->assign('meta',
+        $view->append('meta',
             $this->BcHtml->meta('alternate',
                 null,
                 [
