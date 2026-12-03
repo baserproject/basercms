@@ -697,6 +697,52 @@ class BlogPostsToolTest extends BcTestCase
     }
 
     /**
+     * addBlogPost に pinned を渡すと、保存された記事の pinned が true になる
+     */
+    public function testAddBlogPostWithPinned()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        ContentFactory::make([
+            'name' => 'news',
+            'type' => 'BlogContent',
+            'plugin' => 'BcBlog',
+            'site_id' => 1,
+            'entity_id' => 1000,
+        ])->persist();
+        BlogContentFactory::make(['id' => 1000])->persist();
+
+        $result = $this->BlogPostsTool->addBlogPost(
+            title: '固定記事',
+            detail: '詳細',
+            blogContent: 'news',
+            pinned: true,
+            loginUserId: 1
+        );
+        $this->assertArrayHasKey('id', $result);
+        $entity = $this->getTableLocator()->get('BcBlog.BlogPosts')->get($result['id']);
+        $this->assertTrue($entity->pinned);
+    }
+
+    /**
+     * editBlogPost で pinned を指定すると更新され、省略すると値が変わらない
+     */
+    public function testEditBlogPostPinned()
+    {
+        $this->makeBlogPostWithEyeCatch('existing.jpg');
+        $table = $this->getTableLocator()->get('BcBlog.BlogPosts');
+
+        $this->BlogPostsTool->editBlogPost(id: 1, pinned: true);
+        $this->assertTrue($table->get(1)->pinned);
+
+        // 省略時は変わらない
+        $this->BlogPostsTool->editBlogPost(id: 1, title: '変更後タイトル');
+        $this->assertTrue($table->get(1)->pinned);
+
+        $this->BlogPostsTool->editBlogPost(id: 1, pinned: false);
+        $this->assertFalse($table->get(1)->pinned);
+    }
+
+    /**
      * eye_catch を明示的に設定したブログ記事（ID:1）を用意する
      *
      * BlogPostsAdminServiceScenario と同等の前提データを、eye_catch 付きで

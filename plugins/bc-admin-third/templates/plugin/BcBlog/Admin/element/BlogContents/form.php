@@ -281,6 +281,17 @@ use Cake\Routing\Router;
           <?php echo $this->BcAdminForm->error('use_content') ?>
         </td>
       </tr>
+      <tr>
+        <th class="col-head bca-form-table__label">
+          <?php echo $this->BcAdminForm->label('pinned_post_enabled', __d('baser_core', '記事の先頭固定')) ?>
+        </th>
+        <td class="col-input bca-form-table__input">
+          <?php echo $this->BcAdminForm->control('pinned_post_enabled', ['type' => 'checkbox', 'label' => __d('baser_core', '利用する')]) ?>
+          <i class="bca-icon--question-circle bca-help"></i>
+          <div class="bca-helptext"><?php echo __d('baser_core', '利用すると、記事編集画面で「先頭固定」を指定した記事を、このブログの一覧の先頭に表示します。') ?></div>
+          <?php echo $this->BcAdminForm->error('pinned_post_enabled') ?>
+        </td>
+      </tr>
       <?php echo $this->BcAdminForm->dispatchAfterForm('option') ?>
     </table>
   </div>

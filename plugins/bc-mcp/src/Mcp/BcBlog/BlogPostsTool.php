@@ -78,6 +78,7 @@ class BlogPostsTool extends BaseMcpTool
                         'publishBegin' => ['type' => 'string', 'format' => 'date-time', 'description' => '公開開始日時（省略時はなし）'],
                         'publishEnd' => ['type' => 'string', 'format' => 'date-time', 'description' => '公開終了日時（省略時はなし）'],
                         'eyeCatch' => ['type' => 'string', 'description' => 'アイキャッチ画像。外部画像URLを直接指定'],
+                        'pinned' => ['type' => 'boolean', 'description' => '一覧の先頭に固定するか（省略時はfalse）'],
                     ],
                     'required' => ['title', 'detail']
                 ]
@@ -104,6 +105,7 @@ class BlogPostsTool extends BaseMcpTool
                         'publishBegin' => ['type' => 'string', 'format' => 'date-time', 'description' => '公開開始日時'],
                         'publishEnd' => ['type' => 'string', 'format' => 'date-time', 'description' => '公開終了日時'],
                         'eyeCatch' => ['type' => 'string', 'description' => 'アイキャッチ画像。外部画像URLを直接指定'],
+                        'pinned' => ['type' => 'boolean', 'description' => '一覧の先頭に固定するか'],
                     ],
                     'required' => ['id']
                 ]
@@ -167,7 +169,8 @@ class BlogPostsTool extends BaseMcpTool
         ?string $publishBegin = null,
         ?string $publishEnd = null,
         ?string $eyeCatch = null,
-        ?int $loginUserId = null
+        ?int $loginUserId = null,
+        ?bool $pinned = false
     ): array
     {
         // 認証済みの操作者はリクエストのコンテキストから解決する
@@ -185,6 +188,7 @@ class BlogPostsTool extends BaseMcpTool
             $publishBegin,
             $publishEnd,
             $eyeCatch,
+            $pinned,
             $loginUserId
         ) {
             // 必須パラメータのチェック
@@ -210,6 +214,7 @@ class BlogPostsTool extends BaseMcpTool
                 'posted' => $posted ?? date('Y-m-d H:i:s'),
                 'publish_begin' => $publishBegin,
                 'publish_end' => $publishEnd,
+                'pinned' => (bool)$pinned,
             ];
 
             // アイキャッチ画像の処理
@@ -266,7 +271,8 @@ class BlogPostsTool extends BaseMcpTool
         ?string $publishBegin = null,
         ?string $publishEnd = null,
         ?string $eyeCatch = null,
-        ?int $loginUserId = null
+        ?int $loginUserId = null,
+        ?bool $pinned = null
     ): array
     {
         // 認証済みの操作者はリクエストのコンテキストから解決する
@@ -285,6 +291,7 @@ class BlogPostsTool extends BaseMcpTool
             $publishBegin,
             $publishEnd,
             $eyeCatch,
+            $pinned,
             $loginUserId
         ) {
             // 必須パラメータのチェック
@@ -314,6 +321,7 @@ class BlogPostsTool extends BaseMcpTool
             if ($posted !== null) $data['posted'] = $posted;
             if ($publishBegin !== null) $data['publish_begin'] = $publishBegin;
             if ($publishEnd !== null) $data['publish_end'] = $publishEnd;
+            if ($pinned !== null) $data['pinned'] = $pinned;
 
             // アイキャッチ画像の処理
             if ($eyeCatch !== null) {

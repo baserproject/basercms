@@ -161,6 +161,7 @@ class BlogFrontService implements BlogFrontServiceInterface
         )->toArray());
         // Request のカレンドコンテンツを書き換え
         $controller->setRequest($controller->getRequest()->withAttribute('currentContent', $blogContent->content));
+        // 制限: 固定判定は DB の pinned_post_enabled も参照するため、プレビューでは OFF への変更は即反映されるが、ON への変更は保存後に反映される
         /* @var BlogContent $blogContent */
         $controller->set($this->getViewVarsForIndex(
             $controller->getRequest(),
@@ -168,7 +169,8 @@ class BlogFrontService implements BlogFrontServiceInterface
             $controller->paginate($this->BlogPostsService->getIndex([
                 'blog_content_id' => $blogContent->id,
                 'limit' => $blogContent->list_count,
-                'status' => 'publish'
+                'status' => 'publish',
+                'usePinned' => (bool)$blogContent->pinned_post_enabled
             ]))
         ));
         $controller->viewBuilder()->setTemplate($this->getIndexTemplate($blogContent));
