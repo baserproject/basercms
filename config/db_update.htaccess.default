@@ -1,0 +1,35 @@
+# データベースのみアップデートの画面（/baser/update）を IP アドレスで制限するための .htaccess の見本
+#
+# ■ これは見本です（このままでは効きません）
+#   IP アドレスによる制限をかけたい Apache のサイトだけが、webroot/baser/update/ フォルダを作り、
+#   このファイルを「.htaccess」という名前で置いてください。
+#   （例：webroot/baser/update/.htaccess）
+#   ※ フォルダを置くと、nginx など .htaccess を読み込まないサーバーでは /baser/update が 403 になることがあります。
+#     Apache 以外では置かないでください。
+#
+# ■ 用途
+#   管理画面が使えないときの非常口として、config/db_update_key.php を置いてから 2 時間だけ使える画面です。
+#   （アップデートが成功するとキーは使えなくなります）
+#   この画面へのアクセスを IP アドレスで制限できるよう、実際のフォルダとしてこのファイルを置きます。
+#   リクエストはこのファイルの設定で baserCMS（webroot/index.php）に渡されます。
+#
+# ■ IP アドレスで制限する場合
+#   下の「#Require ip」の行の先頭の # を外し、許可する IP アドレスに書き換えてください。
+#   複数ある場合は、スペース区切りで並べるか、行を増やしてください。
+#   制限を外す場合は、行の先頭に # を付けてコメントアウトに戻してください。
+#
+# ■ 注意
+#   ・BASER_CORE_PREFIX を変更している場合は、フォルダ名（baser）も同じ値に変更してください。
+#     フォルダ名が合っていないと、IP アドレスによる制限が効きません。
+#   ・この設定は Apache の .htaccess でのみ有効です。
+#     nginx など .htaccess を読み込まないサーバーでは効かないため、サーバー側の設定で制限してください。
+#   ・Require を使うには、Apache の設定で AllowOverride に AuthConfig（または All）が許可されている必要があります。
+#     許可がないと 500 エラーになります。
+
+DirectorySlash Off
+#Require ip 203.0.113.10
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteOptions AllowNoSlash
+    RewriteRule ^ ../../index.php [L]
+</IfModule>

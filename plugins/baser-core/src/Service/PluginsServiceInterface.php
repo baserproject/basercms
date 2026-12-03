@@ -82,6 +82,16 @@ interface PluginsServiceInterface
 	public function getVersion($name);
 
     /**
+     * 現在の環境で「データベースのみアップデート」が可能かどうかを判定する
+     *
+     * @return bool
+     * @checked
+     * @unitTest
+     * @noTodo
+     */
+    public function isDbOnlyUpdatable(): bool;
+
+    /**
      * プラグインを無効にする
      *
      * @param string $name

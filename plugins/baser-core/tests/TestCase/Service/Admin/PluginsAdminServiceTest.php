@@ -16,6 +16,7 @@ use BaserCore\Service\Admin\PluginsAdminServiceInterface;
 use BaserCore\Test\Scenario\PluginsScenario;
 use BaserCore\TestSuite\BcTestCase;
 use BaserCore\Utility\BcContainerTrait;
+use Cake\Cache\Cache;
 use Cake\Log\Log;
 use Cake\ORM\TableRegistry;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
@@ -100,6 +101,35 @@ class PluginsAdminServiceTest extends BcTestCase
         $this->assertArrayHasKey('isWritableComposerJson', $vars);
         $this->assertArrayHasKey('isWritableComposerLock', $vars);
         $this->assertArrayHasKey('isUpdatable', $vars);
+        // BaserCore の場合は isDbOnlyUpdatable を返す（テスト環境は開発版のため false）
+        $this->assertArrayHasKey('isDbOnlyUpdatable', $vars);
+        $this->assertFalse($vars['isDbOnlyUpdatable']);
+        $vars = $this->PluginsAdmin->getViewVarsForUpdate($this->getTableLocator()->get('BaserCore.Plugins')->getPluginConfig('BaserCore'));
+        $this->assertArrayHasKey('isDbOnlyUpdatable', $vars);
+        $this->assertFalse($vars['isDbOnlyUpdatable']);
+    }
+
+    /**
+     * test getViewVarsForUpdate
+     * データベースのみアップデートができる状態では、キャッシュ coreDownloaded による上書きをしない
+     */
+    public function test_getViewVarsForUpdate_dbOnlyIgnoresCoreDownloaded()
+    {
+        $this->loadFixtureScenario(PluginsScenario::class);
+        $service = $this->getMockBuilder(PluginsAdminService::class)
+            ->onlyMethods(['isDbOnlyUpdatable', 'getAvailableCoreVersion'])
+            ->getMock();
+        $service->method('isDbOnlyUpdatable')->willReturn(true);
+        $service->method('getAvailableCoreVersion')->willReturn('9.9.9');
+        Cache::write('coreDownloaded', true, '_bc_update_');
+        try {
+            $vars = $service->getViewVarsForUpdate($this->getTableLocator()->get('BaserCore.Plugins')->getPluginConfig('BaserCore'));
+        } finally {
+            Cache::delete('coreDownloaded', '_bc_update_');
+        }
+        $this->assertTrue($vars['isDbOnlyUpdatable']);
+        // coreDownloaded による上書き（ダウンロード済みの最新版のバージョンの取得）が行われていない
+        $this->assertSame('9.9.9', $vars['availableVersion']);
     }
 
     /**

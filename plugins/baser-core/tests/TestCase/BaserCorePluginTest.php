@@ -367,4 +367,29 @@ return [];
             '/bc-mcp/oauth2/client-info'
         ], $rs);
     }
+
+    /**
+     * test getPasswordHasherConfig
+     */
+    public function test_getPasswordHasherConfig(): void
+    {
+        // 認証設定の passwordHasher が優先される
+        $this->assertEquals('Custom.Hasher', BaserCorePlugin::getPasswordHasherConfig(['passwordHasher' => 'Custom.Hasher']));
+        // 指定がなければ標準（null）
+        $this->assertNull(BaserCorePlugin::getPasswordHasherConfig([]));
+        // HASH_TYPE=sha1 の場合は 4 系のハッシュも照合する Fallback
+        putenv('HASH_TYPE=sha1');
+        $_ENV['HASH_TYPE'] = 'sha1';
+        $_SERVER['HASH_TYPE'] = 'sha1';
+        try {
+            $config = BaserCorePlugin::getPasswordHasherConfig([]);
+            $this->assertEquals('Authentication.Fallback', $config['className']);
+            $this->assertEquals('Authentication.Legacy', $config['hashers'][1]['className']);
+            $this->assertEquals('Custom.Hasher', BaserCorePlugin::getPasswordHasherConfig(['passwordHasher' => 'Custom.Hasher']));
+        } finally {
+            putenv('HASH_TYPE');
+            unset($_ENV['HASH_TYPE'], $_SERVER['HASH_TYPE']);
+        }
+    }
+
 }
