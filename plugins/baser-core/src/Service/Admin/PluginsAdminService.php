@@ -67,10 +67,21 @@ class PluginsAdminService extends PluginsService implements PluginsAdminServiceI
         $plugin = CakePlugin::getCollection()->create($entity->name);
         $coreDownloaded = Cache::read('coreDownloaded', '_bc_update_');
 
+        $isDbOnlyUpdatable = false;
         if ($entity->name === 'BaserCore') {
             $availableVersion = null;
             $scriptNum = $scriptMessages = [];
-            if($coreDownloaded) {
+            $isDbOnlyUpdatable = $this->isDbOnlyUpdatable();
+            if ($isDbOnlyUpdatable) {
+                // プログラムのファイルは更新済みのため、配置済みのファイルを対象にスクリプトを求める
+                $scriptNum = count($plugin->getUpdaters('', false));
+                $scriptMessages = $plugin->getUpdateScriptMessages('', false);
+                foreach (Configure::read('BcApp.corePlugins') as $corePlugin) {
+                    $scriptNum += count($plugin->getUpdaters($corePlugin, false));
+                    $scriptMessages += $plugin->getUpdateScriptMessages($corePlugin, false);
+                }
+            }
+            if($coreDownloaded && !$isDbOnlyUpdatable) {
                 $availableVersion = BcUtil::getVersion('BaserCore', true);
                 $scriptNum = count($plugin->getUpdaters('', true));
                 $scriptMessages = $plugin->getUpdateScriptMessages('', true);
@@ -123,7 +134,8 @@ class PluginsAdminService extends PluginsService implements PluginsAdminServiceI
             'isWritableComposerJson' => $isWritableComposerJson,
             'isWritableComposerLock' => $isWritableComposerLock,
             'isUpdatable' => $isUpdatable,
-            'isDevelopmentVersion' => $isDevelopmentVersion
+            'isDevelopmentVersion' => $isDevelopmentVersion,
+            'isDbOnlyUpdatable' => $isDbOnlyUpdatable
         ];
     }
 
@@ -136,6 +148,7 @@ class PluginsAdminService extends PluginsService implements PluginsAdminServiceI
      */
     public function whichPhp()
     {
+        if (!BcUtil::isExecAvailable()) return '';
         exec('which php', $out, $code);
         if ($code === 0) return $out[0];
         return '';

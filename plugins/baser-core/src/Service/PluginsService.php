@@ -208,97 +208,165 @@ class PluginsService implements PluginsServiceInterface
             $pluginNames = [$name];
         }
 
-        TableRegistry::getTableLocator()->clear();
-        BcUtil::clearAllCache();
-        $pluginCollection = CakePlugin::getCollection();
-        $plugins = [];
-
-        // マイグレーション実行
-        foreach($pluginNames as $pluginName) {
-            if ($pluginName !== 'BaserCore') {
-                $entity = $this->Plugins->getPluginConfig($pluginName);
-                if (!$entity->registered) continue;
-            }
-            $targetVersion = BcUtil::getVersion($pluginName);
-            BcUpdateLog::set(__d('baser_core', '{0} プラグイン {1} へのアップデートを開始します。', $pluginName, $targetVersion));
-            $plugin = $pluginCollection->create($pluginName);
-            $migrate = false;
-            if (method_exists($plugin, 'migrate')) {
-                try {
-                    $plugin->migrate($options);
-                } catch (\Throwable $e) {
-                    if ($ids) $this->attachAllFromIds($ids);
-                    BcUpdateLog::set(__d('baser_core', 'アップデート処理が途中で失敗しました。'));
-                    BcUpdateLog::set($e->getMessage());
-                    BcUtil::clearAllCache();
-                    BcUpdateLog::save();
-                    return false;
-                }
-                $migrate = true;
-            }
-            $plugins[$pluginName] = [
-                'instance' => $plugin,
-                'migrate' => $migrate,
-                'version' => $targetVersion
-            ];
-        }
-
-        if (!$plugins) {
-            BcUpdateLog::set(__d('baser_core', '登録済のプラグインが見つかりませんでした。先にインストールを実行してください。'));
-            BcUpdateLog::save();
-            return false;
-        }
-
-        // アップデートスクリプト実行
+        // どの経路を通っても（例外が出ても）、無効にしたプラグインは必ず元に戻す
         try {
-            foreach($plugins as $plugin) {
-                if (method_exists($plugin['instance'], 'execUpdater')) {
-                    $plugin['instance']->execUpdater();
+            TableRegistry::getTableLocator()->clear();
+            BcUtil::clearAllCache();
+            $pluginCollection = CakePlugin::getCollection();
+            $plugins = [];
+
+            // マイグレーション実行
+            foreach($pluginNames as $pluginName) {
+                if ($pluginName !== 'BaserCore') {
+                    $entity = $this->Plugins->getPluginConfig($pluginName);
+                    if (!$entity->registered) continue;
                 }
-            }
-        } catch (\Throwable $e) {
-            foreach($plugins as $plugin) {
-                if ($plugin['migrate']) {
-                    $plugin['instance']->migrations->rollback($options);
+                $targetVersion = BcUtil::getVersion($pluginName);
+                BcUpdateLog::set(__d('baser_core', '{0} プラグイン {1} へのアップデートを開始します。', $pluginName, $targetVersion));
+                $plugin = $pluginCollection->create($pluginName);
+                $migrate = false;
+                if (method_exists($plugin, 'migrate')) {
+                    try {
+                        $plugin->migrate($options);
+                    } catch (\Throwable $e) {
+                        BcUpdateLog::set(__d('baser_core', 'アップデート処理が途中で失敗しました。'));
+                        BcUpdateLog::set($e->getMessage());
+                        BcUtil::clearAllCache();
+                        BcUpdateLog::save();
+                        return false;
+                    }
+                    $migrate = true;
                 }
+                $plugins[$pluginName] = [
+                    'instance' => $plugin,
+                    'migrate' => $migrate,
+                    'version' => $targetVersion
+                ];
             }
-            if ($ids) $this->attachAllFromIds($ids);
-            BcUpdateLog::set(__d('baser_core', 'アップデート処理が途中で失敗しました。'));
-            BcUpdateLog::set($e->getMessage());
+
+            if (!$plugins) {
+                BcUpdateLog::set(__d('baser_core', '登録済のプラグインが見つかりませんでした。先にインストールを実行してください。'));
+                BcUpdateLog::save();
+                return false;
+            }
+
+            // アップデートスクリプト実行
+            try {
+                foreach($plugins as $plugin) {
+                    if (method_exists($plugin['instance'], 'execUpdater')) {
+                        $plugin['instance']->execUpdater();
+                    }
+                }
+            } catch (\Throwable $e) {
+                foreach($plugins as $plugin) {
+                    if ($plugin['migrate']) {
+                        $plugin['instance']->migrations->rollback($options);
+                    }
+                }
+                BcUpdateLog::set(__d('baser_core', 'アップデート処理が途中で失敗しました。'));
+                BcUpdateLog::set($e->getMessage());
+                BcUtil::clearAllCache();
+                BcUpdateLog::save();
+                return false;
+            }
+
+            // バージョン番号更新
+            try {
+                $pluginsTable = TableRegistry::getTableLocator()->get('BaserCore.Plugins');
+                foreach($plugins as $pluginName => $plugin) {
+                	$version = explode('-', $plugin['version'])[0];
+                    $pluginsTable->update($pluginName, $version);
+                    BcUpdateLog::set(__d('baser_core', '{0} プラグイン {1} へのアップデートが完了しました。', $pluginName, $plugin['version']));
+                }
+            } catch (\Throwable $e) {
+                foreach($plugins as $plugin) {
+                    if ($plugin['migrate']) {
+                        $plugin['instance']->migrations->rollback($options);
+                    }
+                }
+                BcUpdateLog::set(__d('baser_core', 'アップデート処理が途中で失敗しました。'));
+                BcUpdateLog::set($e->getMessage());
+                BcUtil::clearAllCache();
+                BcUpdateLog::save();
+                return false;
+            }
+
+            $this->createAssetsSymlinkSafely($plugin['instance']);
+
             BcUtil::clearAllCache();
             BcUpdateLog::save();
-            return false;
-        }
 
-        // バージョン番号更新
+            return true;
+        } finally {
+            if ($ids) $this->attachAllFromIds($ids);
+        }
+    }
+
+    /**
+     * 「データベースのみアップデート」が可能かどうかを判定する
+     *
+     * プログラムのバージョンが DB のバージョンより新しい場合のみ可能（開発版は不可）。
+     *
+     * @param string $programVersion
+     * @param string|null $dbVersion
+     * @param bool $isDevelopmentVersion
+     * @return bool
+     * @checked
+     * @noTodo
+     * @unitTest
+     */
+    public function canUpdateDbOnly(string $programVersion, ?string $dbVersion, bool $isDevelopmentVersion): bool
+    {
+        if ($isDevelopmentVersion || !$dbVersion) return false;
+        $programPoint = BcUtil::verpoint($programVersion);
+        $dbPoint = BcUtil::verpoint($dbVersion);
+        // verpoint() は解釈できない場合に 0 を返すため、0 も解釈不能として扱う
+        if (!$programPoint || !$dbPoint) return false;
+        return $programPoint > $dbPoint;
+    }
+
+    /**
+     * 現在の環境で「データベースのみアップデート」が可能かどうかを判定する
+     *
+     * @return bool
+     * @checked
+     * @noTodo
+     * @unitTest
+     */
+    public function isDbOnlyUpdatable(): bool
+    {
+        return $this->canUpdateDbOnly(
+            BcUtil::getVersion('BaserCore'),
+            BcUtil::getDbVersion('BaserCore'),
+            BcUtil::isDevelopmentVersion()
+        );
+    }
+
+    /**
+     * アセットのシンボリックリンクを安全に作成する
+     *
+     * exec が使えない環境や作成に失敗した場合は、更新ログに警告を残して処理を継続する。
+     *
+     * @param object $plugin
+     * @return void
+     * @checked
+     * @noTodo
+     * @unitTest
+     */
+    protected function createAssetsSymlinkSafely(object $plugin): void
+    {
+        $message = __d('baser_core', 'アセットのシンボリックリンクを作成できませんでした。必要に応じて webroot のアセットを配置してください。');
+        if (!BcUtil::isExecAvailable()) {
+            BcUpdateLog::set($message);
+            return;
+        }
         try {
-            $pluginsTable = TableRegistry::getTableLocator()->get('BaserCore.Plugins');
-            foreach($plugins as $pluginName => $plugin) {
-            	$version = explode('-', $plugin['version'])[0];
-                $pluginsTable->update($pluginName, $version);
-                BcUpdateLog::set(__d('baser_core', '{0} プラグイン {1} へのアップデートが完了しました。', $pluginName, $plugin['version']));
+            if ($plugin->createAssetsSymlink() === false) {
+                BcUpdateLog::set($message);
             }
         } catch (\Throwable $e) {
-            foreach($plugins as $plugin) {
-                if ($plugin['migrate']) {
-                    $plugin['instance']->migrations->rollback($options);
-                }
-            }
-            if ($ids) $this->attachAllFromIds($ids);
-            BcUpdateLog::set(__d('baser_core', 'アップデート処理が途中で失敗しました。'));
-            BcUpdateLog::set($e->getMessage());
-            BcUtil::clearAllCache();
-            BcUpdateLog::save();
-            return false;
+            BcUpdateLog::set($message);
         }
-
-        $plugin['instance']->createAssetsSymlink();
-
-        BcUtil::clearAllCache();
-        BcUpdateLog::save();
-        if ($ids) $this->attachAllFromIds($ids);
-
-        return true;
     }
 
     /**

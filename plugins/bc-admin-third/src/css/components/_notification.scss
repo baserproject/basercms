@@ -22,6 +22,7 @@
 #MessageBox .alert-message,
 #authMessage,
 #AlertMessage,
+#DbUpdateKeyAlert,
 #BcMessageBox .alert-message{
   color: $color_danger!important;
   @include bca-icon(alert) {
@@ -34,6 +35,7 @@
 #authMessage,
 #flashMessage,
 #AlertMessage,
+#DbUpdateKeyAlert,
 #BcSystemMessage,
 #UpdateMessage {
   padding: 10px 10px 10px 25px;
