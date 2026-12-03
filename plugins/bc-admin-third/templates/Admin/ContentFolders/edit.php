@@ -40,14 +40,14 @@ $this->BcBaser->js('admin/content_folders/edit.bundle', false);
     <th
       class="bca-form-table__label"><?php echo $this->BcAdminForm->label('ContentFolders.folder_template', __d('baser_core', 'フォルダーテンプレート')) ?></th>
     <td class="bca-form-table__input">
-      <?php echo $this->BcAdminForm->control('ContentFolders.folder_template', ['type' => 'select', 'options' => $folderTemplateList]) ?>
+      <?php echo $this->BcAdminForm->control('ContentFolders.folder_template', ['type' => 'select', 'options' => $folderTemplateList, 'empty' => false]) ?>
     </td>
   </tr>
   <tr>
     <th
       class="bca-form-table__label"><?php echo $this->BcAdminForm->label('ContentFolders.page_template', __d('baser_core', '固定ページテンプレート')) ?></th>
     <td class="bca-form-table__input">
-      <?php echo $this->BcAdminForm->control('ContentFolders.page_template', ['type' => 'select', 'options' => $pageTemplateList]) ?>
+      <?php echo $this->BcAdminForm->control('ContentFolders.page_template', ['type' => 'select', 'options' => $pageTemplateList, 'empty' => false]) ?>
     </td>
   </tr>
   <?php echo $this->BcAdminForm->dispatchAfterForm() ?>
