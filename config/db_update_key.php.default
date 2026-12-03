@@ -6,8 +6,12 @@
  * 通常は置かないでください。このファイルがあるときだけ /baser/update が開きます。
  * キーは 32 文字以上のランダムな文字列にしてください。
  *
- * キーの作り方の例：
- *   openssl rand -hex 20
+ * キーの作り方（どれか 1 つを実行し、出力された 40 文字をキーにする）：
+ *   openssl を使う場合（macOS / Linux）：
+ *     openssl rand -hex 20
+ *   PHP を使う場合（Windows でも可）：
+ *     php -r "echo bin2hex(random_bytes(20)), PHP_EOL;"
+ *   キーは、自分の PC など手元の環境で作ってください。
  *
  * 作業の流れ：
  *   1. キーを作る
