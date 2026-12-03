@@ -758,8 +758,10 @@
                 var url = $.bcUtil.adminBaseUrl + 'baser-core' + '/contents/trash_return/' + node.data.jstree.contentId;
                 var $form = $('<form>', {method: 'post', action: url}).appendTo('body');
                 $('<input>', {type: 'hidden', name: '_csrfToken', value: $.bcToken.key}).appendTo($form);
-                return $form.submit();
-            }, {hideLoader: false});
+                // フォームを送るとページが移るので、戻り値は返さず、トークンも更新しない
+                // （戻り値を返すと、execCallback() が Ajax の結果とみなして .always() を呼び、TypeError になる）
+                $form.submit();
+            }, {hideLoader: false, useUpdate: false});
         },
 
         /**
