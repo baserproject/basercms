@@ -200,6 +200,33 @@ class BcCsvHelperTest extends BcTestCase
         $this->assertEquals($expected, $result);
     }
 
+    /**
+     * test isExportBom
+     *
+     * @param bool $exportBom
+     * @param string $encoding
+     * @param bool $expected
+     * @dataProvider isExportBomDataProvider
+     */
+    public function test_isExportBom($exportBom, $encoding, $expected)
+    {
+        $this->BcCsv->exportBom = $exportBom;
+        $this->BcCsv->encoding = $encoding;
+        $this->assertSame($expected, $this->BcCsv->isExportBom());
+    }
+
+    public static function isExportBomDataProvider()
+    {
+        return [
+            [true, 'UTF-8', true],
+            [true, 'utf-8', true],
+            [true, 'UTF8', true],
+            [true, 'SJIS-win', false],
+            [true, 'SJIS', false],
+            [false, 'UTF-8', false],
+        ];
+    }
+
     public static function downloadDataProvider()
     {
         return [
