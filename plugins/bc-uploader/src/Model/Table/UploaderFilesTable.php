@@ -189,11 +189,14 @@ class UploaderFilesTable extends AppTable
         if ($entity->id) {
             $savePath = $this->getBehavior('BcUpload')->getFileUploader()->getSaveDir();
             $sizes = ['large', 'midium', 'small', 'mobile_large', 'mobile_small'];
-            $pathinfo = pathinfo($entity->name);
+            // 編集画面でファイルを選ばずに保存すると、BcFileUploader の仕様として一時的に null が設定されるため、保存前の名前を使う
+            $name = $entity->name ?? $entity->getOriginal('name');
+            if (!$name) return;
+            $pathinfo = pathinfo($name);
 
             if (!empty($entity->publish_begin) || !empty($entity->publish_end)) {
-                if (file_exists($savePath . $entity->name)) {
-                    rename($savePath . $entity->name, $savePath . 'limited' . DS . $entity->name);
+                if (file_exists($savePath . $name)) {
+                    rename($savePath . $name, $savePath . 'limited' . DS . $name);
                 }
                 foreach($sizes as $size) {
                     $file = $pathinfo['filename'] . '__' . $size . '.' . $pathinfo['extension'];
