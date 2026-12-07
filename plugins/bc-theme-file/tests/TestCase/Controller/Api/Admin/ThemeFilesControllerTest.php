@@ -165,7 +165,8 @@ class ThemeFilesControllerTest extends BcTestCase
             'ext' => 'php',
             'plugin' => 'BaserCore'
         ]);
-        $this->assertResponseCode(500);
+        // テーマディレクトリ外への参照は送信値の誤りとして 400
+        $this->assertResponseCode(400);
         $contents = file_get_contents($victim);
         unlink($victim);
         $this->assertEquals('original', $contents);

@@ -78,6 +78,21 @@ class ThemeFoldersControllerTest extends BcTestCase
         $result = json_decode((string)$this->_response->getBody());
         $this->assertEquals('一括処理の対象が存在しません。', $result->message);
 
+        //テーマ以外のプラグインのフォルダなど、テーマディレクトリ外を指定した場合は 400（削除はされない）
+        $outside = BASER_PLUGINS . 'bc-blog' . DS . 'vaddy_batch_test_folder';
+        (new BcFolder($outside))->create();
+        $this->post('/baser/api/admin/bc-theme-file/theme_folders/batch.json?token=' . $this->accessToken,
+            [
+                'batch' => 'delete',
+                'batch_targets' => [$outside]
+            ]);
+        $existsAfter = is_dir($outside);
+        (new BcFolder($outside))->delete();
+        $this->assertResponseCode(400);
+        $result = json_decode((string)$this->_response->getBody());
+        $this->assertEquals('パスにテーマディレクトリ外への参照が含まれています。', $result->message);
+        $this->assertTrue($existsAfter);
+
         //$allowMethodは削除ではない場合、
         $this->post('/baser/api/admin/bc-theme-file/theme_folders/batch.json?token=' . $this->accessToken,
             [
