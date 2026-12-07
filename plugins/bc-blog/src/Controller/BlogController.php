@@ -324,11 +324,13 @@ class BlogController extends BlogFrontAppController
         }
 
         $blogContent = $service->getBlogContent($postData['blog_content_id']);
+        $captchaId = $this->getRequest()->getData('captcha_id');
+        $authCaptcha = $this->getRequest()->getData('auth_captcha');
         try {
-            if ($blogContent->auth_captcha && !$bcCaptchaService->check(
-                    $this->getRequest(),
-                    $this->getRequest()->getData('captcha_id'),
-                    $this->getRequest()->getData('auth_captcha')
+            // 画像認証の値が未指定や文字列以外の場合は、認証の失敗として扱う
+            if ($blogContent->auth_captcha && (
+                    !is_string($captchaId) || !is_string($authCaptcha) ||
+                    !$bcCaptchaService->check($this->getRequest(), $captchaId, $authCaptcha)
                 )) {
                 $message = __d('baser_core', '画像の文字が間違っています。再度入力してください。');
                 return $this->response->withStatus(400)->withStringBody(json_encode([
