@@ -584,6 +584,9 @@ class BlogPostsService implements BlogPostsServiceInterface
         // 所属ブログ・記事番号はリクエストから変更させない。
         // 変更を許すと、特定ブログの記事管理のみ許可されたユーザーが記事を他ブログへ移動できる
         unset($postData['id'], $postData['blog_content_id'], $postData['no']);
+        // BcUploadBehavior が更新前のエンティティを取得できるよう、更新対象自身の id を設定する
+        // （リクエストの id ではないため、他の記事を更新させることにはならない）
+        $postData['id'] = $post->id;
         $postData = $this->filterBlogTagIds($postData);
         $blogPost = $this->BlogPosts->patchEntity($post, $postData);
         return $this->BlogPosts->saveOrFail($blogPost);

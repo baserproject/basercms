@@ -766,6 +766,29 @@ class BlogPostsServiceTest extends BcTestCase
     }
 
     /**
+     * ブログ記事を更新する（アイキャッチの削除）
+     */
+    public function testUpdateDeleteEyeCatch()
+    {
+        // データ生成
+        BlogContentFactory::make(['id' => 1])->persist();
+        BlogPostFactory::make(['id' => 1, 'blog_content_id' => 1, 'no' => 1, 'eye_catch' => 'test_eye_catch.png'])->persist();
+        $this->BlogPostsService->setupUpload(1);
+        $filePath = $this->BlogPostsService->BlogPosts->getSaveDir() . 'test_eye_catch.png';
+        touch($filePath);
+
+        try {
+            // 削除を指定して更新すると、アイキャッチの値とファイルが削除されること
+            $result = $this->BlogPostsService->update(BlogPostFactory::get(1), ['eye_catch_delete' => 1]);
+            $this->assertEmpty($result->eye_catch);
+            $this->assertEmpty(BlogPostFactory::get(1)->eye_catch);
+            $this->assertFileDoesNotExist($filePath);
+        } finally {
+            @unlink($filePath);
+        }
+    }
+
+    /**
      * 公開状態を取得する
      */
     public function testAllowPublish()

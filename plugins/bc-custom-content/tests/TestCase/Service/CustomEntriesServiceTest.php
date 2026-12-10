@@ -37,6 +37,7 @@ use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
 use BcCustomContent\Service\CustomTablesServiceInterface;
 use BcCustomContent\Test\Scenario\CustomContentsScenario;
 use BcCustomContent\Service\CustomEntriesServiceInterface;
+use BcCcFile\Utility\BcCcFileUtil;
 
 /**
  * CustomEntriesServiceTest
@@ -792,6 +793,60 @@ class CustomEntriesServiceTest extends BcTestCase
         $this->expectExceptionMessage('Entity save failure. Found the following errors (title._empty: "タイトルは必須項目です。").');
         $this->CustomEntriesService->update($customEntry, $postData);
 
+    }
+
+    /**
+     * test update（ファイルフィールドの削除）
+     */
+    public function test_updateDeleteFile()
+    {
+        //準備
+        $customTable = $this->getService(CustomTablesServiceInterface::class);
+        //カスタムテーブルとカスタムエントリテーブルを生成
+        $customTable->create([
+            'id' => 1,
+            'name' => 'recruit_categories',
+            'title' => '求人情報',
+            'type' => '1',
+            'display_field' => 'title',
+            'has_child' => 0
+        ]);
+        $this->CustomEntriesService->setup(1);
+        //フィクチャーからデーターを生成
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $this->loadFixtureScenario(CustomContentsScenario::class);
+        $this->loadFixtureScenario(CustomEntriesScenario::class);
+        $this->loadFixtureScenario(CustomFieldsScenario::class);
+        //ファイルフィールドを追加し、エントリーにファイルを設定
+        CustomFieldFactory::make(['id' => 99, 'name' => 'attachment', 'type' => 'BcCcFile', 'status' => true])->persist();
+        CustomLinkFactory::make(['id' => 99, 'name' => 'attachment', 'custom_table_id' => 1, 'custom_field_id' => 99])->persist();
+        $this->CustomEntriesService->addField(1, 'attachment', 'text');
+        //BcCcFileUtil::setupUploader 内で取得されるテーブルと同一インスタンスとなるよう、改めて取得してサービスに設定する
+        $CustomEntries = TableRegistry::getTableLocator()->get('BcCustomContent.CustomEntries');
+        $this->CustomEntriesService->CustomEntries = $CustomEntries;
+        BcCcFileUtil::setupUploader(1);
+        $this->CustomEntriesService->setup(1);
+        $this->assertTrue($CustomEntries->hasBehavior('BcUpload'));
+        $CustomEntries->updateAll(['attachment' => 'test_attachment.png'], ['id' => 1]);
+        $filePath = $CustomEntries->getSaveDir() . 'test_attachment.png';
+        touch($filePath);
+
+        try {
+            //削除を指定して更新すると、ファイルフィールドの値とファイルが削除されること
+            //（title と creator_id は必須のため、管理画面のフォームと同様に送信する）
+            $customEntry = $this->CustomEntriesService->get(1);
+            $result = $this->CustomEntriesService->update($customEntry, [
+                'title' => $customEntry->title,
+                'creator_id' => 1,
+                'attachment_delete' => 1
+            ]);
+            $this->assertEmpty($result->attachment);
+            $this->assertEmpty($this->CustomEntriesService->get(1)->attachment);
+            $this->assertFileDoesNotExist($filePath);
+        } finally {
+            @unlink($filePath);
+            $this->BcDatabaseService->removeColumn('custom_entry_1_recruit_categories', 'attachment');
+        }
     }
 
     /**
