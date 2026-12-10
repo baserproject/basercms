@@ -254,6 +254,59 @@ class PluginsServiceTest extends BcTestCase
     }
 
     /**
+     * test_canUpdateDbOnly
+     * @dataProvider canUpdateDbOnlyDataProvider
+     */
+    public function test_canUpdateDbOnly(string $programVersion, ?string $dbVersion, bool $isDev, bool $expected)
+    {
+        $this->assertSame($expected, $this->Plugins->canUpdateDbOnly($programVersion, $dbVersion, $isDev));
+    }
+
+    public static function canUpdateDbOnlyDataProvider(): array
+    {
+        return [
+            'パッチが新しい' => ['5.4.4', '5.4.3', false, true],
+            'マイナーが新しい' => ['5.5.0', '5.4.3', false, true],
+            '同じ' => ['5.4.3', '5.4.3', false, false],
+            'プログラムが古い' => ['5.4.2', '5.4.3', false, false],
+            '開発版' => ['5.4.4', '5.4.3', true, false],
+            'DBバージョンなし' => ['5.4.4', null, false, false],
+            '解析不能なバージョン' => ['dev', '5.4.3', false, false],
+            'DBバージョンが解析不能' => ['5.4.4', 'dev', false, false],
+            'パッチが2桁' => ['5.4.10', '5.4.9', false, true],
+        ];
+    }
+
+    /**
+     * test_isDbOnlyUpdatable
+     * テスト環境は開発版のため false になる
+     */
+    public function test_isDbOnlyUpdatable()
+    {
+        $this->assertFalse($this->Plugins->isDbOnlyUpdatable());
+    }
+
+    /**
+     * test_createAssetsSymlinkSafely
+     */
+    public function test_createAssetsSymlinkSafely()
+    {
+        \BaserCore\Utility\BcUpdateLog::clear();
+        $stub = new class {
+            public function createAssetsSymlink()
+            {
+                throw new \RuntimeException('failed');
+            }
+        };
+        $this->execPrivateMethod($this->Plugins, 'createAssetsSymlinkSafely', [$stub]);
+        $this->assertStringContainsString(
+            'アセットのシンボリックリンクを作成できませんでした',
+            implode("\n", \BaserCore\Utility\BcUpdateLog::get())
+        );
+        \BaserCore\Utility\BcUpdateLog::clear();
+    }
+
+    /**
      * test Update Core Fail
      *
      * @return void

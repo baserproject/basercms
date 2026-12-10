@@ -95,6 +95,36 @@ class PluginsController extends BcAdminAppController
         }
     }
 
+    /**
+     * コアのアップデート画面に表示する警告メッセージを取得する
+     *
+     * データベースのみアップデートができる状態では、書き込み権限は不要のため警告しない。
+     *
+     * @param array $vars getViewVarsForUpdate() の戻り値
+     * @return string[]
+     * @checked
+     * @noTodo
+     * @unitTest
+     */
+    protected function getUpdateWarnings(array $vars): array
+    {
+        $message = [];
+        $isDbOnlyUpdatable = !empty($vars['isDbOnlyUpdatable']);
+        if (!$isDbOnlyUpdatable && empty($vars['isWritableVendor'])) {
+            $message[] = __d('baser_core', '{0} に書き込み権限を設定してください。', ROOT . DS . 'vendor');
+        }
+        if (!$isDbOnlyUpdatable && empty($vars['isWritableComposerJson'])) {
+            $message[] = __d('baser_core', '{0} に書き込み権限を設定してください。', ROOT . DS . 'composer.json');
+        }
+        if (!$isDbOnlyUpdatable && empty($vars['isWritableComposerLock'])) {
+            $message[] = __d('baser_core', '{0} に書き込み権限を設定してください。', ROOT . DS . 'composer.lock');
+        }
+        if (!empty($vars['isDevelopmentVersion'])) {
+            $message[] = __d('baser_core', "現在開発版を利用しているため、アップデートは利用できません。\n（plugins フォルダに、baserCMSコアが存在する場合、開発版として認識されます。）");
+        }
+        return $message;
+    }
+
 	/**
 	 * プラグインアップデート実行
      * @param PluginsAdminServiceInterface|PluginsAdminService $service
@@ -110,25 +140,17 @@ class PluginsController extends BcAdminAppController
         $this->set($service->getViewVarsForUpdate($plugin));
 
         if($plugin->name === 'BaserCore') {
-            $message = [];
-            if (!$this->viewBuilder()->getVar('isWritableVendor')) {
-                $message[] = __d('baser_core', '{0} に書き込み権限を設定してください。', ROOT . DS . 'vendor');
-            }
-            if (!$this->viewBuilder()->getVar('isWritableComposerJson')) {
-                $message[] = __d('baser_core', '{0} に書き込み権限を設定してください。', ROOT . DS . 'composer.json');
-            }
-            if (!$this->viewBuilder()->getVar('isWritableComposerLock')) {
-                $message[] = __d('baser_core', '{0} に書き込み権限を設定してください。', ROOT . DS . 'composer.lock');
-            }
-            if ($this->viewBuilder()->getVar('isDevelopmentVersion')) {
-                $message[] = __d('baser_core', "現在開発版を利用しているため、アップデートは利用できません。\n（plugins フォルダに、baserCMSコアが存在する場合、開発版として認識されます。）");
-            }
+            $message = $this->getUpdateWarnings($this->viewBuilder()->getVars());
             if ($message) {
                 $this->BcMessage->setError(implode("\n", $message));
             }
         }
 
         if (!$this->request->is(['put', 'post'])) return;
+        if ($plugin->name === 'BaserCore' && !$service->isDbOnlyUpdatable()) {
+            $this->BcMessage->setError(__d('baser_core', 'データベースのみアップデートを実行できる状態ではありません。'));
+            return $this->redirect(['action' => 'update', $name]);
+        }
         try {
             if($service->update($plugin->name, $this->request->getData('connection') ?? 'default')) {
                 $this->BcMessage->setInfo(__d('baser_core', 'アップデート処理が完了しました。画面下部のアップデートログを確認してください。'));

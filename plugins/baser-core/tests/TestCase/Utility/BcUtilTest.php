@@ -1860,4 +1860,12 @@ class BcUtilTest extends BcTestCase
         $this->assertTrue(BcUtil::isDevelopmentVersion());
     }
 
+    /**
+     * test_isExecAvailable
+     */
+    public function test_isExecAvailable()
+    {
+        $this->assertTrue(BcUtil::isExecAvailable());
+    }
+
 }
