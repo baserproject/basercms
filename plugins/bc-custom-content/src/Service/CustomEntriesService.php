@@ -568,6 +568,9 @@ class CustomEntriesService implements CustomEntriesServiceInterface
     public function update(EntityInterface $entity, array $postData)
     {
         $postData = $this->sanitizePostData($postData, false, $entity->creator_id);
+        // BcUploadBehavior が更新前のエンティティを取得できるよう、更新対象自身の id を設定する
+        // （リクエストの id ではないため、他のエントリーを更新させることにはならない）
+        $postData['id'] = $entity->id;
         unset($postData['custom_table_id']);
         $postData = $this->autoConvert($postData);
         $entity = $this->CustomEntries->patchEntity($entity, $postData);
