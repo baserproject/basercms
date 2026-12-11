@@ -230,7 +230,7 @@ class UploaderFilesService implements UploaderFilesServiceInterface
                 [ini_get('upload_max_filesize')]
             ));
         }
-        $name = $file->getClientFilename();
+        $name = BcFileUploader::normalizeFileName($file->getClientFilename());
         $name = str_replace(['/', '&', '?', '=', '#', ':', '%', '+'], '_', h($name));
         $postData['name'] = new UploadedFile($file->getStream(), $file->getSize(), $file->getError(), $name, $file->getClientMediaType());
         $postData['alt'] = $name;
@@ -265,7 +265,7 @@ class UploaderFilesService implements UploaderFilesServiceInterface
                     [ini_get('upload_max_filesize')]
                 ));
             }
-            $name = $file->getClientFilename();
+            $name = BcFileUploader::normalizeFileName($file->getClientFilename());
             $name = str_replace(['/', '&', '?', '=', '#', ':', '%', '+'], '_', h($name));
             $postData['name'] = new UploadedFile($file->getStream(), $file->getSize(), $file->getError(), $name, $file->getClientMediaType());
             $postData['id'] = $entity->id;
