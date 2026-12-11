@@ -37,6 +37,7 @@ use Cake\View\View;
  * @property \Cake\I18n\DateTime $publish_begin
  * @property \Cake\I18n\DateTime $publish_end
  * @property bool $exclude_search
+ * @property bool $pinned
  * @property string $eye_catch
  * @property \Cake\I18n\DateTime $created
  * @property \Cake\I18n\DateTime $modified

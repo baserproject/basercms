@@ -115,6 +115,7 @@ class BlogController extends BlogFrontAppController
                 'limit' => $listCount,
                 'status' => 'publish',
                 'draft' => false,
+                'usePinned' => (bool)$blogContent->pinned_post_enabled,
                 'contain' => [
                     'Users',
                     'BlogCategories',
@@ -190,7 +191,7 @@ class BlogController extends BlogFrontAppController
                         'blog_content_id' => $blogContent->id,
                         'direction' => $blogContent->list_direction,
                         'draft' => false
-                    ], $blogPostsService->removeOrmStructure($this->getRequest()->getQueryParams()))), ['limit' => $blogContent->list_count]),
+                    ], $blogPostsService->removeOrmStructure($this->getRequest()->getQueryParams()), ['usePinned' => (bool)$blogContent->pinned_post_enabled])), ['limit' => $blogContent->list_count]),
                     $category,
                     $this->getRequest(),
                     $blogContent,
@@ -207,7 +208,7 @@ class BlogController extends BlogFrontAppController
                         'blog_content_id' => $blogContent->id,
                         'direction' => $blogContent->list_direction,
                         'draft' => false
-                    ], $blogPostsService->removeOrmStructure($this->getRequest()->getQueryParams()))), ['limit' => $blogContent->list_count]),
+                    ], $blogPostsService->removeOrmStructure($this->getRequest()->getQueryParams()), ['usePinned' => (bool)$blogContent->pinned_post_enabled])), ['limit' => $blogContent->list_count]),
                     $userId,
                     $blogContent
                 ));
@@ -222,7 +223,7 @@ class BlogController extends BlogFrontAppController
                         'blog_content_id' => $blogContent->id,
                         'direction' => $blogContent->list_direction,
                         'draft' => false
-                    ], $blogPostsService->removeOrmStructure($this->getRequest()->getQueryParams()))), ['limit' => $blogContent->list_count]),
+                    ], $blogPostsService->removeOrmStructure($this->getRequest()->getQueryParams()), ['usePinned' => (bool)$blogContent->pinned_post_enabled])), ['limit' => $blogContent->list_count]),
                     $tag,
                     $blogContent
                 ));
@@ -250,7 +251,7 @@ class BlogController extends BlogFrontAppController
                         'blog_content_id' => $blogContent->id,
                         'direction' => $blogContent->list_direction,
                         'draft' => false
-                    ], $blogPostsService->removeOrmStructure($this->getRequest()->getQueryParams()))), ['limit' => $blogContent->list_count]),
+                    ], $blogPostsService->removeOrmStructure($this->getRequest()->getQueryParams()), ['usePinned' => (bool)$blogContent->pinned_post_enabled])), ['limit' => $blogContent->list_count]),
                     $year,
                     $month,
                     $day,

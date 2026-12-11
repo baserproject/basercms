@@ -243,6 +243,111 @@ class BlogPostsControllerTest extends BcTestCase
     }
 
     /**
+     * 先頭固定テスト用: ブログ設定の pinned_post_enabled を更新する
+     */
+    private function setPinnedPostEnabled(int $blogContentId, bool $enabled): void
+    {
+        $table = $this->getTableLocator()->get('BcBlog.BlogContents');
+        $blogContent = $table->get($blogContentId);
+        $blogContent->pinned_post_enabled = $enabled;
+        $table->saveOrFail($blogContent);
+    }
+
+    /**
+     * 記事編集画面の「先頭固定」行は、ブログ設定が有効なときだけ表示される
+     *
+     * @dataProvider pinnedVisibilityDataProvider
+     */
+    public function testEdit_pinnedRowVisibility(bool $enabled)
+    {
+        SiteConfigFactory::make(['name' => 'content_types', 'value' => ''])->persist();
+        SiteConfigFactory::make(['name' => 'editor', 'value' => 'BaserCore.BcCkeditor'])->persist();
+        $this->loadFixtureScenario(BlogContentScenario::class, 1, 1, null, 'test', '/test');
+        BlogPostFactory::make(['id' => '1', 'blog_content_id' => '1'])->persist();
+        $this->setPinnedPostEnabled(1, $enabled);
+
+        $this->get('/baser/admin/bc-blog/blog_posts/edit/1/1');
+        $this->assertResponseCode(200);
+        if ($enabled) {
+            $this->assertResponseContains('name="pinned"');
+        } else {
+            $this->assertResponseNotContains('name="pinned"');
+        }
+    }
+
+    public static function pinnedVisibilityDataProvider(): array
+    {
+        return [
+            'enabled' => [true],
+            'disabled' => [false],
+        ];
+    }
+
+    /**
+     * 記事一覧の「先頭固定」列は、ブログ設定が有効なときだけ表示される
+     *
+     * @dataProvider pinnedVisibilityDataProvider
+     */
+    public function testIndex_pinnedColumnVisibility(bool $enabled)
+    {
+        $this->loadFixtureScenario(BlogContentScenario::class, 1, 1, null, 'test', '/test');
+        BlogPostFactory::make(['id' => '1', 'blog_content_id' => '1', 'title' => 'post1'])->persist();
+        $this->setPinnedPostEnabled(1, $enabled);
+
+        $this->get('/baser/admin/bc-blog/blog_posts/index/1');
+        $this->assertResponseCode(200);
+        if ($enabled) {
+            $this->assertResponseContains('先頭固定');
+            $this->assertResponseContains('sort=pinned');
+        } else {
+            $this->assertResponseNotContains('先頭固定');
+            $this->assertResponseNotContains('sort=pinned');
+        }
+    }
+
+    /**
+     * sort=pinned で固定された記事が先頭に並ぶ
+     */
+    public function testIndex_sortByPinned()
+    {
+        $this->loadFixtureScenario(BlogContentScenario::class, 1, 1, null, 'test', '/test');
+        // 管理画面の既定の並び（no DESC）でも posted DESC でも、固定記事（id=1）が最後になる
+        BlogPostFactory::make(['id' => '1', 'blog_content_id' => '1', 'title' => 'pinned', 'pinned' => true, 'no' => 1, 'posted' => '2024-01-01 00:00:00'])->persist();
+        BlogPostFactory::make(['id' => '2', 'blog_content_id' => '1', 'title' => 'normal', 'pinned' => false, 'no' => 2, 'posted' => '2024-02-01 00:00:00'])->persist();
+        BlogPostFactory::make(['id' => '3', 'blog_content_id' => '1', 'title' => 'normal2', 'pinned' => false, 'no' => 3, 'posted' => '2024-03-01 00:00:00'])->persist();
+        $this->setPinnedPostEnabled(1, true);
+
+        // 前提: 並び指定なしでは固定記事が最後
+        $this->get('/baser/admin/bc-blog/blog_posts/index/1?limit=10');
+        $posts = $this->_controller->viewBuilder()->getVars()['posts'];
+        $this->assertCount(3, $posts->items());
+        $this->assertEquals(1, $posts->items()->last()->id);
+
+        $this->get('/baser/admin/bc-blog/blog_posts/index/1?limit=10&sort=pinned&direction=desc');
+        $this->assertResponseCode(200);
+        $posts = $this->_controller->viewBuilder()->getVars()['posts'];
+        $this->assertEquals(1, $posts->items()->first()->id);
+    }
+
+    /**
+     * ブログ設定が無効のとき、pinned を含まない保存で既存の pinned が変わらない
+     */
+    public function testEdit_keepsPinnedWhenDisabled()
+    {
+        $this->enableSecurityToken();
+        $this->enableCsrfToken();
+        SiteConfigFactory::make(['name' => 'content_types', 'value' => ''])->persist();
+        SiteConfigFactory::make(['name' => 'editor', 'value' => 'BaserCore.BcCkeditor'])->persist();
+        $this->loadFixtureScenario(BlogContentScenario::class, 1, 1, null, 'test', '/test');
+        BlogPostFactory::make(['id' => '1', 'blog_content_id' => '1', 'pinned' => true])->persist();
+        $this->setPinnedPostEnabled(1, false);
+
+        $this->post('/baser/admin/bc-blog/blog_posts/edit/1/1', ['title' => 'keep pinned', 'name' => 'keep-pinned']);
+        $this->assertResponseCode(302);
+        $this->assertTrue((bool)BlogPostFactory::get(1)['pinned']);
+    }
+
+    /**
      * test edit / delete / publish / unpublish / copy - URL のブログに属さない記事は 404 になること
      *
      * 管理画面のアクセスルールはブログ単位（URL の blogContentId）で設定できるため、

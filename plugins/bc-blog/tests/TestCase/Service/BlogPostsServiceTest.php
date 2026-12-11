@@ -1256,6 +1256,47 @@ class BlogPostsServiceTest extends BcTestCase
     }
 
     /**
+     * test getIndex usePinned
+     * 固定記事を先頭に並べる
+     */
+    public function testGetIndexUsePinned()
+    {
+        BlogContentFactory::make(['id' => 1, 'pinned_post_enabled' => true])->persist();
+        BlogContentFactory::make(['id' => 2, 'pinned_post_enabled' => false])->persist();
+        BlogPostFactory::make(['id' => 10, 'blog_content_id' => 1, 'posted' => '2025-03-04 00:00:00', 'pinned' => false, 'status' => true])->persist();
+        BlogPostFactory::make(['id' => 11, 'blog_content_id' => 1, 'posted' => '2025-03-01 00:00:00', 'pinned' => true, 'status' => true])->persist();
+        BlogPostFactory::make(['id' => 12, 'blog_content_id' => 2, 'posted' => '2025-03-03 00:00:00', 'pinned' => true, 'status' => true])->persist();
+        BlogPostFactory::make(['id' => 13, 'blog_content_id' => 1, 'posted' => '2025-03-02 00:00:00', 'pinned' => null, 'status' => true])->persist();
+        BlogPostFactory::make(['id' => 14, 'blog_content_id' => 1, 'posted' => '2025-03-05 00:00:00', 'pinned' => true, 'status' => false])->persist();
+
+        $params = ['id' => [10, 11, 12, 13], 'order' => 'posted', 'direction' => 'DESC'];
+
+        // usePinned なし
+        $ids = $this->BlogPostsService->getIndex($params)->all()->extract('id')->toList();
+        $this->assertEquals([10, 12, 13, 11], $ids);
+
+        // usePinned あり
+        $ids = $this->BlogPostsService->getIndex($params + ['usePinned' => true])->all()->extract('id')->toList();
+        $this->assertEquals([11, 10, 12, 13], $ids);
+
+        // 非公開の固定記事は出ない
+        $ids = $this->BlogPostsService->getIndex([
+            'id' => [10, 11, 14], 'status' => 'publish', 'usePinned' => true
+        ])->all()->extract('id')->toList();
+        $this->assertNotContains(14, $ids);
+
+        // RANDOM のときは CASE を付けない
+        $sql = $this->BlogPostsService->getIndex(array_merge($params, ['direction' => 'RANDOM', 'usePinned' => true]))->sql();
+        $this->assertStringNotContainsStringIgnoringCase('CASE', $sql);
+        $sql = $this->BlogPostsService->getIndex(array_merge($params, ['direction' => 'random', 'usePinned' => true]))->sql();
+        $this->assertStringNotContainsStringIgnoringCase('CASE', $sql);
+
+        // contain が空でも BlogContents を JOIN する
+        $ids = $this->BlogPostsService->getIndex(array_merge($params, ['contain' => [], 'usePinned' => true]))->all()->extract('id')->toList();
+        $this->assertEquals(11, $ids[0]);
+    }
+
+    /**
      * test filterBlogTagIds
      */
     public function test_filterBlogTagIds()

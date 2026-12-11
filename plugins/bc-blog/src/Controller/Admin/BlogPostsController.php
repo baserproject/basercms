@@ -134,7 +134,7 @@ class BlogPostsController extends BlogAdminAppController
         try {
             $this->paginate = [
                 'sortableFields' => [
-                    'no', 'name','BlogCategories.name','user_id','posted'
+                    'no', 'name','BlogCategories.name','user_id','posted','pinned'
                 ]
             ];
             $entities = $this->paginate($service->getIndex(array_merge(
