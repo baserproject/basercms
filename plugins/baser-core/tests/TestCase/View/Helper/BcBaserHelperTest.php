@@ -2293,6 +2293,27 @@ class BcBaserHelperTest extends BcTestCase
         $this->assertEquals($expected, $this->BcBaser->getView()->fetch('meta'));
     }
 
+    /**
+     * testSetCanonicalUrl
+     * テンプレートで meta ブロックに追加した内容が、カノニカルタグの出力で消えないこと
+     */
+    public function testSetCanonicalUrlKeepsMetaBlock()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        ContentFactory::make([
+            'site_id' => 1,
+            'url' => '/'
+        ])->persist();
+        $view = $this->BcBaser->getView();
+        $view->setRequest($this->getRequest('/'));
+        $view->assign('meta', '<meta name="sample" content="test">');
+        $this->BcBaser->setCanonicalUrl();
+        $this->assertEquals(
+            '<meta name="sample" content="test"><link href="https://localhost/" rel="canonical">',
+            $view->fetch('meta')
+        );
+    }
+
     public static function setCanonicalUrlDataProvider()
     {
         return [
