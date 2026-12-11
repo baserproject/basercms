@@ -560,6 +560,7 @@ class PermissionsServiceTest extends BcTestCase
         return [
             ['/baser/admin/baser-core/dashboard/test', true],
             ['/baser/admin', true],
+            ['/baser/admin/', true],
             ['/baser/admin/baser-core/dblogs/test', true],
             ['/baser/admin/baser-core/users/logout', true],
             ['/baser/admin/baser-core/baser-core/test', false],
