@@ -212,7 +212,7 @@ return [
                 'Move' => ['title' => __d('baser_core', '移動'), 'url' => '/baser/api/admin/baser-core/contents/move.json', 'method' => 'POST', 'auth' => true],
                 'Rename' => ['title' => __d('baser_core', 'リネーム'), 'url' => '/baser/api/admin/baser-core/contents/rename.json', 'method' => 'POST', 'auth' => true],
                 'TrashEmpty' => ['title' => __d('baser_core', 'ゴミ箱を空にする'), 'url' => '/baser/api/admin/baser-core/contents/trash_empty.json', 'method' => 'POST', 'auth' => true],
-                'TrashReturn' => ['title' => __d('baser_core', 'ゴミ箱から戻す'), 'url' => '/baser/api/admin/baser-core/contents/trash_return/*.json', 'method' => 'GET', 'auth' => true],
+                'TrashReturn' => ['title' => __d('baser_core', 'ゴミ箱から戻す'), 'url' => '/baser/api/admin/baser-core/contents/trash_return/*.json', 'method' => 'POST', 'auth' => true],
                 'ViewTrash' => ['title' => __d('baser_core', 'ゴミ箱内一覧'), 'url' => '/baser/api/admin/baser-core/contents/view_trash/*.json', 'method' => '*', 'auth' => true],
             ]
         ],
