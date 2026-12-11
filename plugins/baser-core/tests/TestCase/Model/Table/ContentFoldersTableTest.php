@@ -255,5 +255,17 @@ class ContentFoldersTableTest extends BcTestCase
         $errors = $validator->validate(['folder_template' => '../../config/app', 'page_template' => 'a\\..\\b']);
         $this->assertArrayHasKey('regex', $errors['folder_template']);
         $this->assertArrayHasKey('regex', $errors['page_template']);
+        // 「x」や「0」を含む名前は使える
+        foreach (['program_index', 'page_01', 'x', '0'] as $template) {
+            $errors = $validator->validate(['folder_template' => $template, 'page_template' => $template]);
+            $this->assertArrayNotHasKey('folder_template', $errors, $template);
+            $this->assertArrayNotHasKey('page_template', $errors, $template);
+        }
+        // バックスラッシュと NULL バイトは使えない
+        foreach (['a\\b', "a\0b"] as $template) {
+            $errors = $validator->validate(['folder_template' => $template, 'page_template' => $template]);
+            $this->assertArrayHasKey('regex', $errors['folder_template']);
+            $this->assertArrayHasKey('regex', $errors['page_template']);
+        }
     }
 }

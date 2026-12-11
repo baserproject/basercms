@@ -297,5 +297,15 @@ class PagesTableTest extends BcTestCase
         $this->assertArrayNotHasKey('page_template', $errors);
         $errors = $validator->validate(['page_template' => '../../../../config/app']);
         $this->assertArrayHasKey('regex', $errors['page_template']);
+        // 「x」や「0」を含む名前は使える
+        foreach (['program_index', 'page_01', 'x', '0'] as $template) {
+            $errors = $validator->validate(['page_template' => $template]);
+            $this->assertArrayNotHasKey('page_template', $errors, $template);
+        }
+        // バックスラッシュと NULL バイトは使えない
+        foreach (['a\\b', "a\0b"] as $template) {
+            $errors = $validator->validate(['page_template' => $template]);
+            $this->assertArrayHasKey('regex', $errors['page_template']);
+        }
     }
 }
