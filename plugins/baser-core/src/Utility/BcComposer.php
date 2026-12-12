@@ -24,6 +24,18 @@ class BcComposer
 {
 
     /**
+     * composer の要件チェックで無視する PHP 拡張
+     *
+     * - ext-xdebug: 開発用の依存が要求するため
+     * - ext-sodium: BcMcp が使う league/oauth2-server の依存 lcobucci/jwt が要求するが、
+     *   baserCMS の JWT は RS256（OpenSSL）のみで Sodium を使わないため。
+     *   Sodium 拡張を有効にできないサーバでもインストール・アップデートできるようにする
+     *
+     * @var string
+     */
+    private const IGNORE_PLATFORM_REQS = '--ignore-platform-req=ext-xdebug --ignore-platform-req=ext-sodium';
+
+    /**
      * cd コマンド
      *
      * @var string
@@ -174,7 +186,7 @@ class BcComposer
         if(strpos($package, '/') === false) {
             $package = 'baserproject/' . $package;
         }
-        return self::execCommand("require " . escapeshellarg("{$package}:{$version}") . " --with-all-dependencies --ignore-platform-req=ext-xdebug");
+        return self::execCommand("require " . escapeshellarg("{$package}:{$version}") . " --with-all-dependencies " . self::IGNORE_PLATFORM_REQS);
     }
 
     /**
@@ -186,7 +198,7 @@ class BcComposer
      */
     public static function update()
     {
-        return self::execCommand('update --with-all-dependencies --ignore-platform-req=ext-xdebug');
+        return self::execCommand('update --with-all-dependencies ' . self::IGNORE_PLATFORM_REQS);
     }
 
     /**
@@ -199,7 +211,7 @@ class BcComposer
      */
     public static function install()
     {
-        return self::execCommand('install --ignore-platform-req=ext-xdebug');
+        return self::execCommand('install ' . self::IGNORE_PLATFORM_REQS);
     }
 
     /**
