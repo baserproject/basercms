@@ -159,7 +159,7 @@ class PagesTable extends AppTable
         $validator
         ->scalar('page_template')
         ->allowEmptyString('page_template')
-        ->regex('page_template', '/^(?!.*\.\.)[^\\\x00]+$/u', __d('baser_core', 'ページテンプレート名に「..」やバックスラッシュは使用できません。'));
+        ->regex('page_template', '/^(?!.*\.\.)[^\\\\\x00]+$/u', __d('baser_core', 'ページテンプレート名に「..」やバックスラッシュは使用できません。'));
 
         return $validator;
     }
