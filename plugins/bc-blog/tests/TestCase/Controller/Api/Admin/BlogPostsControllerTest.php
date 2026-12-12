@@ -142,6 +142,12 @@ class BlogPostsControllerTest extends BcTestCase
         $this->assertEquals('入力エラーです。内容を修正してください。', $result->message);
         //エラーメッセージを確認
         $this->assertEquals('タイトルを入力してください。', $result->errors->title->_empty);
+
+        // blog_content_id を指定しない場合は 400
+        $this->post('/baser/api/admin/bc-blog/blog_posts/add.json?token=' . $this->accessToken, ['title' => 'test']);
+        $this->assertResponseCode(400);
+        $result = json_decode((string)$this->_response->getBody());
+        $this->assertEquals('ブログコンテンツIDが指定されていません。', $result->message);
     }
 
     /**
@@ -181,6 +187,12 @@ class BlogPostsControllerTest extends BcTestCase
         $result = json_decode((string)$this->_response->getBody());
         $this->assertEquals('入力エラーです。内容を修正してください。', $result->message);
         $this->assertEquals('スラッグは255文字以内で入力してください。', $result->errors->name->maxLength);
+
+        // blog_content_id を指定しない場合は 400
+        $this->post('/baser/api/admin/bc-blog/blog_posts/edit/1.json?token=' . $this->accessToken, ['title' => 'test']);
+        $this->assertResponseCode(400);
+        $result = json_decode((string)$this->_response->getBody());
+        $this->assertEquals('ブログコンテンツIDが指定されていません。', $result->message);
     }
 
     /**

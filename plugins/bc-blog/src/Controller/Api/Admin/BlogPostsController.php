@@ -11,6 +11,7 @@
 namespace BcBlog\Controller\Api\Admin;
 
 use BaserCore\Controller\Api\Admin\BcAdminApiController;
+use BaserCore\Error\BcBadRequestException;
 use BcBlog\Service\BlogPostsServiceInterface;
 use Cake\Datasource\Exception\RecordNotFoundException;
 use Cake\ORM\Exception\PersistenceFailedException;
@@ -101,7 +102,7 @@ class BlogPostsController extends BcAdminApiController
         try {
             $blogContentId = $this->getRequest()->getData('blog_content_id');
             if (!$blogContentId) {
-                throw new \InvalidArgumentException(__d('baser_core', 'ブログコンテンツIDが指定されていません。'));
+                throw new BcBadRequestException(__d('baser_core', 'ブログコンテンツIDが指定されていません。'));
             }
             $service->setupUpload($blogContentId);
             $blogPost = $service->create($this->request->getData());
@@ -147,7 +148,7 @@ class BlogPostsController extends BcAdminApiController
         try {
             $blogContentId = $this->getRequest()->getData('blog_content_id');
             if (!$blogContentId) {
-                throw new \InvalidArgumentException(__d('baser_core', 'ブログコンテンツIDが指定されていません。'));
+                throw new BcBadRequestException(__d('baser_core', 'ブログコンテンツIDが指定されていません。'));
             }
             $service->setupUpload($blogContentId);
             $blogPost = $service->update($service->get($id), $this->request->getData());

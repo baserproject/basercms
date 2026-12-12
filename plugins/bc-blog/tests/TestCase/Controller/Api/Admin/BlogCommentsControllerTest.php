@@ -253,7 +253,7 @@ class BlogCommentsControllerTest extends BcTestCase
         ];
         $this->post('/baser/api/admin/bc-blog/blog_comments/add.json?token=' . $this->accessToken, $postData);
         //ステータスを確認
-        $this->assertResponseCode(500);
+        $this->assertResponseCode(400);
         //戻る値を確認
         $result = json_decode((string)$this->_response->getBody());
         $this->assertEquals('パラメーターに blog_post_id が指定されていません。', $result->message);
@@ -266,10 +266,14 @@ class BlogCommentsControllerTest extends BcTestCase
         ];
         $this->post('/baser/api/admin/bc-blog/blog_comments/add.json?token=' . $this->accessToken, $postData);
         //ステータスを確認
-        $this->assertResponseCode(500);
+        $this->assertResponseCode(400);
         //戻る値を確認
         $result = json_decode((string)$this->_response->getBody());
         $this->assertEquals('パラメーターに blog_content_id が指定されていません。', $result->message);
+
+        //blog_content_id・blog_post_id のキー自体が無い場合も 400
+        $this->post('/baser/api/admin/bc-blog/blog_comments/add.json?token=' . $this->accessToken, ['message' => 'いいね！']);
+        $this->assertResponseCode(400);
     }
 
     /**
