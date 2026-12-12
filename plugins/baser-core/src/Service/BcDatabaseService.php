@@ -773,6 +773,7 @@ class BcDatabaseService implements BcDatabaseServiceInterface
      * -`encoding`: 出力エンコーディング
      * -`table`: テーブル名
      * -`init`: id、created、modified を初期化する（初期値：false）
+     * -`chunk`: 一度に読み込む行数（初期値：500）
      * @return boolean
      * @checked
      * @noTodo
@@ -784,6 +785,8 @@ class BcDatabaseService implements BcDatabaseServiceInterface
             'path' => '',
             'encoding' => '',
             'init' => false,
+            // 一度に読み込む行数。テーブルを丸ごと読み込むと、大きなテーブルでメモリの上限を超えるため、分けて読み込む
+            'chunk' => 500,
         ], $options);
 
         if (empty($options['path'])) {
@@ -792,6 +795,7 @@ class BcDatabaseService implements BcDatabaseServiceInterface
         if (empty($options['encoding'])) {
             $options['encoding'] = Configure::read('App.encoding');
         }
+        $chunk = max(1, (int)$options['chunk']);
         $db = TableRegistry::getTableLocator()
             ->get('BaserCore.App')
             ->getConnection();
@@ -808,23 +812,20 @@ class BcDatabaseService implements BcDatabaseServiceInterface
             $schema->columns()
         );
         $sql = 'SELECT ' . implode(',', $quotedColumns) . ' FROM ' . $driver->quoteIdentifier($table);
-
-        $query = $db->execute($sql);
-        $records = $query->fetchAll('assoc');
+        // 分けて読み込んでも行が重複・欠落しないよう、主キー（無ければ全カラム）の順に並べる
+        $orderColumns = $schema->getPrimaryKey()? array_map(
+            fn($column) => $driver->quoteIdentifier($column),
+            $schema->getPrimaryKey()
+        ) : $quotedColumns;
+        $sql .= ' ORDER BY ' . implode(',', $orderColumns);
 
         $fp = fopen($options['path'], 'w');
         ftruncate($fp, 0);
 
         // ヘッダを書込
-        if ($records) {
-            $heads = [];
-            foreach($records[0] as $key => $value) {
-                $heads[] = '"' . $key . '"';
-            }
-        } else {
-            foreach($schema->columns() as $field) {
-                $heads[] = '"' . $field . '"';
-            }
+        $heads = [];
+        foreach($schema->columns() as $field) {
+            $heads[] = '"' . $field . '"';
         }
         if ($options['encoding'] == 'UTF-8') {
             fwrite($fp, pack('C*', 0xEF, 0xBB, 0xBF));
@@ -836,19 +837,24 @@ class BcDatabaseService implements BcDatabaseServiceInterface
         fwrite($fp, $head);
 
         // データを書込
-        foreach($records as $record) {
-            if ($options['init']) {
-                $record['id'] = '';
-                $record['modified'] = '';
-                $record['created'] = '';
+        $offset = 0;
+        do {
+            $records = $db->execute($sql . ' LIMIT ' . $chunk . ' OFFSET ' . $offset)->fetchAll('assoc');
+            foreach($records as $record) {
+                if ($options['init']) {
+                    $record['id'] = '';
+                    $record['modified'] = '';
+                    $record['created'] = '';
+                }
+                $record = $this->_convertRecordToCsv($record);
+                $csvRecord = implode(',', $record) . "\n";
+                if ($options['encoding'] !== $appEncoding) {
+                    $csvRecord = mb_convert_encoding($csvRecord, $options['encoding'], $appEncoding);
+                }
+                fwrite($fp, $csvRecord);
             }
-            $record = $this->_convertRecordToCsv($record);
-            $csvRecord = implode(',', $record) . "\n";
-            if ($options['encoding'] !== $appEncoding) {
-                $csvRecord = mb_convert_encoding($csvRecord, $options['encoding'], $appEncoding);
-            }
-            fwrite($fp, $csvRecord);
-        }
+            $offset += $chunk;
+        } while (count($records) === $chunk);
 
         fclose($fp);
         return true;
