@@ -16,6 +16,7 @@ use BaserCore\Error\BcException;
 use BcBlog\Service\BlogCommentsService;
 use BcBlog\Service\BlogCommentsServiceInterface;
 use Cake\Datasource\Exception\RecordNotFoundException;
+use Cake\Http\Exception\BadRequestException;
 use Cake\ORM\Exception\PersistenceFailedException;
 use Throwable;
 use BaserCore\Annotation\UnitTest;
@@ -170,12 +171,12 @@ class BlogCommentsController extends BcAdminApiController
         $this->request->allowMethod(['post', 'put']);
         $postData = $this->getRequest()->getData();
 
-        if (!isset($queryParams['blog_content_id']) && !$postData['blog_content_id']) {
-            throw new BcException(__d('baser_core', 'パラメーターに blog_content_id が指定されていません。'));
+        if (empty($postData['blog_content_id'])) {
+            throw new BadRequestException(__d('baser_core', 'パラメーターに blog_content_id が指定されていません。'));
         }
 
-        if (!isset($queryParams['blog_post_id']) && !$postData['blog_post_id']) {
-            throw new BcException(__d('baser_core', 'パラメーターに blog_post_id が指定されていません。'));
+        if (empty($postData['blog_post_id'])) {
+            throw new BadRequestException(__d('baser_core', 'パラメーターに blog_post_id が指定されていません。'));
         }
 
         try {

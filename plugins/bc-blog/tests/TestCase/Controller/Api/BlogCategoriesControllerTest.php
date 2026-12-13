@@ -87,6 +87,12 @@ class BlogCategoriesControllerTest extends BcTestCase
         BlogCategoryFactory::make(['id' => 2, 'blog_content_id' => 1, 'status' => false])->persist();
         BlogCategoryFactory::make(['id' => 3, 'blog_content_id' => 3, 'status' => true])->persist();
 
+        //blog_content_id を指定しない場合は 400
+        $this->get('/baser/api/bc-blog/blog_categories/index.json?token=' . $this->accessToken);
+        $this->assertResponseCode(400);
+        $result = json_decode((string)$this->_response->getBody());
+        $this->assertEquals('パラメーターに blog_content_id が指定されていません。', $result->message);
+
         $this->get('/baser/api/bc-blog/blog_categories/index.json?blog_content_id=1&token=' . $this->accessToken);
         $this->assertResponseOk();
         $result = json_decode((string)$this->_response->getBody());
@@ -134,6 +140,12 @@ class BlogCategoriesControllerTest extends BcTestCase
         );
         BlogPostFactory::make(['id' => 1, 'blog_content_id' => 1, 'blog_category_id' => 1, 'status' => true])->persist();
         BlogCategoryFactory::make(['id' => 3, 'title' => 'title 3', 'name' => 'name-3', 'blog_content_id' => 1])->persist();
+
+        //blog_content_id を指定しない場合は 400
+        $this->get('/baser/api/bc-blog/blog_categories/list.json?token=' . $this->accessToken);
+        $this->assertResponseCode(400);
+        $result = json_decode((string)$this->_response->getBody());
+        $this->assertEquals('パラメーターに blog_content_id が指定されていません。', $result->message);
 
         $this->get('/baser/api/bc-blog/blog_categories/list.json?blog_content_id=1&token=' . $this->accessToken);
         $this->assertResponseOk();

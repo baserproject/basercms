@@ -11,9 +11,9 @@
 namespace BcBlog\Controller\Api;
 
 use BaserCore\Controller\Api\BcApiController;
-use BaserCore\Error\BcException;
 use BcBlog\Service\BlogCategoriesServiceInterface;
 use Cake\Datasource\Exception\RecordNotFoundException;
+use Cake\Http\Exception\BadRequestException;
 use Cake\Http\Exception\ForbiddenException;
 use BaserCore\Annotation\UnitTest;
 use BaserCore\Annotation\NoTodo;
@@ -45,7 +45,7 @@ class BlogCategoriesController extends BcApiController
 
 
         if (!isset($queryParams['blog_content_id']) || empty($queryParams['blog_content_id'])) {
-            throw new BcException(__d('baser_core', 'パラメーターに blog_content_id が指定されていません。'));
+            throw new BadRequestException(__d('baser_core', 'パラメーターに blog_content_id が指定されていません。'));
         }
 
         $queryParams = array_merge([
@@ -128,7 +128,7 @@ class BlogCategoriesController extends BcApiController
         }
 
         if (!isset($queryParams['blog_content_id']) || empty($queryParams['blog_content_id'])) {
-            throw new BcException(__d('baser_core', 'パラメーターに blog_content_id が指定されていません。'));
+            throw new BadRequestException(__d('baser_core', 'パラメーターに blog_content_id が指定されていません。'));
         }
 
         $queryParams = array_merge([
