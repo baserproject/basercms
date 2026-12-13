@@ -19,6 +19,7 @@ use BcBurgerEditor\Lib\BurgerEditorUtil;
 use Cake\Core\Configure;
 use Cake\Core\Plugin;
 use Cake\ORM\TableRegistry;
+use Cake\Http\ServerRequest;
 use Cake\Routing\Router;
 use Cake\Utility\Hash;
 use Cake\Utility\Inflector;
@@ -591,6 +592,9 @@ class BurgerEditorHelper extends Helper
     {
         if(BcUtil::isAdminSystem()) {
             $request = Router::getRequest();
+            // 編集しているコンテンツのサイトのテーマを優先する（管理画面の currentSite はメインサイトのことがあるため）
+            $theme = self::getThemeByEditingContent($request);
+            if ($theme) return $theme;
             $site = $request->getAttribute('currentSite');
             if (!empty($site) && !empty($site->theme)) {
                 return $site->theme;
@@ -629,6 +633,37 @@ class BurgerEditorHelper extends Helper
         } else {
             return '';
         }
+    }
+
+    /**
+     * 管理画面で編集しているコンテンツ（固定ページ・ブログ記事）が所属するサイトのテーマを取得する
+     *
+     * @param ServerRequest|null $request
+     * @return string 編集画面でない、またはサイトにテーマが無い場合は空文字
+     */
+    private static function getThemeByEditingContent(?ServerRequest $request): string
+    {
+        if (!$request) return '';
+        $controller = $request->getParam('controller');
+        $action = $request->getParam('action');
+        $pass = $request->getParam('pass');
+        if (empty($pass[0])) return '';
+        if ($controller === 'Pages' && $action === 'edit') {
+            $type = 'Page';
+        } elseif ($controller === 'BlogPosts' && in_array($action, ['add', 'edit'], true)) {
+            $type = 'BlogContent';
+        } else {
+            return '';
+        }
+        $content = TableRegistry::getTableLocator()->get('BaserCore.Contents')->find()
+            ->select(['site_id'])
+            ->where(['Contents.type' => $type, 'Contents.entity_id' => $pass[0]])
+            ->first();
+        if (!$content || $content->site_id === null) return '';
+        $site = TableRegistry::getTableLocator()->get('BaserCore.Sites')->find()
+            ->where(['Sites.id' => $content->site_id])
+            ->first();
+        return $site && $site->theme ? (string)$site->theme : '';
     }
 
     /**

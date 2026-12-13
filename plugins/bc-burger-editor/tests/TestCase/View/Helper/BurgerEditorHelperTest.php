@@ -11,6 +11,8 @@
 
 namespace BcBurgerEditor\Test\TestCase\View\Helper;
 
+use BaserCore\Test\Factory\ContentFactory;
+use BaserCore\Test\Factory\SiteFactory;
 use BaserCore\TestSuite\BcTestCase;
 use BcBurgerEditor\Lib\BurgerEditorUtil;
 use BcBurgerEditor\View\Helper\BurgerEditorHelper;
@@ -219,4 +221,29 @@ class BurgerEditorHelperTest extends BcTestCase
         $this->assertFalse($this->BurgerEditor->shouldLoadStyle());
     }
 
+    /**
+     * test getThemeByContent
+     *
+     * 管理画面では、編集しているブログ記事のサイトのテーマを返す
+     */
+    public function test_getThemeByContent_adminBlogPostOfSubSite()
+    {
+        SiteFactory::make(['id' => 1, 'theme' => 'BcFront'])->persist();
+        SiteFactory::make(['id' => 2, 'name' => 'sub', 'alias' => 'sub', 'theme' => 'BcColumn'])->persist();
+        ContentFactory::make(['type' => 'BlogContent', 'plugin' => 'BcBlog', 'entity_id' => 5, 'site_id' => 2])->persist();
+        Router::setRequest($this->getRequest('/baser/admin/bc-blog/blog_posts/edit/5/1'));
+        $this->assertEquals('BcColumn', $this->execPrivateMethod($this->BurgerEditor, 'getThemeByContent'));
+    }
+
+    /**
+     * test getThemeByContent
+     *
+     * 管理画面で編集しているコンテンツが見つからない場合は、これまでどおり currentSite のテーマを返す
+     */
+    public function test_getThemeByContent_adminFallbackToCurrentSite()
+    {
+        SiteFactory::make(['id' => 1, 'theme' => 'BcFront'])->persist();
+        Router::setRequest($this->getRequest('/baser/admin/bc-blog/blog_posts/edit/99/1'));
+        $this->assertEquals('BcFront', $this->execPrivateMethod($this->BurgerEditor, 'getThemeByContent'));
+    }
 }
