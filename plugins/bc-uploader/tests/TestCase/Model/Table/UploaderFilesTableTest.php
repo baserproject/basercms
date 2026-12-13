@@ -146,6 +146,32 @@ class UploaderFilesTableTest extends BcTestCase
     }
 
     /**
+     * test beforeSave
+     * 編集画面でファイルを選ばずに公開期間を設定して保存すると、ファイル名が一時的に null になるため、保存前の名前で limited に移動する
+     */
+    public function testBeforeSaveWithNullName()
+    {
+        //準備
+        $savePath = $this->UploaderFilesTable->getBehavior('BcUpload')->getFileUploader()->getSaveDir();
+        (new BcFile($savePath . '3_3_test.jpg'))->create();
+        (new BcFile($savePath . '3_3_test__small.jpg'))->create();
+        UploaderFileFactory::make(['id' => 3, 'name' => '3_3_test.jpg', 'atl' => '3_3_test.jpg', 'user_id' => 1])->persist();
+        $uploaderFile = $this->UploaderFilesTable->get(3);
+        $uploaderFile->name = null;
+        $uploaderFile->publish_end = '2021-01-01 00:00:00';
+
+        $this->UploaderFilesTable->dispatchEvent('Model.beforeSave', ['entity' => $uploaderFile, 'options' => new \ArrayObject()]);
+        $this->assertFalse(file_exists($savePath . '3_3_test.jpg'));
+        $this->assertFalse(file_exists($savePath . '3_3_test__small.jpg'));
+        $this->assertTrue(file_exists($savePath . 'limited' . DS . '3_3_test.jpg'));
+        $this->assertTrue(file_exists($savePath . 'limited' . DS . '3_3_test__small.jpg'));
+
+        //不要データを削除
+        unlink($savePath . 'limited' . DS . '3_3_test.jpg');
+        unlink($savePath . 'limited' . DS . '3_3_test__small.jpg');
+    }
+
+    /**
      * ファイルの存在チェックを行う
      */
     public function testFileExists()
