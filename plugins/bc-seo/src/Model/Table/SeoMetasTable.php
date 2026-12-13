@@ -66,6 +66,7 @@ class SeoMetasTable extends AppTable
         foreach ($seoFields as $fieldName => $seoField) {
             if ($seoField['type'] === 'file') {
                 $validator
+                    ->allowEmptyFile($fieldName)
                     ->add($fieldName, [
                         'fileExt' => [
                             'rule' => ['fileExt', ['gif', 'jpg', 'jpeg', 'png']],
