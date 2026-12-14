@@ -13,11 +13,16 @@ namespace BcBurgerEditor\Test\TestCase\View\Helper;
 
 use BaserCore\Test\Factory\ContentFactory;
 use BaserCore\Test\Factory\SiteFactory;
+use BaserCore\Test\Scenario\InitAppScenario;
 use BaserCore\TestSuite\BcTestCase;
+use BaserCore\View\BcAdminAppView;
 use BcBurgerEditor\Lib\BurgerEditorUtil;
 use BcBurgerEditor\View\Helper\BurgerEditorHelper;
+use Cake\Core\Configure;
+use Cake\Core\Plugin;
 use Cake\Routing\Router;
 use Cake\View\View;
+use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
 
 /**
  * BurgerEditorHelperTest
@@ -25,10 +30,18 @@ use Cake\View\View;
 class BurgerEditorHelperTest extends BcTestCase
 {
 
+    use ScenarioAwareTrait;
+
     /**
      * @var BurgerEditorHelper
      */
     public $BurgerEditor;
+
+    /**
+     * テスト中に一時的に作成したファイル
+     * @var string[]
+     */
+    private array $tmpFiles = [];
 
     /**
      * setUp
@@ -48,6 +61,11 @@ class BurgerEditorHelperTest extends BcTestCase
      */
     public function tearDown(): void
     {
+        foreach ($this->tmpFiles as $file) {
+            if (file_exists($file)) {
+                unlink($file);
+            }
+        }
         unset($this->BurgerEditor);
         parent::tearDown();
     }
@@ -245,5 +263,461 @@ class BurgerEditorHelperTest extends BcTestCase
         SiteFactory::make(['id' => 1, 'theme' => 'BcFront'])->persist();
         Router::setRequest($this->getRequest('/baser/admin/bc-blog/blog_posts/edit/99/1'));
         $this->assertEquals('BcFront', $this->execPrivateMethod($this->BurgerEditor, 'getThemeByContent'));
+    }
+
+    /**
+     * テスト用のファイルを一時的に作成する
+     *
+     * 利用者が独自に設置するファイルのため、既に存在する場合は上書きせずテストをスキップする
+     *
+     * @param string $path
+     * @param string $content
+     * @return void
+     */
+    private function createTmpFile(string $path, string $content = ''): void
+    {
+        if (file_exists($path)) {
+            $this->markTestSkipped($path . ' が既に存在するため検証できません');
+        }
+        file_put_contents($path, $content);
+        $this->tmpFiles[] = $path;
+        // 致命的なエラーなどで tearDown が実行されなかった場合も、ソースのディレクトリに残さないよう削除する
+        register_shutdown_function(static function () use ($path) {
+            if (file_exists($path)) {
+                unlink($path);
+            }
+        });
+    }
+
+    /**
+     * 管理画面のリクエストと View で BurgerEditor ヘルパーを作り直す
+     *
+     * @param string|null $theme 現在のサイトのテーマ（null の場合は変更しない）
+     * @return BurgerEditorHelper
+     */
+    private function createAdminHelper(?string $theme = null): BurgerEditorHelper
+    {
+        $site = $this->getTableLocator()->get('BaserCore.Sites')->get(1);
+        if ($theme !== null) {
+            $site->theme = $theme;
+        }
+        $request = $this->getRequest('/baser/admin/baser-core/pages/edit/1')->withAttribute('currentSite', $site);
+        Router::setRequest($request);
+        $view = new BcAdminAppView($request);
+        $view->setPlugin('BaserCore');
+        return new BurgerEditorHelper($view);
+    }
+
+    /**
+     * editor() の出力から、エディタへ渡す設定（bge-config）を取り出す
+     *
+     * @param string $html
+     * @return array
+     */
+    private function extractBgeConfig(string $html): array
+    {
+        $this->assertSame(1, preg_match('#<script id="bge-config" type="application/json">(.*?)</script>#s', $html, $matches));
+        return json_decode($matches[1], true);
+    }
+
+    /**
+     * test editor
+     *
+     * 本稿の入力欄、エディタへ渡す設定、編集領域を出力し、必要な CSS・JS を読み込む
+     */
+    public function test_editor()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $helper = $this->createAdminHelper();
+
+        ob_start();
+        $result = $helper->editor('contents');
+        $echoed = ob_get_clean();
+
+        $this->assertMatchesRegularExpression('#<input type="hidden" name="contents" id="contents"#', $result);
+        $this->assertStringContainsString('<div id="ValueArea" class="bge-view-value bge_content bge-contents"></div>', $result);
+        // 下書きを指定しない場合は下書き用の UI を出力しない
+        $this->assertStringNotContainsString('draft-btn', $result);
+        $this->assertStringNotContainsString('DraftArea', $result);
+
+        $config = $this->extractBgeConfig($result);
+        $this->assertSame('contents', $config['utility']['mainFieldId']);
+        $this->assertNull($config['utility']['draftFieldId']);
+        $this->assertArrayHasKey('api', $config);
+        $this->assertArrayHasKey('types', $config);
+
+        $view = $helper->getView();
+        $css = $view->fetch('css');
+        $this->assertStringContainsString('bc_burger_editor/css/admin/burger_editor.css', $css);
+        // baserCMS 側の調整用 CSS は、npm パッケージの CSS より後に読み込む
+        $this->assertGreaterThan(
+            strpos($css, 'bc_burger_editor/css/admin/burger_editor.css'),
+            strpos($css, 'bc_burger_editor/css/admin/bc_burger_editor.css')
+        );
+        $this->assertStringContainsString('bc_burger_editor/css/bge_style_default.css', $css);
+        $this->assertStringContainsString('bc_burger_editor/css/bge_style.css', $css);
+        // editor() は BcBaser::js() の第2引数に配列を渡しており、script ブロックではなくその場に出力される。
+        // 出力先にかかわらず、エディタ本体の JS が読み込まれることを確認する
+        $this->assertStringContainsString('bc_burger_editor/js/admin/burger_editor.js', $echoed . $view->fetch('script'));
+    }
+
+    /**
+     * test editor
+     *
+     * 下書きの入力欄を指定すると、下書き用の UI と入力欄を出力する
+     */
+    public function test_editor_withDraftField()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $helper = $this->createAdminHelper();
+
+        ob_start();
+        $result = $helper->editor('contents', ['editorDraftField' => 'draft', 'editorUseDraft' => true]);
+        ob_end_clean();
+
+        $this->assertStringContainsString('<div class="draft-btn clearfix">', $result);
+        $this->assertStringContainsString('CbeSoukouBtn', $result);
+        $this->assertMatchesRegularExpression('#<input type="hidden" name="draft" id="draft"#', $result);
+        $this->assertStringContainsString('id="DraftArea"', $result);
+        $this->assertSame('draft', $this->extractBgeConfig($result)['utility']['draftFieldId']);
+    }
+
+    /**
+     * test editor
+     *
+     * 下書きを利用しない設定の場合は、下書き用の UI を非表示で出力する
+     */
+    public function test_editor_withDraftFieldNotUsed()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $helper = $this->createAdminHelper();
+
+        ob_start();
+        $result = $helper->editor('contents', ['editorDraftField' => 'draft', 'editorUseDraft' => false]);
+        ob_end_clean();
+
+        $this->assertStringContainsString('<div class="draft-btn clearfix"style="display:none">', $result);
+        $this->assertMatchesRegularExpression('#<input type="hidden" name="draft" id="draft"#', $result);
+    }
+
+    /**
+     * test editor
+     *
+     * Bge の設定をエディタへ渡す（エディタ側は setting.publishTimer などで UI を切り替える）
+     */
+    public function test_editor_passesBgeSetting()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        Configure::write('Bge.publishTimer', true);
+        $helper = $this->createAdminHelper();
+
+        ob_start();
+        $config = $this->extractBgeConfig($helper->editor('contents'));
+        ob_end_clean();
+
+        $this->assertTrue($config['setting']['publishTimer']);
+        $this->assertSame(Configure::read('Bge.wrapperClass'), $config['setting']['wrapperClass']);
+    }
+
+    /**
+     * test editor
+     *
+     * 利用しているタイプの load.php を読み込む
+     */
+    public function test_editor_loadsTypeLoadFiles()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $helper = $this->createAdminHelper();
+
+        ob_start();
+        $result = $helper->editor('contents');
+        ob_end_clean();
+
+        // image タイプの load.php で読み込むスクリプトは、エディタの HTML に含めて返す
+        $this->assertStringContainsString('bc_burger_editor/js/vendor/jquery.upload-1.0.0.min.js', $result);
+    }
+
+    /**
+     * test getCSSList
+     *
+     * テーマにも webroot/css にも bge_style.css が無い場合は、プラグイン標準のものだけを返す
+     */
+    public function test_getCSSList_fromPlugin()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $this->createAdminHelper('BcPluginSample');
+
+        $this->assertSame(['/bc_burger_editor/css/bge_style.css'], BurgerEditorHelper::getCSSList());
+    }
+
+    /**
+     * test getCSSList
+     *
+     * テーマに bge_style.css がある場合は、テーマのものを返す
+     */
+    public function test_getCSSList_fromTheme()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $this->loadPlugins(['BcColumn']);
+        $this->createAdminHelper('BcColumn');
+
+        $this->assertSame(['/bc_column/css/bge_style.css'], BurgerEditorHelper::getCSSList());
+    }
+
+    /**
+     * test getCSSList
+     *
+     * テーマに無く webroot/css にある場合は、webroot/css の bge_style.css を返す
+     */
+    public function test_getCSSList_fromWebroot()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $this->createTmpFile(WWW_ROOT . 'css' . DS . 'bge_style.css');
+        $this->createAdminHelper('BcPluginSample');
+
+        $this->assertSame([Configure::read('BcEnv.siteUrl') . 'css/bge_style.css'], BurgerEditorHelper::getCSSList());
+    }
+
+    /**
+     * test getCSSList
+     *
+     * ckeditor.css は、テーマにあればテーマのものを先頭に追加する
+     */
+    public function test_getCSSList_ckeditorCssFromTheme()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $this->loadPlugins(['BcColumn']);
+        $this->createTmpFile(Plugin::path('BcColumn') . 'webroot' . DS . 'css' . DS . 'ckeditor.css');
+        $this->createAdminHelper('BcColumn');
+
+        $this->assertSame(
+            ['/bc_column/css/ckeditor.css', '/bc_column/css/bge_style.css'],
+            BurgerEditorHelper::getCSSList()
+        );
+    }
+
+    /**
+     * test getCSSList
+     *
+     * ckeditor.css がテーマに無く webroot/css にある場合は、webroot/css のものを先頭に追加する
+     */
+    public function test_getCSSList_ckeditorCssFromWebroot()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $this->createTmpFile(WWW_ROOT . 'css' . DS . 'ckeditor.css');
+        $this->createAdminHelper('BcPluginSample');
+
+        $this->assertSame(
+            [Configure::read('BcEnv.siteUrl') . 'css/ckeditor.css', '/bc_burger_editor/css/bge_style.css'],
+            BurgerEditorHelper::getCSSList()
+        );
+    }
+
+    /**
+     * test getCSSList
+     *
+     * Bge.enableStaticFileSuffix が有効な場合は、更新日時のサフィックスを付与する
+     */
+    public function test_getCSSList_withSuffix()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        Configure::write('Bge.enableStaticFileSuffix', true);
+        Configure::write('Bge.staticFileSuffix', 'v1');
+        $this->createAdminHelper('BcPluginSample');
+
+        $mtime = filemtime(Plugin::path('BcBurgerEditor') . 'webroot' . DS . 'css' . DS . 'bge_style.css');
+        $this->assertSame(['/bc_burger_editor/css/bge_style.css?' . $mtime . '-v1'], BurgerEditorHelper::getCSSList());
+    }
+
+    /**
+     * test getMajorVersionOfSystem
+     *
+     * baserCMS のバージョンのメジャー番号を整数で返す
+     */
+    public function test_getMajorVersionOfSystem()
+    {
+        $version = BurgerEditorHelper::getVersionOfSystem();
+        $this->assertNotEmpty($version);
+        $this->assertSame((int)explode('.', $version)[0], BurgerEditorHelper::getMajorVersionOfSystem());
+    }
+
+    /**
+     * test getPostImage
+     *
+     * 記事本文の画像の URL を、number で指定した順番で返す
+     */
+    public function test_getPostImage()
+    {
+        $post = ['BlogPost' => ['detail' => "<p><img src=\"/files/a.png\" alt=\"a\"></p>\n<p><img src='/files/b.png'></p>"]];
+
+        $this->assertSame('/files/a.png', $this->BurgerEditor->getPostImage($post));
+        $this->assertSame('/files/a.png', $this->BurgerEditor->getPostImage($post, ['number' => 0]));
+        $this->assertSame('/files/b.png', $this->BurgerEditor->getPostImage($post, ['number' => 1]));
+    }
+
+    /**
+     * test getPostImage
+     *
+     * 画像を取得できない場合は null を返す
+     *
+     * @dataProvider getPostImageReturnsNullDataProvider
+     */
+    public function test_getPostImage_returnsNull($post, $options)
+    {
+        $this->assertNull($this->BurgerEditor->getPostImage($post, $options));
+    }
+
+    public static function getPostImageReturnsNullDataProvider()
+    {
+        $post = ['BlogPost' => ['detail' => '<p><img src="/files/a.png"></p>']];
+        return [
+            'no detail' => [['BlogPost' => []], []],
+            'empty detail' => [['BlogPost' => ['detail' => '']], []],
+            'no image' => [['BlogPost' => ['detail' => '<p>text</p>']], []],
+            'number out of range' => [$post, ['number' => 1]],
+            'number is not int' => [$post, ['number' => '0']],
+        ];
+    }
+
+    /**
+     * test postImage
+     *
+     * 記事本文の画像を img 要素で出力する（number は属性として出力しない）
+     */
+    public function test_postImage()
+    {
+        $post = ['BlogPost' => ['detail' => '<p><img src="/files/a.png"></p>']];
+
+        ob_start();
+        $this->BurgerEditor->postImage($post, ['number' => 0, 'alt' => 'eye catch']);
+        $result = ob_get_clean();
+
+        $this->assertMatchesRegularExpression('#<img src="/files/a\.png" alt="eye catch"\s*/?>#', $result);
+        $this->assertStringNotContainsString('number', $result);
+    }
+
+    /**
+     * test postImage
+     *
+     * 画像が無い場合は何も出力しない
+     */
+    public function test_postImage_withoutImage()
+    {
+        ob_start();
+        $result = $this->BurgerEditor->postImage(['BlogPost' => ['detail' => '<p>text</p>']]);
+        $output = ob_get_clean();
+
+        $this->assertNull($result);
+        $this->assertSame('', $output);
+    }
+
+    /**
+     * test panelArea
+     *
+     * 埋め込みブロックは、利用できるユーザー（管理者など）にだけ選択肢として出力する
+     */
+    public function test_panelArea_embedBlock()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        ob_start();
+        $this->BurgerEditor->defaultBlock([BurgerEditorUtil::getBlockPath('embed'), BurgerEditorUtil::getBlockPath('hr')]);
+        ob_end_clean();
+
+        // ログインしていない（管理者でない）場合は出力しない
+        ob_start();
+        $this->BurgerEditor->panelArea();
+        $result = ob_get_clean();
+        $this->assertStringNotContainsString('data-bge-block="embed"', $result);
+        $this->assertStringContainsString('data-bge-block="hr"', $result);
+
+        // 管理者以外にスクリプトを許可する設定の場合は出力する
+        Configure::write('BcApp.allowedPhpOtherThanAdmins', true);
+        ob_start();
+        $this->BurgerEditor->panelArea();
+        $result = ob_get_clean();
+        $this->assertStringContainsString('data-bge-block="embed"', $result);
+        Configure::write('BcApp.allowedPhpOtherThanAdmins', false);
+
+        // 管理者の場合は出力する
+        Router::setRequest($this->loginAdmin($this->getRequest('/')));
+        ob_start();
+        $this->BurgerEditor->panelArea();
+        $result = ob_get_clean();
+        $this->assertStringContainsString('data-bge-block="embed"', $result);
+    }
+
+    /**
+     * test panelArea / getBgeConfig
+     *
+     * bgeconfig.json があれば、ブロックのカテゴリ・CKEditor の設定・フラグを上書きする
+     */
+    public function test_bgeconfigJson()
+    {
+        $this->createTmpFile(Plugin::path('BcBurgerEditor') . 'bgeconfig.json', json_encode([
+            'bg-category' => [
+                '独自カテゴリ' => ['hr' => '独自の区切り線'],
+                // null のブロックは選択肢から除外する
+                'その他' => ['table' => null],
+            ],
+            'bg-block-config' => [],
+            'ckeditor-config' => ['toolbar' => [['Source']]],
+            'flag' => ['custom' => true],
+        ]));
+        $helper = new BurgerEditorHelper(new View());
+
+        $config = $helper->getBgeConfig();
+        $this->assertSame(['toolbar' => [['Source']]], $config['ckeditorConfig']);
+        $this->assertSame(['custom' => true], $config['flag']);
+
+        ob_start();
+        $helper->defaultBlock([BurgerEditorUtil::getBlockPath('hr'), BurgerEditorUtil::getBlockPath('table')]);
+        ob_end_clean();
+        ob_start();
+        $helper->panelArea();
+        $result = ob_get_clean();
+
+        $this->assertStringContainsString('<dt>独自カテゴリ</dt>', $result);
+        $this->assertStringContainsString('独自の区切り線', $result);
+        $this->assertStringNotContainsString('data-bge-block="table"', $result);
+    }
+
+    /**
+     * test getThemeByContent
+     *
+     * 公開側では、固定ページ・ブログ記事の追加・編集以外ではテーマを返さない
+     */
+    public function test_getThemeByContent_front()
+    {
+        Router::setRequest($this->getRequest('/')->withParam('controller', 'Pages')->withParam('action', 'display'));
+        $this->assertSame('', $this->execPrivateMethod($this->BurgerEditor, 'getThemeByContent'));
+    }
+
+    /**
+     * test getThemeByContent
+     *
+     * 公開側でコンテンツが特定できる場合は、そのコンテンツのサイトのテーマを返す
+     */
+    public function test_getThemeByContent_frontWithContent()
+    {
+        SiteFactory::make(['id' => 1, 'theme' => 'BcFront'])->persist();
+        SiteFactory::make(['id' => 2, 'name' => 'sub', 'alias' => 'sub', 'theme' => 'BcColumn'])->persist();
+        $content = ContentFactory::make(['type' => 'BlogContent', 'plugin' => 'BcBlog', 'entity_id' => 1, 'site_id' => 2])->persist();
+        Router::setRequest($this->getRequest('/')
+            ->withParam('controller', 'BlogPosts')
+            ->withParam('action', 'edit')
+            ->withAttribute('currentContent', $content));
+        $this->assertSame('BcColumn', $this->execPrivateMethod($this->BurgerEditor, 'getThemeByContent'));
+    }
+
+    /**
+     * test getThemeByContent
+     *
+     * 管理画面で、編集しているコンテンツが無く currentSite にもテーマが無い場合は空文字を返す
+     */
+    public function test_getThemeByContent_adminWithoutTheme()
+    {
+        SiteFactory::make(['id' => 1, 'theme' => ''])->persist();
+        Router::setRequest($this->getRequest('/baser/admin/baser-core/dashboard/index'));
+        $this->assertSame('', $this->execPrivateMethod($this->BurgerEditor, 'getThemeByContent'));
     }
 }
