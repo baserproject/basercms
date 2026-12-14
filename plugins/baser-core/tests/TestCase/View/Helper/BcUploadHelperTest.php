@@ -189,6 +189,88 @@ class BcUploadHelperTest extends BcTestCase
     }
 
     /**
+     * test uploadImage - ファイル名に符号化した ../（%2e%2e%2f）があっても、保存先の外のファイルの有無で URL が変わらないこと
+     * （URL をデコードして webroot の外を探らせない）
+     */
+    public function testUploadImage_encodedTraversal()
+    {
+        // 保存先（webroot/files/contents/）から3つ上＝webroot の外に、存在を探られる側のファイルを置く
+        $outsideDir = dirname(WWW_ROOT . 'files' . DS . 'contents', 3) . DS . 'tmp' . DS;
+        $createdDir = !is_dir($outsideDir);
+        if ($createdDir) mkdir($outsideDir, 0777, true);
+        $outsidePath = $outsideDir . 'bc_upload_traversal_test.jpg';
+        file_put_contents($outsidePath, 'test');
+        clearstatcache();
+
+        // 符号化した ../ を含むファイル名：% は %25 になり、更新日時は付かない
+        $entity = new Content(['image' => '%2e%2e%2f%2e%2e%2f%2e%2e%2ftmp%2fbc_upload_traversal_test.jpg']);
+        $this->assertEquals(
+            '/files/contents/%252e%252e%252f%252e%252e%252f%252e%252e%252ftmp%252fbc_upload_traversal_test.jpg',
+            $this->BcUpload->uploadImage('image', $entity, ['output' => 'url'])
+        );
+
+        // そのままの ../ を含むファイル名も、更新日時は付かない
+        $entity = new Content(['image' => '../../../tmp/bc_upload_traversal_test.jpg']);
+        $this->assertStringNotContainsString('?', $this->BcUpload->uploadImage('image', $entity, ['output' => 'url']));
+
+        unlink($outsidePath);
+        if ($createdDir) rmdir($outsideDir);
+    }
+
+    /**
+     * test uploadImage - ファイル名に % を含む実在のファイルは、% を %25 にした URL に、保存先のファイルの更新日時が付くこと
+     */
+    public function testUploadImage_percentInFileName()
+    {
+        $dir = WWW_ROOT . 'files' . DS . 'contents' . DS;
+        $createdDir = !is_dir($dir);
+        if ($createdDir) mkdir($dir, 0777, true);
+        $path = $dir . 'percent%20test.jpg';
+        file_put_contents($path, 'test');
+        touch($path, 1700000000);
+        clearstatcache();
+
+        $entity = new Content(['image' => 'percent%20test.jpg']);
+        $this->assertEquals('/files/contents/percent%2520test.jpg?1700000000', $this->BcUpload->uploadImage('image', $entity, ['output' => 'url']));
+
+        unlink($path);
+        if ($createdDir) rmdir($dir);
+    }
+
+    /**
+     * test encodeFileNameForUrl
+     */
+    public function testEncodeFileNameForUrl()
+    {
+        $this->assertEquals('a.jpg', $this->execPrivateMethod($this->BcUpload, 'encodeFileNameForUrl', ['a.jpg']));
+        $this->assertEquals('%252e%252e%252fa.jpg', $this->execPrivateMethod($this->BcUpload, 'encodeFileNameForUrl', ['%2e%2e%2fa.jpg']));
+    }
+
+    /**
+     * test addFileTimestamp
+     */
+    public function testAddFileTimestamp()
+    {
+        $dir = WWW_ROOT . 'files' . DS . 'contents' . DS;
+        $createdDir = !is_dir($dir);
+        if ($createdDir) mkdir($dir, 0777, true);
+        $path = $dir . 'add_timestamp_test.jpg';
+        file_put_contents($path, 'test');
+        touch($path, 1700000000);
+        clearstatcache();
+
+        // ファイルがあれば更新日時が付く
+        $this->assertEquals('/a.jpg?1700000000', $this->execPrivateMethod($this->BcUpload, 'addFileTimestamp', ['/a.jpg', $path]));
+        // パスが無い・ファイルが無い・フォルダのときは付かない
+        $this->assertEquals('/a.jpg', $this->execPrivateMethod($this->BcUpload, 'addFileTimestamp', ['/a.jpg', null]));
+        $this->assertEquals('/a.jpg', $this->execPrivateMethod($this->BcUpload, 'addFileTimestamp', ['/a.jpg', $dir . 'not_exists.jpg']));
+        $this->assertEquals('/a.jpg', $this->execPrivateMethod($this->BcUpload, 'addFileTimestamp', ['/a.jpg', $dir]));
+
+        unlink($path);
+        if ($createdDir) rmdir($dir);
+    }
+
+    /**
      * test uploadImage - 保存されたファイル名に記号が含まれていても href 属性から脱出できないこと（格納型 XSS 対策）
      */
     public function testUploadImage_escapesHref()
