@@ -154,20 +154,24 @@ class BcBurgerEditorViewEventListener extends BcViewEventListener
                 }
                 // 公開日時の変換
                 if (Configure::read('Bge.publishTimer')) {
-                    // previewかつdate検証指定
-                    if ($View->getRequest()->getQuery('preview') && $View->getRequest()->getQuery('bgtimerdate')) {
-                        $bgPublishTimerDate = strtotime($View->getRequest()->getQuery('bgtimerdate'));
-                    } else {
+                    // previewかつdate検証指定（日時として読めない値の場合は現在日時で判定する）
+                    $bgPublishTimerDate = null;
+                    if ($View->getRequest()->getQuery('preview')) {
+                        $bgPublishTimerDate = $this->toTimestamp($View->getRequest()->getQuery('bgtimerdate'));
+                    }
+                    if ($bgPublishTimerDate === null) {
                         $bgPublishTimerDate = time();
                     }
                     foreach($bgb->attr as $attrName => $attrVal) {
                         if ($attrName === 'data-bgb-publish-datetime') {
-                            if (strtotime($attrVal) > $bgPublishTimerDate) {
+                            $publishDate = $this->toTimestamp($attrVal);
+                            if ($publishDate !== null && $publishDate > $bgPublishTimerDate) {
                                 $bgb->outertext = '';
                             }
                         }
                         if ($attrName === 'data-bgb-unpublish-datetime') {
-                            if (strtotime($attrVal) <= $bgPublishTimerDate) {
+                            $unpublishDate = $this->toTimestamp($attrVal);
+                            if ($unpublishDate !== null && $unpublishDate <= $bgPublishTimerDate) {
                                 $bgb->outertext = '';
                             }
                         }
@@ -228,5 +232,22 @@ class BcBurgerEditorViewEventListener extends BcViewEventListener
             }
         }
         return;
+    }
+
+    /**
+     * 日時の文字列をタイムスタンプに変換する
+     *
+     * 文字列でない場合（値のない属性、配列のクエリなど）や、日時として読めない場合は null を返す。
+     *
+     * @param mixed $value 日時の文字列
+     * @return int|null
+     */
+    private function toTimestamp(mixed $value): ?int
+    {
+        if (!is_string($value)) {
+            return null;
+        }
+        $timestamp = strtotime($value);
+        return $timestamp === false ? null : $timestamp;
     }
 }
