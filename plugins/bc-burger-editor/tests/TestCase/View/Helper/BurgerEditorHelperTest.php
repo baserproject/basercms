@@ -647,6 +647,59 @@ class BurgerEditorHelperTest extends BcTestCase
     }
 
     /**
+     * test escapeBlockLabel
+     *
+     * 許可した <small> <br> 以外はエスケープする
+     *
+     * @dataProvider escapeBlockLabelDataProvider
+     */
+    public function test_escapeBlockLabel($label, $expected)
+    {
+        $this->assertSame($expected, $this->execPrivateMethod($this->BurgerEditor, 'escapeBlockLabel', [$label]));
+    }
+
+    public static function escapeBlockLabelDataProvider()
+    {
+        return [
+            ['画像2列<small>リンク付</small>', '画像2列<small>リンク付</small>'],
+            ['ファイル<br>ダウンロード', 'ファイル<br>ダウンロード'],
+            ['ファイル<br/>ダウンロード', 'ファイル<br/>ダウンロード'],
+            ['ファイル<br />ダウンロード', 'ファイル<br />ダウンロード'],
+            ['<script>alert(1)</script>', '&lt;script&gt;alert(1)&lt;/script&gt;'],
+            ['<small onclick="x">a</small>', '&lt;small onclick=&quot;x&quot;&gt;a</small>'],
+            ['A & B', 'A &amp; B'],
+            ['A &amp; B', 'A &amp; B'],
+            [1, '1'],
+            [['a'], ''],
+        ];
+    }
+
+    /**
+     * test panelArea
+     *
+     * ブロック名は許可したタグ以外をエスケープして出力する
+     */
+    public function test_panelArea_blockLabel()
+    {
+        $this->createTmpFile(Plugin::path('BcBurgerEditor') . 'bgeconfig.json', json_encode([
+            'bg-category' => ['独自カテゴリ' => ['hr' => '<img src=x onerror=alert(1)>区切り線']],
+            'bg-block-config' => [],
+            'ckeditor-config' => [],
+        ]));
+        $helper = new BurgerEditorHelper(new View());
+        ob_start();
+        $helper->defaultBlock([BurgerEditorUtil::getBlockPath('image-link2'), BurgerEditorUtil::getBlockPath('hr')]);
+        ob_end_clean();
+        ob_start();
+        $helper->panelArea();
+        $result = ob_get_clean();
+
+        $this->assertStringContainsString('<figcaption>画像2列<small>リンク付</small></figcaption>', $result);
+        $this->assertStringNotContainsString('<img src=x', $result);
+        $this->assertStringContainsString('&lt;img src=x onerror=alert(1)&gt;区切り線', $result);
+    }
+
+    /**
      * test panelArea / getBgeConfig
      *
      * bgeconfig.json があれば、ブロックのカテゴリ・CKEditor の設定・フラグを上書きする

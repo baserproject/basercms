@@ -393,16 +393,16 @@ class BurgerEditorHelper extends Helper
                         $imgSrc = file_get_contents($blockPath . 'panel.svg');
                         echo '<figure>';
                         echo '<div>' . $imgSrc . '</div>';
-                        echo '<figcaption>' . $block . '</figcaption>';
+                        echo '<figcaption>' . $this->escapeBlockLabel($block) . '</figcaption>';
                         echo '</figure>' . "\n";
                     } elseif (file_exists($blockPath . 'panel.png')) {
                         $imgSrc = $this->assetUrl(['admin' => false, 'controller' => 'burger_editor', 'action' => 'panel', $blockName . '.png']);
                         echo '<figure>';
                         echo '<div style="background-image: url(' . $imgSrc . ');" role="image"></div>';
-                        echo '<figcaption>' . $block . '</figcaption>';
+                        echo '<figcaption>' . $this->escapeBlockLabel($block) . '</figcaption>';
                         echo '</figure>' . "\n";
                     } else {
-                        echo h($block) . '（画像無し）';
+                        echo $this->escapeBlockLabel($block) . '（画像無し）';
                     }
                     echo '</li>' . "\n";
                 }
@@ -682,6 +682,26 @@ class BurgerEditorHelper extends Helper
     public function shouldLoadStyle()
     {
         return $this->loadingStyle;
+    }
+
+    /**
+     * ブロック選択パネルに表示するブロック名をエスケープする
+     *
+     * 全体を h() でエスケープしたあと、補足表示に使われる
+     * 属性のない <small> <br> のみ元に戻す
+     *
+     * @param mixed $label
+     * @return string
+     */
+    private function escapeBlockLabel($label): string
+    {
+        if (!is_scalar($label)) return '';
+        $escaped = h((string)$label, false);
+        return str_replace(
+            ['&lt;small&gt;', '&lt;/small&gt;', '&lt;br&gt;', '&lt;br/&gt;', '&lt;br /&gt;'],
+            ['<small>', '</small>', '<br>', '<br/>', '<br />'],
+            $escaped
+        );
     }
 
 }
