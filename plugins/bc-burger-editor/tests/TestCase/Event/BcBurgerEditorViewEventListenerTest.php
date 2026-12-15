@@ -301,6 +301,12 @@ class BcBurgerEditorViewEventListenerTest extends BcTestCase
         // 既存のファイルを tearDown で削除しないよう、作成するときにだけ後片付けの対象にする
         $this->tmpWebrootStyle = $path;
         touch($path);
+        // 致命的なエラーなどで tearDown が実行されなかった場合も、ソースのディレクトリに残さないよう削除する
+        register_shutdown_function(static function () use ($path) {
+            if (file_exists($path)) {
+                unlink($path);
+            }
+        });
 
         $view = $this->runBeforeLayout($this->block('text'), '/', ['theme' => 'BcPluginSample']);
 
