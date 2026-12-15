@@ -569,7 +569,7 @@ class BurgerEditorHelper extends Helper
 
         // img 要素をまたがず、属性値内の > や src= に惑わされないように、引用符で囲まれた値を単位として読む
         preg_match_all(
-            '/<img\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*?\ssrc\s*=\s*(["\'])(.*?)\1/is',
+            '/<img\b(?:[^>"\']|"[^"]*+"|\'[^\']*+\')*?(?<![\w-])src\s*=\s*(["\'])(.*?)\1/is',
             $detail,
             $images
         );

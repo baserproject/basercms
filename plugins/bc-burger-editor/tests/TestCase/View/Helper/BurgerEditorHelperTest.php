@@ -578,6 +578,8 @@ class BurgerEditorHelperTest extends BcTestCase
             'data-src before src' => ['<img data-src="/x.png" src="/a.png">', 0, '/a.png'],
             'greater-than in attribute' => ['<img alt="a > b" src="/a.png">', 0, '/a.png'],
             'src in attribute value' => ['<img alt="src=\'/x.png\'" src="/a.png">', 0, '/a.png'],
+            'no space before src' => ['<img alt="x"src="/a.png">', 0, '/a.png'],
+            'long attribute value' => ['<img alt="' . str_repeat('a', 200000) . '" src="/a.png">', 0, '/a.png'],
             'other quote in value' => ['<img src="/it\'s.png">', 0, '/it\'s.png'],
         ];
     }
