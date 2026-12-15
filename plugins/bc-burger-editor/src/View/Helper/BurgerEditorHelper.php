@@ -525,11 +525,12 @@ class BurgerEditorHelper extends Helper
             'BcBurgerEditor.admin/bc_burger_editor'
         ], false);
 
+        // JS は script ブロックへ追加せず、editor() を呼び出した位置にそのまま出力する（baserCMS 3 の頃からの挙動）
         $this->BcBaser->js([
             'vendor/ckeditor/ckeditor',
             'vendor/ckeditor/adapters/jquery',
             'BcBurgerEditor.admin/burger_editor',
-        ], ['inline' => false]);
+        ]);
 
         // ユーザ(サイト制作者)定義CSSの自動読込
         $cssList = [];
