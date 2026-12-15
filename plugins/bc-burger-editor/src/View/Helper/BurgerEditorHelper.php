@@ -18,6 +18,7 @@ use BaserCore\Utility\BcUtil;
 use BcBurgerEditor\Lib\BurgerEditorUtil;
 use Cake\Core\Configure;
 use Cake\Core\Plugin;
+use Cake\Datasource\EntityInterface;
 use Cake\ORM\TableRegistry;
 use Cake\Http\ServerRequest;
 use Cake\Log\Log;
@@ -542,7 +543,7 @@ class BurgerEditorHelper extends Helper
     /**
      * 記事に埋め込まれた画像を表示する
      *
-     * @param array $post blogpost
+     * @param EntityInterface|array $post blogpost（エンティティ。互換性のため ['BlogPost' => ['detail' => ...]] の配列も可）
      * @param array $options option
      * @return    string    imgタグ
      */
@@ -566,14 +567,20 @@ class BurgerEditorHelper extends Helper
     /**
      * 記事に埋め込まれた画像のパスを取得する(ブログにのみ対応)
      *
-     * @param array $post blogpost
+     * @param EntityInterface|array $post blogpost（エンティティ。互換性のため ['BlogPost' => ['detail' => ...]] の配列も可）
      * @param array $options option
      * @return string filepath
      */
     public function getPostImage($post, $options = [])
     {
 
-        if (!isset($post['BlogPost']['detail']) || empty($post['BlogPost']['detail'])) {
+        if ($post instanceof EntityInterface) {
+            $detail = $post->get('detail');
+        } else {
+            $detail = $post['BlogPost']['detail'] ?? null;
+        }
+
+        if (!is_string($detail) || $detail === '') {
             return null;
         }
 
@@ -581,8 +588,6 @@ class BurgerEditorHelper extends Helper
             return null;
         }
 
-
-        $detail = $post['BlogPost']['detail'];
         $number = (isset($options['number']))? $options['number'] : 0;
         $images = [];
 
