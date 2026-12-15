@@ -20,6 +20,7 @@ use BcBurgerEditor\Lib\BurgerEditorUtil;
 use BcBurgerEditor\View\Helper\BurgerEditorHelper;
 use Cake\Core\Configure;
 use Cake\Core\Plugin;
+use Cake\ORM\Entity;
 use Cake\Routing\Router;
 use Cake\View\View;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
@@ -558,6 +559,20 @@ class BurgerEditorHelperTest extends BcTestCase
     /**
      * test getPostImage
      *
+     * baserCMS 5 のブログ記事（エンティティ）から画像の URL を取得できる
+     */
+    public function test_getPostImage_entity()
+    {
+        $post = new Entity(['detail' => "<p><img src=\"/files/a.png\"></p>\n<p><img src='/files/b.png'></p>"]);
+
+        $this->assertSame('/files/a.png', $this->BurgerEditor->getPostImage($post));
+        $this->assertSame('/files/a.png', $this->BurgerEditor->getPostImage($post, ['number' => 0]));
+        $this->assertSame('/files/b.png', $this->BurgerEditor->getPostImage($post, ['number' => 1]));
+    }
+
+    /**
+     * test getPostImage
+     *
      * 1行に複数の img 要素があっても、number で指定した順番の画像を返す
      *
      * @dataProvider getPostImageInlineDataProvider
@@ -601,6 +616,10 @@ class BurgerEditorHelperTest extends BcTestCase
         $post = ['BlogPost' => ['detail' => '<p><img src="/files/a.png"></p>']];
         return [
             'no detail' => [['BlogPost' => []], []],
+            'entity: no detail' => [new Entity([]), []],
+            'entity: empty detail' => [new Entity(['detail' => '']), []],
+            'entity: no image' => [new Entity(['detail' => '<p>text</p>']), []],
+            'entity: null detail' => [new Entity(['detail' => null]), []],
             'empty detail' => [['BlogPost' => ['detail' => '']], []],
             'no image' => [['BlogPost' => ['detail' => '<p>text</p>']], []],
             'number out of range' => [$post, ['number' => 1]],
@@ -623,6 +642,22 @@ class BurgerEditorHelperTest extends BcTestCase
 
         $this->assertMatchesRegularExpression('#<img src="/files/a\.png" alt="eye catch"\s*/?>#', $result);
         $this->assertStringNotContainsString('number', $result);
+    }
+
+    /**
+     * test postImage
+     *
+     * エンティティでも img 要素を出力する
+     */
+    public function test_postImage_entity()
+    {
+        $post = new Entity(['detail' => '<p><img src="/files/a.png"></p>']);
+
+        ob_start();
+        $this->BurgerEditor->postImage($post, ['number' => 0, 'alt' => 'eye catch']);
+        $result = ob_get_clean();
+
+        $this->assertMatchesRegularExpression('#<img src="/files/a\.png" alt="eye catch"\s*/?>#', $result);
     }
 
     /**
