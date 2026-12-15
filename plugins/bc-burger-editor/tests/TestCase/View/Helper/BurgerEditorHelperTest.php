@@ -735,6 +735,39 @@ class BurgerEditorHelperTest extends BcTestCase
     }
 
     /**
+     * test panelArea / getBgeConfig
+     *
+     * bgeconfig.json が JSON として不正な場合は無視し、エラーにしない
+     */
+    public function test_bgeconfigJson_invalid()
+    {
+        $this->createTmpFile(Plugin::path('BcBurgerEditor') . 'bgeconfig.json', "{ 'invalid': ['json'] }");
+        $helper = new BurgerEditorHelper(new View());
+
+        $config = $helper->getBgeConfig();
+        $this->assertArrayNotHasKey('ckeditorConfig', $config);
+
+        ob_start();
+        $helper->defaultBlock([BurgerEditorUtil::getBlockPath('hr')]);
+        ob_end_clean();
+        ob_start();
+        $helper->panelArea();
+        $result = ob_get_clean();
+        $this->assertStringContainsString('data-bge-block="hr"', $result);
+    }
+
+    /**
+     * bgeconfig.json.sample は JSON として正しい形式である
+     */
+    public function test_bgeconfigJsonSample_isValid()
+    {
+        $data = json_decode(file_get_contents(Plugin::path('BcBurgerEditor') . 'bgeconfig.json.sample'), true);
+        $this->assertIsArray($data);
+        $this->assertArrayHasKey('bg-category', $data);
+        $this->assertArrayHasKey('ckeditor-config', $data);
+    }
+
+    /**
      * test getThemeByContent
      *
      * 公開側では、固定ページ・ブログ記事の追加・編集以外ではテーマを返さない
