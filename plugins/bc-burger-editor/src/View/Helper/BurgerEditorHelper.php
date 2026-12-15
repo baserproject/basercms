@@ -20,6 +20,7 @@ use Cake\Core\Configure;
 use Cake\Core\Plugin;
 use Cake\ORM\TableRegistry;
 use Cake\Http\ServerRequest;
+use Cake\Log\Log;
 use Cake\Routing\Router;
 use Cake\Utility\Hash;
 use Cake\Utility\Inflector;
@@ -87,6 +88,26 @@ class BurgerEditorHelper extends Helper
     }
 
     /**
+     * bgeconfig.json の内容を取得する
+     *
+     * ファイルが存在しない、または JSON として読み込めない場合は null を返す
+     * 読み込めなかった場合はエラーログに記録する
+     *
+     * @return array|null
+     */
+    private function getConfigJSONData(): ?array
+    {
+        $path = $this->getConfigJSONPath();
+        if (!file_exists($path)) return null;
+        $configJSONData = json_decode((string)file_get_contents($path), true);
+        if (!is_array($configJSONData)) {
+            Log::error(sprintf('bgeconfig.json を読み込めませんでした。JSON の形式を確認してください。（%s）', json_last_error_msg()));
+            return null;
+        }
+        return $configJSONData;
+    }
+
+    /**
      * Addon フォルダのパスを取得する
      *
      * @return string[]
@@ -127,13 +148,12 @@ class BurgerEditorHelper extends Helper
         }
 
         // bgeconfig.jsonの読み込み
-        if (file_exists($this->getConfigJSONPath())) {
-            $configJSONString = file_get_contents($this->getConfigJSONPath());
-            $configJSONData = json_decode($configJSONString, TRUE);
+        $configJSONData = $this->getConfigJSONData();
+        if ($configJSONData !== null) {
             if (!empty($this->bgeConfig['blockClassOption'])) {
-                $this->bgeConfig['blockClassOption'] = Hash::merge($this->bgeConfig['blockClassOption'], $configJSONData["bg-block-config"]);
+                $this->bgeConfig['blockClassOption'] = Hash::merge($this->bgeConfig['blockClassOption'], $configJSONData["bg-block-config"] ?? []);
             }
-            $this->bgeConfig['ckeditorConfig'] = $configJSONData["ckeditor-config"];
+            $this->bgeConfig['ckeditorConfig'] = $configJSONData["ckeditor-config"] ?? null;
             if (!empty($configJSONData["flag"])) {
                 $this->bgeConfig['flag'] = $configJSONData["flag"];
             }
@@ -359,9 +379,8 @@ class BurgerEditorHelper extends Helper
         }
         $bgCategory = $bgCategoryTmp;
 
-        if (file_exists($this->getConfigJSONPath())) {
-            $configJSONString = file_get_contents($this->getConfigJSONPath());
-            $configJSONData = json_decode($configJSONString, TRUE);
+        $configJSONData = $this->getConfigJSONData();
+        if (!empty($configJSONData["bg-category"])) {
             $bgCategory = Hash::merge($bgCategory, $configJSONData["bg-category"]);
         }
 
