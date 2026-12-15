@@ -137,17 +137,6 @@ class BcBurgerEditorViewEventListener extends BcViewEventListener
 
         $wrapperClass = Configure::read('Bge.wrapperClass') ? Configure::read('Bge.wrapperClass') : 'bge-contents';
 
-        // キャッシュ時間判別
-        // ブログの場合はそもそもキャッシュを利用しないのでfalse
-        // viewキャッシュを利用する場合はviewDurationの値が入る
-        // 固定ページでviewDurationより短い更新時間が設定されていればより短い切り替え時間がないか走査する
-        $nearlyCacheTime = property_exists($View, 'cacheAction') ? $View->cacheAction : false;
-        $useCache = false;
-        if (Configure::read('Bge.publishTimer') && $nearlyCacheTime !== false) {
-            $nearlyCacheTime = $View->cacheAction;
-            $useCache = true;
-        }
-
         // BurgerEditorのコンテンツの場合
         if (count($bgbList)) {
             foreach($bgbList as $bgb) {
