@@ -12,6 +12,7 @@
 namespace BcBurgerEditor\Test\TestCase\View\Helper;
 
 use BaserCore\Test\Factory\ContentFactory;
+use BaserCore\Test\Factory\SiteConfigFactory;
 use BaserCore\Test\Factory\SiteFactory;
 use BaserCore\Test\Scenario\InitAppScenario;
 use BaserCore\TestSuite\BcTestCase;
@@ -357,9 +358,14 @@ class BurgerEditorHelperTest extends BcTestCase
         );
         $this->assertStringContainsString('bc_burger_editor/css/bge_style_default.css', $css);
         $this->assertStringContainsString('bc_burger_editor/css/bge_style.css', $css);
-        // editor() は BcBaser::js() の第2引数に配列を渡しており、script ブロックではなくその場に出力される。
-        // 出力先にかかわらず、エディタ本体の JS が読み込まれることを確認する
-        $this->assertStringContainsString('bc_burger_editor/js/admin/burger_editor.js', $echoed . $view->fetch('script'));
+        // JS は script ブロックへ追加せず、editor() を呼び出した位置にその場で出力する
+        $ckeditorPos = strpos($echoed, 'vendor/ckeditor/ckeditor.js');
+        $adapterPos = strpos($echoed, 'vendor/ckeditor/adapters/jquery.js');
+        $burgerEditorPos = strpos($echoed, 'bc_burger_editor/js/admin/burger_editor.js');
+        $this->assertNotFalse($ckeditorPos);
+        $this->assertGreaterThan($ckeditorPos, $adapterPos);
+        $this->assertGreaterThan($adapterPos, $burgerEditorPos);
+        $this->assertStringNotContainsString('bc_burger_editor/js/admin/burger_editor.js', $view->fetch('script'));
     }
 
     /**
@@ -436,6 +442,26 @@ class BurgerEditorHelperTest extends BcTestCase
 
         // image タイプの load.php で読み込むスクリプトは、エディタの HTML に含めて返す
         $this->assertStringContainsString('bc_burger_editor/js/vendor/jquery.upload-1.0.0.min.js', $result);
+    }
+
+    /**
+     * test editor
+     *
+     * Google Maps API キーが設定されている場合、google-maps タイプの load.php は
+     * API の script を script ブロックへ追加せず、エディタの HTML に含めて返す
+     */
+    public function test_editor_loadsGoogleMapsApi()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        SiteConfigFactory::make(['name' => 'google_maps_api_key', 'value' => 'test-api-key'])->persist();
+        $helper = $this->createAdminHelper();
+
+        ob_start();
+        $result = $helper->editor('contents');
+        ob_end_clean();
+
+        $this->assertStringContainsString('//maps.google.com/maps/api/js?key=test-api-key', $result);
+        $this->assertStringNotContainsString('maps.google.com', $helper->getView()->fetch('script'));
     }
 
     /**

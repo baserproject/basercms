@@ -14,5 +14,5 @@
 $googleMapsApiKey = \BcBurgerEditor\Lib\BurgerEditorUtil::getGoogleMapApiKey();
 
 if ($googleMapsApiKey) {
-	$this->BcBaser->js(['https://maps.google.com/maps/api/js?key=' . $googleMapsApiKey], ['inline' => false]);
+	$this->BcBaser->js(['https://maps.google.com/maps/api/js?key=' . $googleMapsApiKey]);
 }
