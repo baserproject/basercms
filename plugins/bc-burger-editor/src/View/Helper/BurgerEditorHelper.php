@@ -567,18 +567,23 @@ class BurgerEditorHelper extends Helper
         $number = (isset($options['number']))? $options['number'] : 0;
         $images = [];
 
-        preg_match_all('/<img.*src\s*=\s*[\"|\'](.*?)[\"|\'].*>/i', $detail, $images);
+        // img 要素をまたがず、属性値内の > や src= に惑わされないように、引用符で囲まれた値を単位として読む
+        preg_match_all(
+            '/<img\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*?\ssrc\s*=\s*(["\'])(.*?)\1/is',
+            $detail,
+            $images
+        );
 
-        if (!isset($images[1]) || count($images[1]) == 0) {
+        if (!isset($images[2]) || count($images[2]) == 0) {
             return null;
         }
 
-        if (isset($number) && !isset($images[1][$number])) {
+        if (isset($number) && !isset($images[2][$number])) {
             return null;
         }
 
 
-        return $images[1][$number];
+        return $images[2][$number];
 
     }
 

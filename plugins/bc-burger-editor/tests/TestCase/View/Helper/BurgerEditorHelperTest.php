@@ -558,6 +558,33 @@ class BurgerEditorHelperTest extends BcTestCase
     /**
      * test getPostImage
      *
+     * 1行に複数の img 要素があっても、number で指定した順番の画像を返す
+     *
+     * @dataProvider getPostImageInlineDataProvider
+     */
+    public function test_getPostImage_inline($detail, $number, $expected)
+    {
+        $post = ['BlogPost' => ['detail' => $detail]];
+        $this->assertSame($expected, $this->BurgerEditor->getPostImage($post, ['number' => $number]));
+    }
+
+    public static function getPostImageInlineDataProvider()
+    {
+        $multi = '<p><img src="/a.png"><img src="/b.png"></p>';
+        return [
+            'multiple in a line: first' => [$multi, 0, '/a.png'],
+            'multiple in a line: second' => [$multi, 1, '/b.png'],
+            'multiple in a line: out of range' => [$multi, 2, null],
+            'data-src before src' => ['<img data-src="/x.png" src="/a.png">', 0, '/a.png'],
+            'greater-than in attribute' => ['<img alt="a > b" src="/a.png">', 0, '/a.png'],
+            'src in attribute value' => ['<img alt="src=\'/x.png\'" src="/a.png">', 0, '/a.png'],
+            'other quote in value' => ['<img src="/it\'s.png">', 0, '/it\'s.png'],
+        ];
+    }
+
+    /**
+     * test getPostImage
+     *
      * 画像を取得できない場合は null を返す
      *
      * @dataProvider getPostImageReturnsNullDataProvider
