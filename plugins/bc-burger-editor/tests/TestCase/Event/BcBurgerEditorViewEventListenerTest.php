@@ -570,6 +570,67 @@ class BcBurgerEditorViewEventListenerTest extends BcTestCase
     }
 
     /**
+     * test beforeLayout
+     *
+     * 公開開始・公開終了日時が空・値なし・不正な値の場合は、期間の指定がないものとして表示する
+     *
+     * @dataProvider beforeLayoutPublishTimerInvalidDatetimeDataProvider
+     */
+    public function test_beforeLayout_publishTimerInvalidDatetime(string $attribute)
+    {
+        Configure::write('Bge.autoWrapper', false);
+        Configure::write('Bge.publishTimer', true);
+        $content = '<div data-bgb="wysiwyg" ' . $attribute . '><p>target</p></div>';
+        $view = $this->runBeforeLayout($content);
+
+        $this->assertStringContainsString('target', $view->fetch('content'));
+    }
+
+    public static function beforeLayoutPublishTimerInvalidDatetimeDataProvider()
+    {
+        return [
+            'publish empty' => ['data-bgb-publish-datetime=""'],
+            'publish invalid' => ['data-bgb-publish-datetime="abc"'],
+            'publish no value' => ['data-bgb-publish-datetime'],
+            'unpublish empty' => ['data-bgb-unpublish-datetime=""'],
+            'unpublish invalid' => ['data-bgb-unpublish-datetime="abc"'],
+            'unpublish no value' => ['data-bgb-unpublish-datetime'],
+        ];
+    }
+
+    /**
+     * test beforeLayout
+     *
+     * プレビューの bgtimerdate が日時として読めない場合は、現在日時で判定する
+     *
+     * @dataProvider beforeLayoutPublishTimerInvalidTimerDateDataProvider
+     */
+    public function test_beforeLayout_publishTimerInvalidTimerDate(string $query)
+    {
+        Configure::write('Bge.autoWrapper', false);
+        Configure::write('Bge.publishTimer', true);
+        $content = $this->block('future-start', ['data-bgb-publish-datetime' => '2999-01-01 00:00'])
+            . $this->block('past-start', ['data-bgb-publish-datetime' => '2000-01-01 00:00'])
+            . $this->block('past-end', ['data-bgb-unpublish-datetime' => '2000-01-01 00:00'])
+            . $this->block('future-end', ['data-bgb-unpublish-datetime' => '2999-01-01 00:00']);
+        $view = $this->runBeforeLayout($content, '/?preview=default&' . $query);
+
+        $result = $view->fetch('content');
+        $this->assertStringNotContainsString('future-start', $result);
+        $this->assertStringContainsString('past-start', $result);
+        $this->assertStringNotContainsString('past-end', $result);
+        $this->assertStringContainsString('future-end', $result);
+    }
+
+    public static function beforeLayoutPublishTimerInvalidTimerDateDataProvider()
+    {
+        return [
+            'invalid' => ['bgtimerdate=abc'],
+            'array' => ['bgtimerdate[]=abc'],
+        ];
+    }
+
+    /**
      * test afterLayout
      *
      * Google Maps API が複数回読み込まれている場合、2つ目以降が除去される
