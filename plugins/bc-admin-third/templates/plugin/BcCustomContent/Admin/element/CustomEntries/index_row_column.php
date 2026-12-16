@@ -26,11 +26,24 @@ $value = $this->CustomContent->getFieldValue($entity, $customLink->name, [
   'afterLinefeed' => false
 ]);
 $isTitle = ($entity->custom_table->display_field === $customLink->name);
-// WYSIWYG エディタ以外のフィールドは、値（関連データの表示名・選択肢等）を
-// エスケープして出力する（格納型 XSS 対策）。WYSIWYG エディタの内容は HTML のまま表示する
-// タイトルのリンクは、WYSIWYG エディタでもエスケープする
-$isHtmlField = !empty($customLink->custom_field) && $customLink->custom_field->type === 'BcCcWysiwyg';
-$out = ($isHtmlField && !$isTitle)? (string)$value : h((string)$value);
+$type = $customLink->custom_field->type ?? '';
+// フィールドのヘルパーの get() がエスケープ済みの文字列を返すフィールドは、そのまま出力する
+// （もう一度エスケープすると、「&」が「&amp;」と表示されるなど二重になるため）
+$escapedTypes = ['BcCcText', 'BcCcAutoZip', 'BcCcPassword', 'BcCcPref', 'BcCcCheckbox', 'BcCcRelated', 'BcCcDate', 'BcCcDateTime', 'BcCcGoogleMap'];
+// フィールドのヘルパーの get() が、エスケープ済みの値から HTML を作って返すフィールドは、そのまま出力する
+// （テキストエリアの改行・メールと電話のリンク・ファイルの画像やリンク）。タイトルのリンクの中ではタグを外す
+$htmlTypes = ['BcCcTextarea', 'BcCcEmail', 'BcCcTel', 'BcCcFile'];
+if (in_array($type, $escapedTypes, true)) {
+  $out = (string)$value;
+} elseif (in_array($type, $htmlTypes, true)) {
+  $out = $isTitle? strip_tags((string)$value) : (string)$value;
+} elseif ($type === 'BcCcWysiwyg' && !$isTitle) {
+  // WYSIWYG エディタの内容は HTML のまま表示する（タイトルのリンクの中ではエスケープする）
+  $out = (string)$value;
+} else {
+  // それ以外（選択肢のラベルや、ほかのプラグインのフィールドなど）はエスケープして出力する（格納型 XSS 対策）
+  $out = h((string)$value);
+}
 // 前見出し・後見出しは、それぞれエスケープしてから値と &nbsp; でつなぐ
 // （値と見出しをまとめてエスケープすると &nbsp; が文字のまま表示されるため）
 if (!empty($customLink->display_front)) {
