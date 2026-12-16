@@ -36,6 +36,8 @@ $config = [
         'publishTimer' => false,
         // プラグイン側のCSSを自動的に読み込む
         // テーマ側で読み込みを制御したい場合は false を指定する
+        // テーマでは、npm パッケージ @burger-editor/css と @burger-editor/runtime を
+        // テーマのビルドに取り込み、loadCSS / loadJS を false にする使い方を推奨する
         'loadCSS' => [
             // プラグイン標準のスタイル
             'bge_style_default' => true,
@@ -43,6 +45,14 @@ $config = [
             'bge_style' => true,
             // 画像ポップアップ（colorbox）用のスタイル
             'colorbox' => true,
+        ],
+        // プラグイン側のJSを自動的に読み込む
+        // テーマ側で読み込みを制御したい場合は false を指定する
+        // false にすると、画像のポップアップ・ギャラリー・YouTube・Google Maps のタイプが動かなくなるため、
+        // テーマ側で同等のスクリプトを、DOMContentLoaded より前に実行されるように読み込むこと
+        'loadJS' => [
+            // 公開ページ用のランタイム（npm パッケージ @burger-editor/runtime の bge_functions.min.js）
+            'bge_functions' => true,
         ],
         // 画像タイプのポップアップ選択設定を初期値onにする
         'defaultImagePopup' => true,

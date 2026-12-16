@@ -256,8 +256,38 @@ class BcBurgerEditorViewEventListenerTest extends BcTestCase
         $this->assertStringNotContainsString('bge_style_default', $css);
         $this->assertStringNotContainsString('bge_style.css', $css);
         $this->assertStringNotContainsString('colorbox', $css);
-        // JS は設定にかかわらず読み込む
+        // loadCSS の設定は JS の読み込みに影響しない
         $this->assertStringContainsString('bge_functions.min.js', $view->fetch('script'));
+    }
+
+    /**
+     * test beforeLayout
+     *
+     * Bge.loadJS の設定が無い場合は、従来どおり bge_functions.min.js を読み込む
+     */
+    public function test_beforeLayout_loadJsNotConfigured()
+    {
+        Configure::delete('Bge.loadJS');
+        $view = $this->runBeforeLayout($this->block('text'));
+
+        $this->assertStringContainsString('bge_functions.min.js', $view->fetch('script'));
+    }
+
+    /**
+     * test beforeLayout
+     *
+     * Bge.loadJS.bge_functions を false にすると、bge_functions.min.js のみ読み込まない
+     */
+    public function test_beforeLayout_loadJsDisabled()
+    {
+        Configure::write('Bge.loadJS.bge_functions', false);
+        $view = $this->runBeforeLayout($this->block('text'));
+
+        $script = $view->fetch('script');
+        $this->assertStringNotContainsString('bge_functions.min.js', $script);
+        $this->assertStringContainsString('jquery.colorbox-min.js', $script);
+        // loadJS の設定は CSS の読み込みに影響しない
+        $this->assertStringContainsString('bge_style_default', $view->fetch('css'));
     }
 
     /**
