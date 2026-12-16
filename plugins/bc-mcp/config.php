@@ -9,7 +9,7 @@ if(!is_writable(CONFIG . '.env')) $message[] = CONFIG . '.env に書き込み権
 if(BcUtil::verpoint('5.1.10') > BcUtil::verpoint(BcUtil::getVersion())) {
     $message[] = 'baserCMSのバージョンが5.1.10未満です。baserCMSを5.1.10以上にアップデートしてからインストールしてください。';
 }
-$message[] = 'インストール時には、認証必要領域の Web API（baser Admin Api）を有効を有効化します。';
+$message[] = 'インストール時には、認証必要領域の Web API（baser Admin Api）を有効化します。';
 
 return [
     'type' => 'Plugin',
