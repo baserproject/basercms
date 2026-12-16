@@ -651,6 +651,71 @@ class BurgerEditorControllerTest extends BcTestCase
     /**
      * test img_upload
      *
+     * JPEG・PNG は、標準サイズ・元サイズ・サムネイルの3つを設定の幅にリサイズして保存し、
+     * 読み込み元の一時ファイルを残さない
+     *
+     * @dataProvider uploadResizeDataProvider
+     */
+    public function test_img_upload_resizesJpegAndPng($type, $filename, $mime)
+    {
+        $tmpFilesBefore = glob(TMP . 'bge*');
+        // 元サイズの幅（初期値 2400px）を超える画像をアップロードする
+        $result = $this->uploadImage($filename, $mime, $this->createImage($type, 3000, 20));
+        $this->assertFalse($result['error'], is_string($result['error'])? $result['error'] : '');
+        $fileId = $result['data'][1]['fileId'];
+
+        $baseFile = $this->getSavePath('img') . $fileId . '__' . BurgerEditorUtil::b64e('画像');
+        $ext = pathinfo($filename, PATHINFO_EXTENSION);
+        $size = Configure::read('Bge.uploadImageSize');
+        $this->assertSame($size['imgSizeWidthSmall'], getimagesize($baseFile . '__small.' . $ext)[0]);
+        $this->assertSame($size['imgSizeWidthMax'], getimagesize($baseFile . '__org.' . $ext)[0]);
+        $this->assertSame($size['imgSizeWidthDefault'], getimagesize($baseFile . '.' . $ext)[0]);
+        $this->assertCount(3, $this->uploadedPaths);
+        // 読み込み元の一時ファイルを残さない
+        $this->assertSame($tmpFilesBefore, glob(TMP . 'bge*'));
+    }
+
+    public static function uploadResizeDataProvider()
+    {
+        return [
+            'png' => ['png', '画像.png', 'image/png'],
+            'jpeg' => ['jpeg', '画像.jpg', 'image/jpeg'],
+        ];
+    }
+
+    /**
+     * test img_upload
+     *
+     * 保存に失敗した場合はエラーを返し、その画像のファイルを残さず、一時ファイルも残さない
+     */
+    public function test_img_upload_failsToSave()
+    {
+        // 次に採番される ID の __small の保存先にフォルダがあると、サムネイルの保存に失敗する
+        $service = new BurgerEditorService();
+        $service->setupSavePath();
+        $service->getImageList();
+        $fileId = $service->nextImageFileId();
+        $baseFile = $service->getImageFileBaseDir() . $fileId . '__' . BurgerEditorUtil::b64e('画像');
+        $blocker = $baseFile . '__small.png';
+        mkdir($blocker);
+        $tmpFilesBefore = glob(TMP . 'bge*');
+
+        try {
+            $result = $this->uploadImage('画像.png', 'image/png', $this->createImage('png', 3000, 20));
+            $this->assertSame('画像の保存に失敗しました', $result['error']);
+            $this->assertSame('画像の保存に失敗しました', $result['data']);
+            // 失敗前に作成した元サイズのファイルも残らない
+            $this->assertFileDoesNotExist($baseFile . '__org.png');
+            $this->assertFileDoesNotExist($baseFile . '.png');
+            $this->assertSame($tmpFilesBefore, glob(TMP . 'bge*'));
+        } finally {
+            if (is_dir($blocker)) rmdir($blocker);
+        }
+    }
+
+    /**
+     * test img_upload
+     *
      * Bge.uploadImageDataSize を超える画像はエラーを返す
      */
     public function test_img_upload_exceedsDataSize()
@@ -801,7 +866,7 @@ class BurgerEditorControllerTest extends BcTestCase
     /**
      * テスト用の画像を作成し、その内容を返す
      *
-     * @param string $type gif|png
+     * @param string $type gif|jpeg|png
      * @param int $width
      * @param int $height
      * @return string
@@ -810,7 +875,11 @@ class BurgerEditorControllerTest extends BcTestCase
     {
         $image = imagecreatetruecolor($width, $height);
         ob_start();
-        $type === 'gif'? imagegif($image) : imagepng($image);
+        match ($type) {
+            'gif' => imagegif($image),
+            'jpeg' => imagejpeg($image),
+            default => imagepng($image),
+        };
         return ob_get_clean();
     }
 

@@ -172,7 +172,8 @@ class BurgerEditorService
         $tmpList = [];
         $files = $dir->find();
         foreach($files as $file) {
-            if (in_array($file, ['.DS_Store', '.htaccess'], true)) continue;
+            // ドットファイル（.DS_Store・.htaccess・画像の書き込み中の一時ファイル等）は対象外
+            if (strpos($file, '.') === 0) continue;
             if (preg_match('/(__midium|__small|__org)\.[a-z0-9]+$/i', $file)) {
                 continue;
             }

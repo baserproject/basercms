@@ -387,11 +387,11 @@ class BurgerEditorServiceTest extends BcTestCase
     /**
      * test getImageList
      *
-     * サイズ別の画像と .htaccess などを除き、ID の降順（ID の無いものは後）で返す
+     * サイズ別の画像とドットファイル（.htaccess・画像の書き込み中の一時ファイル等）を除き、ID の降順（ID の無いものは後）で返す
      */
     public function test_getImageList()
     {
-        foreach(['1__YQ.png', '1__YQ__org.png', '1__YQ__small.png', '2__Yg.png', 'plain.png', '.htaccess', '.DS_Store'] as $file) {
+        foreach(['1__YQ.png', '1__YQ__org.png', '1__YQ__small.png', '2__Yg.png', 'plain.png', '.htaccess', '.DS_Store', '.rsAbc123'] as $file) {
             file_put_contents($this->tmpDir . $file, 'dummy');
         }
         $this->setBaseDir('imageFileBaseDir', $this->tmpDir);

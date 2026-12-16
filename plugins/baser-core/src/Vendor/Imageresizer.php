@@ -16,6 +16,7 @@ use BaserCore\Annotation\Checked;
 use BaserCore\Annotation\UnitTest;
 use BaserCore\Utility\BcFolder;
 use Cake\Core\Configure;
+use Cake\Log\Log;
 
 /**
  * Imagereizer
@@ -34,6 +35,7 @@ class Imageresizer
      * @return boolean
      * @checked
      * @noTodo
+     * @unitTest
      */
     function resize($imgPath, $savePath = null, $newWidth = null, $newHeight = null, $trimming = false, $quality = [])
     {
@@ -44,7 +46,10 @@ class Imageresizer
             ];
 
         // 元画像のサイズを取得
-        $imginfo = getimagesize($imgPath);
+        $imginfo = @getimagesize($imgPath);
+        if (!$imginfo) {
+            return false;
+        }
         $srcWidth = $imginfo[0];
         $srcHeight = $imginfo[1];
         $image_type = $imginfo[2];
@@ -128,37 +133,69 @@ class Imageresizer
         // PHP 8.5 で imagedestroy() は非推奨（8.0 以降 GdImage はオブジェクトで GC 管理）。参照を外して解放する
         unset($srcImage);
 
-        if ($savePath && file_exists($savePath)) {
-            @unlink($savePath);
+        if (!$savePath) {
+            // 保存先がない場合は標準出力に出力する
+            switch($image_type) {
+                case IMAGETYPE_GIF:
+                    imagegif($newImage);
+                    break;
+                case IMAGETYPE_JPEG:
+                    imagejpeg($newImage, null, $quality[IMAGETYPE_JPEG]);
+                    break;
+                case IMAGETYPE_PNG:
+                    imagepng($newImage);
+                    break;
+                default:
+                    return false;
+            }
+            // PHP 8.5 で imagedestroy() は非推奨。参照を外して解放する
+            unset($newImage);
+            return true;
+        }
+
+        // 保存先を削除してから書き込むと、書き込みに失敗したときに元のファイルが失われる。
+        // そのため、同じディレクトリの一時ファイルに書き出してから置き換える
+        $saveDir = dirname($savePath);
+        if (!is_dir($saveDir) || !is_writable($saveDir)) {
+            Log::error(__d('baser_core', '画像の保存先に書き込めません。: {0}', $saveDir));
+            return false;
+        }
+        // tempnam() は書き込めないディレクトリを指定されるとシステムの一時ディレクトリに作成するため、上で確認している
+        $tmpPath = tempnam($saveDir, '.rs');
+        if ($tmpPath === false) {
+            Log::error(__d('baser_core', '画像の一時ファイルを作成できません。: {0}', $saveDir));
+            return false;
         }
 
         switch($image_type) {
             case IMAGETYPE_GIF:
-                if ($savePath) {
-                    imagegif($newImage, $savePath);
-                } else {
-                    imagegif($newImage);
-                }
+                $result = @imagegif($newImage, $tmpPath);
                 break;
             case IMAGETYPE_JPEG:
-                imagejpeg($newImage, $savePath, $quality[IMAGETYPE_JPEG]);
+                $result = @imagejpeg($newImage, $tmpPath, $quality[IMAGETYPE_JPEG]);
                 break;
             case IMAGETYPE_PNG:
-                if ($savePath) {
-                    imagepng($newImage, $savePath, $quality[IMAGETYPE_PNG]);
-                } else {
-                    imagepng($newImage);
-                }
+                $result = @imagepng($newImage, $tmpPath, $quality[IMAGETYPE_PNG]);
                 break;
             default:
-                return false;
+                $result = false;
         }
-
         // PHP 8.5 で imagedestroy() は非推奨。参照を外して解放する
         unset($newImage);
-        if ($savePath) {
-            chmod($savePath, BcFolder::getFilePermission());
+
+        if (!$result) {
+            $error = error_get_last();
+            @unlink($tmpPath);
+            Log::error(__d('baser_core', '画像の書き込みに失敗しました。: {0} {1}', $savePath, $error['message'] ?? ''));
+            return false;
         }
+        if (!@rename($tmpPath, $savePath)) {
+            $error = error_get_last();
+            @unlink($tmpPath);
+            Log::error(__d('baser_core', '画像の保存に失敗しました。: {0} {1}', $savePath, $error['message'] ?? ''));
+            return false;
+        }
+        chmod($savePath, BcFolder::getFilePermission());
         return true;
     }
 
