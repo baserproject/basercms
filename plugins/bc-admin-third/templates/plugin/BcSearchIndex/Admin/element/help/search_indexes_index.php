@@ -20,5 +20,4 @@
 <ul>
   <li><?php echo __d('baser_core', '優先度の変更（0.1&#xFF5E;1.0）') ?></li>
   <li><?php echo __d('baser_core', '検索結果に表示されるコンテンツの削除') ?></li>
-  <li><?php echo __d('baser_core', 'baserCMSで管理できないコンテンツの検索インデックスへの登録') ?></li>
 </ul>
