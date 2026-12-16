@@ -5466,6 +5466,9 @@ msgid "開発者"
 msgstr ""
 
 #: ./plugins/bc-admin-third/templates/Admin/element/Plugins/index_list_market.php:41
+msgid "baserマーケットのプラグインを読み込めませんでした。"
+msgstr ""
+
 #: ./plugins/bc-admin-third/templates/Admin/element/Themes/index_list_market.php:37
 msgid "baserマーケットのテーマを読み込めませんでした。"
 msgstr ""
