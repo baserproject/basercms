@@ -258,6 +258,8 @@ class BurgerEditorController extends BcAdminAppController
                         }
                         if (!$saved) {
                             // 中途半端に画像が残らないよう、この画像のために作成したファイルを削除する
+                            // （copy() は失敗しても、書きかけのファイルを残すことがある）
+                            $createdFiles[] = $thumbFilename;
                             foreach($createdFiles as $createdFile) {
                                 @unlink($uploaddir . $createdFile);
                             }

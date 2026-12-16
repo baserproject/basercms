@@ -19,17 +19,16 @@ class ImageresizerTest extends BcTestCase
         parent::setUp();
         $this->Imageresizer = new Imageresizer();
         $this->tmpDir = TMP . 'imageresizer_test' . DS;
-        mkdir($this->tmpDir, 0777, true);
+        if (!is_dir($this->tmpDir)) {
+            mkdir($this->tmpDir, 0777, true);
+        }
     }
 
     public function tearDown(): void
     {
-        foreach(glob($this->tmpDir . '{,.}*', GLOB_BRACE) as $path) {
-            if (is_file($path)) {
-                unlink($path);
-            } elseif (is_dir($path) && !in_array(basename($path), ['.', '..'], true)) {
-                rmdir($path);
-            }
+        foreach(array_diff(scandir($this->tmpDir), ['.', '..']) as $file) {
+            $path = $this->tmpDir . $file;
+            is_dir($path)? rmdir($path) : unlink($path);
         }
         rmdir($this->tmpDir);
         Log::drop('imageresizer_test');
