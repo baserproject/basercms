@@ -110,7 +110,10 @@ class BcBurgerEditorViewEventListener extends BcViewEventListener
         $jsList = [];
 
         // bge_functions.min.jsの読み込み
-        $jsList[] = 'BcBurgerEditor.bge_modules/bge_functions.min.js';
+        // 設定が無い場合は、従来どおり読み込む
+        if (Configure::read('Bge.loadJS.bge_functions', true)) {
+            $jsList[] = 'BcBurgerEditor.bge_modules/bge_functions.min.js';
+        }
         // jquery.colorbox.jsの自動読み込み
         $jsList[] = 'BcBurgerEditor.bge_modules/jquery.colorbox-min.js';
 
