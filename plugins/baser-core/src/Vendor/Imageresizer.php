@@ -167,6 +167,8 @@ class Imageresizer
             return false;
         }
 
+        // 失敗時に error_get_last() が無関係な過去のエラーを返さないようにする
+        error_clear_last();
         switch($image_type) {
             case IMAGETYPE_GIF:
                 $result = @imagegif($newImage, $tmpPath);
@@ -189,6 +191,7 @@ class Imageresizer
             Log::error(__d('baser_core', '画像の書き込みに失敗しました。: {0} {1}', $savePath, $error['message'] ?? ''));
             return false;
         }
+        error_clear_last();
         if (!@rename($tmpPath, $savePath)) {
             $error = error_get_last();
             @unlink($tmpPath);

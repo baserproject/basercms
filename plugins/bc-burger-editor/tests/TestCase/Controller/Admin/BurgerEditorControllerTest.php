@@ -631,6 +631,24 @@ class BurgerEditorControllerTest extends BcTestCase
     /**
      * test img_upload
      *
+     * リサイズせずコピーした画像にも、設定された権限（BcApp.filePermission）を適用する
+     */
+    public function test_img_upload_noResizeExtensionFilePermission()
+    {
+        $this->writeConfigOnRequest(['BcApp.filePermission' => 0640]);
+        $result = $this->uploadImage('権限.gif', 'image/gif', $this->createImage('gif', 10, 10));
+        $this->assertFalse($result['error'], is_string($result['error'])? $result['error'] : '');
+
+        $fileId = $result['data'][1]['fileId'];
+        $baseFile = $this->getSavePath('img') . $fileId . '__' . BurgerEditorUtil::b64e('権限');
+        foreach(['__org.gif', '__small.gif'] as $suffix) {
+            $this->assertSame('0640', substr(sprintf('%o', fileperms($baseFile . $suffix)), -4), $suffix);
+        }
+    }
+
+    /**
+     * test img_upload
+     *
      * Bge.noResizeExtension に含まれない拡張子は、Bge.uploadImageSize の幅にリサイズする
      */
     public function test_img_upload_resizesImage()

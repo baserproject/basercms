@@ -12,6 +12,7 @@
 namespace BcBurgerEditor\Controller\Admin;
 
 use BaserCore\Controller\Admin\BcAdminAppController;
+use BaserCore\Utility\BcFolder;
 use BaserCore\Utility\BcUtil;
 use BaserCore\Vendor\Imageresizer;
 use BcBurgerEditor\Lib\BurgerEditorUtil;
@@ -247,6 +248,10 @@ class BurgerEditorController extends BcAdminAppController
                         if ($noResize) {
                             // リサイズせずコピー
                             $saved = copy($tmpFile, $uploaddir . $thumbFilename);
+                            // リサイズする場合（Imageresizer）と同じく、設定された権限を適用する
+                            if ($saved) {
+                                chmod($uploaddir . $thumbFilename, BcFolder::getFilePermission());
+                            }
                         } else {
                             // $width を超える場合は $width にリサイズ
                             $saved = $imageResizer->resize($tmpFile, $uploaddir . $thumbFilename, $width, null, false, $quarity);
@@ -264,7 +269,8 @@ class BurgerEditorController extends BcAdminAppController
                     unset($imageResizer);
                     $saveFiles = array_merge($saveFiles, $createdFiles);
                 } finally {
-                    // Windows では開いたままのハンドルが残っていると削除できないことがある
+                    // 一時ファイルは常に削除する。Windows では開いたままのハンドルがあると削除に失敗することがあるが、
+                    // 公開ディレクトリの外（TMP）にあるため、公開されることはない
                     @unlink($tmpFile);
                 }
             }
