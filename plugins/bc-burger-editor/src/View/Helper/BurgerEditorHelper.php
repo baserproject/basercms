@@ -424,9 +424,9 @@ class BurgerEditorHelper extends Helper
                         echo '<figcaption>' . $this->escapeBlockLabel($block) . '</figcaption>';
                         echo '</figure>' . "\n";
                     } elseif (file_exists($blockPath . 'panel.png')) {
-                        $imgSrc = $this->assetUrl(['admin' => false, 'controller' => 'burger_editor', 'action' => 'panel', $blockName . '.png']);
+                        $imgSrc = Router::url(['prefix' => false, 'plugin' => 'BcBurgerEditor', 'controller' => 'BurgerEditor', 'action' => 'panel', $blockName . '.png']);
                         echo '<figure>';
-                        echo '<div style="background-image: url(' . $imgSrc . ');" role="image"></div>';
+                        echo '<div style="background-image: url(' . h($imgSrc) . ');" role="image"></div>';
                         echo '<figcaption>' . $this->escapeBlockLabel($block) . '</figcaption>';
                         echo '</figure>' . "\n";
                     } else {
