@@ -12,6 +12,7 @@
 namespace BcBurgerEditor\Test\TestCase\Event;
 
 use BaserCore\Test\Factory\SiteConfigFactory;
+use BaserCore\Test\Factory\SiteFactory;
 use BaserCore\Test\Scenario\InitAppScenario;
 use BaserCore\TestSuite\BcTestCase;
 use BaserCore\View\BcFrontAppView;
@@ -76,6 +77,8 @@ class BcBurgerEditorViewEventListenerTest extends BcTestCase
      *  - params: リクエストに追加するルーティングパラメーター
      *  - loadHelper: BurgerEditor ヘルパーを読み込むかどうか
      *  - preventLoadingStyle: BurgerEditor ヘルパーの preventLoadingStyle() を呼ぶかどうか
+     *  - site: 現在のサイト（null の場合は ID 1 のサイト）
+     *  - viewPlugin: View のプラグイン名
      * @return View
      */
     private function runBeforeLayout(string $content, string $url = '/', array $options = []): View
@@ -86,9 +89,11 @@ class BcBurgerEditorViewEventListenerTest extends BcTestCase
             'params' => [],
             'loadHelper' => true,
             'preventLoadingStyle' => false,
+            'site' => null,
+            'viewPlugin' => null,
         ], $options);
 
-        $site = $this->getTableLocator()->get('BaserCore.Sites')->get(1);
+        $site = $options['site'] ?? $this->getTableLocator()->get('BaserCore.Sites')->get(1);
         if ($options['theme'] !== null) {
             $site->theme = $options['theme'];
         }
@@ -100,6 +105,9 @@ class BcBurgerEditorViewEventListenerTest extends BcTestCase
 
         $view = new BcFrontAppView($request);
         $view->setTemplatePath($options['templatePath']);
+        if ($options['viewPlugin'] !== null) {
+            $view->setPlugin($options['viewPlugin']);
+        }
         if ($options['loadHelper']) {
             $view->loadHelper('BcBurgerEditor.BurgerEditor');
             if ($options['preventLoadingStyle']) {
@@ -316,6 +324,39 @@ class BcBurgerEditorViewEventListenerTest extends BcTestCase
         $view = $this->runBeforeLayout($this->block('text'), '/', ['theme' => 'BcColumn']);
 
         $this->assertStringContainsString('bc_column/css/bge_style.css', $view->fetch('css'));
+    }
+
+    /**
+     * test beforeLayout
+     *
+     * テーマを設定していないサブサイトでは、メインサイトのテーマの bge_style.css を読み込む
+     */
+    public function test_beforeLayout_bgeStyleFromMainSiteTheme()
+    {
+        $this->loadPlugins(['BcColumn']);
+        $sites = $this->getTableLocator()->get('BaserCore.Sites');
+        $sites->updateAll(['theme' => 'BcColumn'], ['id' => 1]);
+        SiteFactory::make(['id' => 2, 'name' => 'sub', 'alias' => 'sub', 'theme' => '', 'main_site_id' => 1])->persist();
+        $sub = $sites->get(2);
+
+        $view = $this->runBeforeLayout($this->block('text'), '/sub/', ['site' => $sub]);
+
+        $this->assertStringContainsString('bc_column/css/bge_style.css', $view->fetch('css'));
+    }
+
+    /**
+     * test beforeLayout
+     *
+     * DebugKit の View では CSS・JS の読み込みとコンテンツの変換を行わない
+     */
+    public function test_beforeLayout_debugKit()
+    {
+        $content = $this->block('text');
+        $view = $this->runBeforeLayout($content, '/', ['viewPlugin' => 'DebugKit']);
+
+        $this->assertSame($content, $view->fetch('content'));
+        $this->assertSame('', $view->fetch('css'));
+        $this->assertSame('', $view->fetch('script'));
     }
 
     /**
