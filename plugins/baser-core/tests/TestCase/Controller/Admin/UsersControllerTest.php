@@ -467,6 +467,17 @@ class UsersControllerTest extends BcTestCase
     }
 
     /**
+     * test back_agent
+     * 代理ログインしていない場合はエラーメッセージを表示してリダイレクトする
+     */
+    public function testBack_agent_without_agent()
+    {
+        $this->get('/baser/admin/baser-core/users/back_agent');
+        $this->assertRedirect();
+        $this->assertSession('対象データが見つかりません。', 'Flash.flash.0.message');
+    }
+
+    /**
      * test edit / login_agent
      * 数字以外の ID は 404
      */
