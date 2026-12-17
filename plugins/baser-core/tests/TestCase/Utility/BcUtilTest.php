@@ -984,6 +984,39 @@ class BcUtilTest extends BcTestCase
 
 
     /**
+     * test changePluginClassName
+     *
+     * @param string $fileName 書き換え前のファイル名
+     * @param string $classLine 書き換え前のクラス宣言
+     * @dataProvider changePluginClassNameDataProvider
+     */
+    public function testChangePluginClassName(string $fileName, string $classLine)
+    {
+        $pluginPath = BASER_PLUGINS . 'BcPluginTest2' . DS;
+        (new BcFolder($pluginPath . 'src'))->create();
+        (new BcFile($pluginPath . 'src' . DS . $fileName))->write("<?php\nnamespace BcPluginTest2;\n\n" . $classLine . "\n");
+        try {
+            $this->assertTrue(BcUtil::changePluginClassName('BcPluginTest', 'BcPluginTest2'));
+            $newFile = $pluginPath . 'src' . DS . 'BcPluginTest2Plugin.php';
+            $this->assertFileExists($newFile);
+            $this->assertStringContainsString('class BcPluginTest2Plugin extends ', file_get_contents($newFile));
+            $this->assertStringNotContainsString('PluginTestPlugin', file_get_contents($newFile));
+        } finally {
+            (new BcFolder($pluginPath))->delete();
+        }
+    }
+
+    public static function changePluginClassNameDataProvider()
+    {
+        return [
+            // 名前に「Plugin」を含むプラグイン
+            ['BcPluginTestPlugin.php', 'class BcPluginTestPlugin extends BcPlugin {}'],
+            // ファイル名が Plugin.php の形式
+            ['Plugin.php', 'class Plugin extends BcPlugin {}'],
+        ];
+    }
+
+    /**
      * testGetPluginPath
      */
     public function testGetPluginPath()
