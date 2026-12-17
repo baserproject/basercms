@@ -366,6 +366,28 @@ class UsersControllerTest extends BcTestCase
     }
 
     /**
+     * [ADMIN] 削除できないユーザーを削除しようとした場合
+     *
+     * 例外で落ちずに一覧へリダイレクトし、エラーメッセージを表示する
+     */
+    public function testDelete_notDeletableUser()
+    {
+        $this->enableSecurityToken();
+        $this->enableCsrfToken();
+        // ログイン中の自分自身（スーパーユーザー）は削除できない
+        $this->post('/baser/admin/baser-core/users/delete/1');
+        $this->assertResponseCode(302);
+        $this->assertRedirect([
+            'plugin' => 'BaserCore',
+            'prefix' => 'Admin',
+            'controller' => 'users',
+            'action' => 'index'
+        ]);
+        $this->assertFlashMessage('データベース処理中にエラーが発生しました。特権エラーが発生しました。');
+        $this->assertTrue($this->getTableLocator()->get('BaserCore.Users')->exists(['id' => 1]));
+    }
+
+    /**
      * [ADMIN] 管理者ログイン後ログアウト
      */
     public function testLogin()
