@@ -14,6 +14,7 @@ namespace BcBurgerEditor\Test\TestCase\Controller;
 use BaserCore\Test\Scenario\InitAppScenario;
 use BaserCore\TestSuite\BcTestCase;
 use BcBurgerEditor\Lib\BurgerEditorUtil;
+use Cake\Core\Configure;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
 
 /**
@@ -171,6 +172,24 @@ class BurgerEditorControllerTest extends BcTestCase
         $this->get('/bc-burger-editor/burger_editor/dl' . $path);
 
         $this->assertResponseCode(404);
+    }
+
+    /**
+     * test dl
+     *
+     * デバッグモードが無効の場合も、ファイルが無ければ 404 を返し、デバッグ情報を出力しない
+     */
+    public function test_dl_notFoundWithoutDebug()
+    {
+        $debug = Configure::read('debug');
+        Configure::write('debug', false);
+        try {
+            $this->get('/bc-burger-editor/burger_editor/dl/bc-burger-editor-not-exists.txt');
+            $this->assertResponseCode(404);
+            $this->assertStringNotContainsString('Stack Trace', (string)$this->_response->getBody());
+        } finally {
+            Configure::write('debug', $debug);
+        }
     }
 
     public static function dlNotFoundDataProvider()

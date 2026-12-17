@@ -628,6 +628,27 @@ class BcBurgerEditorViewEventListenerTest extends BcTestCase
     /**
      * test beforeLayout
      *
+     * 管理画面のプレビュー（固定ページ・ブログ）でも、bgtimerdate で指定した日時を基準に公開期間を判定する
+     *
+     * @dataProvider beforeLayoutAdminPreviewDataProvider
+     */
+    public function test_beforeLayout_publishTimerByPreviewDateInAdminPreview(array $params)
+    {
+        Configure::write('Bge.autoWrapper', false);
+        Configure::write('Bge.publishTimer', true);
+        $content = $this->block('start-block', ['data-bgb-publish-datetime' => '2030-01-01 10:00'])
+            . $this->block('end-block', ['data-bgb-unpublish-datetime' => '2030-01-01 10:00']);
+        $url = '/baser/admin/baser-core/preview?preview=default&bgtimerdate=' . urlencode('2030-01-01 10:00');
+        $view = $this->runBeforeLayout($content, $url, ['params' => $params]);
+
+        $result = $view->fetch('content');
+        $this->assertStringContainsString('start-block', $result);
+        $this->assertStringNotContainsString('end-block', $result);
+    }
+
+    /**
+     * test beforeLayout
+     *
      * preview の指定が無い場合は bgtimerdate を無視し、現在日時で判定する
      */
     public function test_beforeLayout_publishTimerIgnoresTimerDateWithoutPreview()
