@@ -189,6 +189,18 @@ class McpProxyControllerTest extends BcTestCase
     }
 
     /**
+     * test MCP の受け口は /bc-mcp のみ
+     *
+     * /mcp は CSRF の除外や OAuth2 のメタデータの対象外で利用できないため、ルートを持たない
+     */
+    public function testMcpPathIsNotRouted()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $this->get('/mcp');
+        $this->assertResponseCode(404);
+    }
+
+    /**
      * test 許可オリジンの判定
      */
     public function testIsAllowedOrigin()
