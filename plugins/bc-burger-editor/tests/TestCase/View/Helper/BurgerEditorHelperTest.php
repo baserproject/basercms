@@ -549,6 +549,31 @@ class BurgerEditorHelperTest extends BcTestCase
     }
 
     /**
+     * test getEditorCSSList
+     *
+     * 編集しているコンテンツが View のリクエストにだけある場合（カスタムエントリーの編集画面）も、
+     * そのコンテンツのサイトのテーマの CSS を、設置先のパスを付けて返す
+     */
+    public function test_getEditorCSSList_withRequestOfSubSiteInSubdirectory()
+    {
+        SiteFactory::make(['id' => 1, 'theme' => 'BcFront'])->persist();
+        SiteFactory::make(['id' => 2, 'name' => 'sub', 'alias' => 'sub', 'theme' => 'BcColumn'])->persist();
+        $content = ContentFactory::make(['type' => 'CustomContent', 'plugin' => 'BcCustomContent', 'entity_id' => 5, 'site_id' => 2])->persist();
+        $this->loadPlugins(['BcFront', 'BcColumn']);
+        $site = $this->getTableLocator()->get('BaserCore.Sites')->get(1);
+        $url = '/baser/admin/bc-custom-content/custom_entries/edit/3/1';
+        $config = ['base' => '/cms', 'webroot' => '/cms/'];
+        // Router のリクエストには currentContent が無く、View が持つリクエストにだけ設定されている状態にする
+        Router::setRequest($this->getRequest($url, [], 'GET', $config)->withAttribute('currentSite', $site));
+        $request = $this->getRequest($url, [], 'GET', $config)
+            ->withAttribute('currentSite', $site)
+            ->withAttribute('currentContent', $content);
+
+        $this->assertSame(['/cms/bc_front/css/bge_style.css'], BurgerEditorHelper::getEditorCSSList());
+        $this->assertSame(['/cms/bc_column/css/bge_style.css'], BurgerEditorHelper::getEditorCSSList($request));
+    }
+
+    /**
      * test getCSSList
      *
      * テーマに bge_style.css がある場合は、テーマのものを返す
