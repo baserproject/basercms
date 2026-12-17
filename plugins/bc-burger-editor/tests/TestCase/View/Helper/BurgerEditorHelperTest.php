@@ -258,6 +258,29 @@ class BurgerEditorHelperTest extends BcTestCase
     /**
      * test getThemeByContent
      *
+     * 管理画面では、編集しているカスタムエントリーのサイトのテーマを返す
+     *
+     * カスタムエントリーの編集画面は、管理画面で選択中のサイト（currentSite）を更新せず、
+     * 紐付くカスタムコンテンツを currentContent としてリクエストに設定する。
+     */
+    public function test_getThemeByContent_adminCustomEntryOfSubSite()
+    {
+        SiteFactory::make(['id' => 1, 'theme' => 'BcFront'])->persist();
+        SiteFactory::make(['id' => 2, 'name' => 'sub', 'alias' => 'sub', 'theme' => 'BcColumn'])->persist();
+        $content = ContentFactory::make(['type' => 'CustomContent', 'plugin' => 'BcCustomContent', 'entity_id' => 5, 'site_id' => 2])->persist();
+        $site = $this->getTableLocator()->get('BaserCore.Sites')->get(1);
+        $request = $this->getRequest('/baser/admin/bc-custom-content/custom_entries/edit/3/1')
+            ->withAttribute('currentSite', $site)
+            ->withAttribute('currentContent', $content);
+        // Router のリクエストには currentContent が無く、View が持つリクエストにだけ設定されている状態にする
+        Router::setRequest($this->getRequest('/baser/admin/bc-custom-content/custom_entries/edit/3/1')->withAttribute('currentSite', $site));
+        $this->assertEquals('BcFront', $this->execPrivateMethod($this->BurgerEditor, 'getThemeByContent'));
+        $this->assertEquals('BcColumn', $this->execPrivateMethod($this->BurgerEditor, 'getThemeByContent', [$request]));
+    }
+
+    /**
+     * test getThemeByContent
+     *
      * 管理画面で編集しているコンテンツが見つからない場合は、これまでどおり currentSite のテーマを返す
      */
     public function test_getThemeByContent_adminFallbackToCurrentSite()
