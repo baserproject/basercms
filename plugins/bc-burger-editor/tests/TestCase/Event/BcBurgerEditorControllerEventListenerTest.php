@@ -11,6 +11,7 @@
 
 namespace BcBurgerEditor\Test\TestCase\Event;
 
+use App\Controller\ErrorController;
 use BaserCore\TestSuite\BcTestCase;
 use BcBurgerEditor\Event\BcBurgerEditorControllerEventListener;
 use Cake\Controller\Controller;
@@ -96,6 +97,80 @@ class BcBurgerEditorControllerEventListenerTest extends BcTestCase
         $helpers = $controller->viewBuilder()->getHelpers();
         $this->assertArrayHasKey('BurgerEditor', $helpers);
         $this->assertSame('BcBurgerEditor.BurgerEditor', $helpers['BurgerEditor']['className']);
+    }
+
+    /**
+     * FormProtection 付きのコントローラーで initialize を実行し、コントローラーを返す
+     *
+     * @param string $url リクエスト URL
+     * @return Controller
+     */
+    private function runInitialize(string $url): Controller
+    {
+        $request = $this->getRequest($url);
+        Router::setRequest($request);
+        $controller = new Controller($request);
+        $controller->loadComponent('FormProtection');
+        $this->BcBurgerEditorControllerEventListener->initialize(new Event('Controller.initialize', $controller));
+        return $controller;
+    }
+
+    /**
+     * test initialize
+     *
+     * エディタを使う編集画面では、エディタが出力する入力要素を FormProtection の検証対象から除外する
+     * （検証そのものは有効なまま）
+     *
+     * @dataProvider editorActionDataProvider
+     */
+    public function test_initialize_unlocksEditorFields(string $url)
+    {
+        $controller = $this->runInitialize($url);
+
+        $unlocked = $controller->FormProtection->getConfig('unlockedFields');
+        $this->assertContains('data.Page.contents_tmp', $unlocked);
+        $this->assertContains('data.BlogPost.detail_tmp', $unlocked);
+        $this->assertNotFalse($controller->FormProtection->getConfig('validate'));
+    }
+
+    public static function editorActionDataProvider()
+    {
+        return [
+            'pages add' => ['/baser/admin/baser-core/pages/add/1'],
+            'pages edit' => ['/baser/admin/baser-core/pages/edit/1'],
+            'blog posts add' => ['/baser/admin/bc-blog/blog_posts/add/1'],
+            'blog posts edit' => ['/baser/admin/bc-blog/blog_posts/edit/1/1'],
+            'custom entries add' => ['/baser/admin/bc-custom-content/custom_entries/add/1'],
+            'custom entries edit' => ['/baser/admin/bc-custom-content/custom_entries/edit/1/1'],
+        ];
+    }
+
+    /**
+     * test initialize
+     *
+     * エディタを使わない画面では、FormProtection の検証対象を除外しない
+     */
+    public function test_initialize_doesNotUnlockOtherActions()
+    {
+        $controller = $this->runInitialize('/baser/admin/baser-core/users/index');
+
+        $this->assertEmpty($controller->FormProtection->getConfig('unlockedFields'));
+    }
+
+    /**
+     * test initialize
+     *
+     * エラー画面（ErrorController）には、ヘルパーを追加しない
+     */
+    public function test_initialize_skipsErrorController()
+    {
+        $request = $this->getRequest('/baser/admin/baser-core/pages/edit/1');
+        Router::setRequest($request);
+        $controller = new ErrorController($request);
+
+        $this->BcBurgerEditorControllerEventListener->initialize(new Event('Controller.initialize', $controller));
+
+        $this->assertArrayNotHasKey('BurgerEditor', $controller->viewBuilder()->getHelpers());
     }
 
 }
