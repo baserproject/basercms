@@ -423,10 +423,16 @@ class BurgerEditorHelper extends Helper
                         echo '<div>' . $imgSrc . '</div>';
                         echo '<figcaption>' . $this->escapeBlockLabel($block) . '</figcaption>';
                         echo '</figure>' . "\n";
-                    } elseif (file_exists($blockPath . 'panel.png')) {
-                        $imgSrc = $this->assetUrl(['admin' => false, 'controller' => 'burger_editor', 'action' => 'panel', $blockName . '.png']);
+                    } elseif (is_file($blockPath . 'panel.png')
+                        && is_readable($blockPath . 'panel.png')
+                        && ($pngData = file_get_contents($blockPath . 'panel.png')) !== false
+                    ) {
+                        // panel.svg と同じく、URL で参照せず HTML へ埋め込む。
+                        // URL で参照すると、ブロックを置いたプラグインのフォルダと公開側の URL の対応や、
+                        // 画像ごとにコントローラーを経由する処理が必要になるため
+                        $imgSrc = 'data:image/png;base64,' . base64_encode($pngData);
                         echo '<figure>';
-                        echo '<div style="background-image: url(' . $imgSrc . ');" role="image"></div>';
+                        echo '<div style="background-image: url(\'' . $imgSrc . '\');" role="image"></div>';
                         echo '<figcaption>' . $this->escapeBlockLabel($block) . '</figcaption>';
                         echo '</figure>' . "\n";
                     } else {
