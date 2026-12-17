@@ -52,6 +52,11 @@ class BurgerEditorHelperTest extends BcTestCase
     private array $tmpDirs = [];
 
     /**
+     * 1ピクセルの PNG 画像（base64）
+     */
+    private const PNG_1PX = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+    /**
      * setUp
      */
     public function setUp(): void
@@ -224,7 +229,7 @@ class BurgerEditorHelperTest extends BcTestCase
      * test panelArea
      *
      * パネルの画像に panel.png を使う外部プラグインのブロックも、パネルとして出力できる
-     * （画像は、公開側の panel アクションの URL で参照する）
+     * （panel.svg と同じく、画像は URL で参照せず、HTML へ埋め込む）
      */
     public function test_panelArea_withPngPanel()
     {
@@ -233,7 +238,7 @@ class BurgerEditorHelperTest extends BcTestCase
         mkdir($blockDir . 'my-png-block', 0777, true);
         $this->tmpDirs[] = $dir;
         file_put_contents($blockDir . 'my-png-block' . DS . 'index.php', '<p>my-png-block</p>');
-        file_put_contents($blockDir . 'my-png-block' . DS . 'panel.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='));
+        file_put_contents($blockDir . 'my-png-block' . DS . 'panel.png', base64_decode(self::PNG_1PX));
         file_put_contents($blockDir . 'category.php', "<?php \$bgCategory = ['外部カテゴリ' => ['my-png-block' => '外部PNGブロック']];");
         $this->loadPlugins([
             'BcBurgerEditor' => ['routes' => true],
@@ -251,7 +256,41 @@ class BurgerEditorHelperTest extends BcTestCase
 
         $this->assertStringContainsString('<li data-bge-block="my-png-block">', $result);
         $this->assertStringContainsString('外部PNGブロック', $result);
-        $this->assertStringContainsString('background-image: url(/bc-burger-editor/burger_editor/panel/my-png-block.png);', $result);
+        // PNG は URL で参照せず、data URI として埋め込まれる（配置場所・ベース URL・コントローラーの影響を受けない）
+        $this->assertStringContainsString("background-image: url('data:image/png;base64," . self::PNG_1PX . "');", $result);
+        $this->assertStringNotContainsString('/panel/my-png-block.png', $result);
+    }
+
+    /**
+     * test panelArea
+     *
+     * panel.png が読み込めない（ファイルではない）場合は、画像を埋め込まず、「画像無し」を出力する
+     */
+    public function test_panelArea_withUnreadablePngPanel()
+    {
+        $dir = TMP . 'bge_test_addon_' . uniqid() . DS;
+        $blockDir = $dir . 'BurgerAddon' . DS . 'block' . DS;
+        // panel.png という名前のフォルダを作る
+        mkdir($blockDir . 'my-png-block' . DS . 'panel.png', 0777, true);
+        $this->tmpDirs[] = $dir;
+        file_put_contents($blockDir . 'my-png-block' . DS . 'index.php', '<p>my-png-block</p>');
+        file_put_contents($blockDir . 'category.php', "<?php \$bgCategory = ['外部カテゴリ' => ['my-png-block' => '外部PNGブロック']];");
+        $this->loadPlugins([
+            'BcBurgerEditor' => ['routes' => true],
+            'BgeTestAddon' => ['path' => $dir, 'bootstrap' => false, 'routes' => false],
+        ]);
+        Configure::write('Bge.enableAddonPlugin', ['BgeTestAddon']);
+
+        ob_start();
+        $this->BurgerEditor->defaultBlock([BurgerEditorUtil::getBlockPath('my-png-block')]);
+        ob_end_clean();
+
+        ob_start();
+        $this->BurgerEditor->panelArea();
+        $result = ob_get_clean();
+
+        $this->assertStringContainsString('外部PNGブロック（画像無し）', $result);
+        $this->assertStringNotContainsString('data:image/png', $result);
     }
 
     /**
