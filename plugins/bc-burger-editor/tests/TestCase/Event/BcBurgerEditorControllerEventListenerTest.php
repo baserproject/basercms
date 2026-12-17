@@ -11,9 +11,9 @@
 
 namespace BcBurgerEditor\Test\TestCase\Event;
 
+use App\Controller\ErrorController;
 use BaserCore\TestSuite\BcTestCase;
 use BcBurgerEditor\Event\BcBurgerEditorControllerEventListener;
-use App\Controller\ErrorController;
 use Cake\Controller\Controller;
 use Cake\Core\Plugin;
 use Cake\Event\Event;
