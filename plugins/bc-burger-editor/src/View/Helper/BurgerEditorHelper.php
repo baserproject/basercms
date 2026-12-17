@@ -171,7 +171,7 @@ class BurgerEditorHelper extends Helper
 
         $this->bgeConfig['utility'] = [
             "googleMapsApiKey" => BurgerEditorUtil::getGoogleMapApiKey(),
-            "cssList" => self::getCSSList(),
+            "cssList" => self::getCSSList($this->getView()->getRequest()),
         ];
 
         $this->bgeConfig['cmsVersion'] = self::getVersionOfSystem();
@@ -179,20 +179,26 @@ class BurgerEditorHelper extends Helper
 
     }
 
-    public static function getCSSList()
+    /**
+     * CSS の URL 一覧を取得する
+     *
+     * @param ServerRequest|null $request 編集中のコンテンツの判定に使うリクエスト。省略した場合は Router が保持するリクエスト
+     * @return string[]
+     */
+    public static function getCSSList(?ServerRequest $request = null)
     {
         $cssList = [];
         $webroot = Configure::read('BcEnv.siteUrl');
         // テーマCSSフォルダ内のckeditor.cssを読む このCSSの中にcommon.cssなど必要なCSSをインポートする
-        $themeAssetUrl = self::getThemeAssetUrl();
-        if ($themeAssetUrl && file_exists(self::getThemeAssetPath('ckeditor.css'))) {
-            $cssList[] = $themeAssetUrl . 'ckeditor.css' . BurgerEditorUtil::getSuffix(self::getThemeAssetPath('ckeditor.css'));
+        $themeAssetUrl = self::getThemeAssetUrl($request);
+        if ($themeAssetUrl && file_exists(self::getThemeAssetPath('ckeditor.css', $request))) {
+            $cssList[] = $themeAssetUrl . 'ckeditor.css' . BurgerEditorUtil::getSuffix(self::getThemeAssetPath('ckeditor.css', $request));
         } elseif (file_exists(WWW_ROOT . 'css' . DS . 'ckeditor.css')) {
             $cssList[] = $webroot . 'css/ckeditor.css';
         }
 
         // テーマが優先
-        $themeStylePath = self::getThemeAssetPath('bge_style.css');
+        $themeStylePath = self::getThemeAssetPath('bge_style.css', $request);
         if ($themeAssetUrl && $themeStylePath && file_exists($themeStylePath)) {
             $cssList[] = $themeAssetUrl . 'bge_style.css' . BurgerEditorUtil::getSuffix($themeStylePath);
             // テーマになくてwebroot/cssにあれば
@@ -211,11 +217,12 @@ class BurgerEditorHelper extends Helper
      * コンテンツが所属しているテーマのアセットのパスを取得する
      *
      * @param string $file テーマの css フォルダ配下のファイル名
+     * @param ServerRequest|null $request 省略した場合は Router が保持するリクエスト
      * @return string 該当テーマが無い場合は空文字
      */
-    protected static function getThemeAssetPath($file)
+    protected static function getThemeAssetPath($file, ?ServerRequest $request = null)
     {
-        $theme = self::getThemeByContent();
+        $theme = self::getThemeByContent($request);
         if (!$theme || !Plugin::isLoaded($theme)) return '';
         return Plugin::path($theme) . 'webroot' . DS . 'css' . DS . $file;
     }
@@ -226,11 +233,12 @@ class BurgerEditorHelper extends Helper
      * テーマはプラグインとして webroot をシンボリックリンクで公開するため、
      * アンダースコア区切りの名称がそのままURLとなる
      *
+     * @param ServerRequest|null $request 省略した場合は Router が保持するリクエスト
      * @return string 該当テーマが無い場合は空文字
      */
-    protected static function getThemeAssetUrl()
+    protected static function getThemeAssetUrl(?ServerRequest $request = null)
     {
-        $theme = self::getThemeByContent();
+        $theme = self::getThemeByContent($request);
         if (!$theme || !Plugin::isLoaded($theme)) return '';
         return '/' . Inflector::underscore($theme) . '/css/';
     }
@@ -536,7 +544,7 @@ class BurgerEditorHelper extends Helper
         // ユーザ(サイト制作者)定義CSSの自動読込
         $cssList = [];
         $cssList[] = "BcBurgerEditor.bge_style_default";
-        $cssList[] = self::getCSSList();
+        $cssList[] = self::getCSSList($this->getView()->getRequest());
         $this->BcBaser->css($cssList, false);
         return $editorHtml;
     }
@@ -616,12 +624,15 @@ class BurgerEditorHelper extends Helper
     /**
      * 記事が所属するsiteIdから、どのテーマファイルがロードされているかを取得する
      *
+     * @param ServerRequest|null $request 省略した場合は Router が保持するリクエスト。
+     *  カスタムエントリーの編集画面は、紐付くコンテンツ（currentContent）をコントローラーのリクエストにのみ
+     *  設定するため、View が持つリクエストを渡す必要がある
      * @return string theme
      */
-    private static function getThemeByContent()
+    private static function getThemeByContent(?ServerRequest $request = null)
     {
         if(BcUtil::isAdminSystem()) {
-            $request = Router::getRequest();
+            $request = $request ?? Router::getRequest();
             // 編集しているコンテンツのサイトのテーマを優先する（管理画面の currentSite はメインサイトのことがあるため）
             $theme = self::getThemeByEditingContent($request);
             if ($theme) return $theme;
@@ -633,7 +644,7 @@ class BurgerEditorHelper extends Helper
             }
         }
 
-        $request = Router::getRequest();
+        $request = $request ?? Router::getRequest();
 
         $controller = $request->getParam('controller');
         $action = $request->getParam('action');
@@ -666,7 +677,7 @@ class BurgerEditorHelper extends Helper
     }
 
     /**
-     * 管理画面で編集しているコンテンツ（固定ページ・ブログ記事）が所属するサイトのテーマを取得する
+     * 管理画面で編集しているコンテンツ（固定ページ・ブログ記事・カスタムエントリー）が所属するサイトのテーマを取得する
      *
      * @param ServerRequest|null $request
      * @return string 編集画面でない、またはサイトにテーマが無い場合は空文字
@@ -682,13 +693,21 @@ class BurgerEditorHelper extends Helper
             $type = 'Page';
         } elseif ($controller === 'BlogPosts' && in_array($action, ['add', 'edit'], true)) {
             $type = 'BlogContent';
+        } elseif ($controller === 'CustomEntries' && in_array($action, ['add', 'edit'], true)) {
+            // カスタムエントリーは先頭の引数がカスタムテーブルの ID で、同じテーブルを複数のコンテンツが
+            // 利用できるため、コントローラーが紐付けて設定した currentContent から取得する
+            $type = null;
         } else {
             return '';
         }
-        $content = TableRegistry::getTableLocator()->get('BaserCore.Contents')->find()
-            ->select(['site_id'])
-            ->where(['Contents.type' => $type, 'Contents.entity_id' => $pass[0]])
-            ->first();
+        if ($type === null) {
+            $content = $request->getAttribute('currentContent');
+        } else {
+            $content = TableRegistry::getTableLocator()->get('BaserCore.Contents')->find()
+                ->select(['site_id'])
+                ->where(['Contents.type' => $type, 'Contents.entity_id' => $pass[0]])
+                ->first();
+        }
         if (!$content || $content->site_id === null) return '';
         $site = TableRegistry::getTableLocator()->get('BaserCore.Sites')->find()
             ->where(['Sites.id' => $content->site_id])
