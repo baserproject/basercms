@@ -13,17 +13,22 @@ namespace BcBurgerEditor\Test\TestCase\View\Helper;
 
 use BaserCore\Test\Factory\ContentFactory;
 use BaserCore\Test\Factory\SiteFactory;
+use BaserCore\Test\Scenario\InitAppScenario;
 use BaserCore\TestSuite\BcTestCase;
+use BaserCore\View\BcAdminAppView;
 use BcBurgerEditor\Lib\BurgerEditorUtil;
 use BcBurgerEditor\View\Helper\BurgerEditorHelper;
 use Cake\Routing\Router;
 use Cake\View\View;
+use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
 
 /**
  * BurgerEditorHelperTest
  */
 class BurgerEditorHelperTest extends BcTestCase
 {
+
+    use ScenarioAwareTrait;
 
     /**
      * @var BurgerEditorHelper
@@ -245,5 +250,38 @@ class BurgerEditorHelperTest extends BcTestCase
         SiteFactory::make(['id' => 1, 'theme' => 'BcFront'])->persist();
         Router::setRequest($this->getRequest('/baser/admin/bc-blog/blog_posts/edit/99/1'));
         $this->assertEquals('BcFront', $this->execPrivateMethod($this->BurgerEditor, 'getThemeByContent'));
+    }
+
+    /**
+     * test editor
+     *
+     * BurgerEditor 3.6.0 から、初期化・プレビューのモードの記録は、BurgerEditor を埋め込む側（ホスト）が行う。
+     * プレビューのモードを記録する入力欄を出力し、baserCMS 側の組み込み用の JS を、
+     * npm パッケージからコピーされる burger_editor.js より後に読み込むこと
+     */
+    public function test_editor_host()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $site = $this->getTableLocator()->get('BaserCore.Sites')->get(1);
+        $request = $this->getRequest('/baser/admin/baser-core/pages/edit/1')->withAttribute('currentSite', $site);
+        Router::setRequest($request);
+        $view = new BcAdminAppView($request);
+        $view->setPlugin('BaserCore');
+        $helper = new BurgerEditorHelper($view);
+
+        ob_start();
+        $result = $helper->editor('contents');
+        $echoed = ob_get_clean();
+
+        // プレビューのモードの入力欄は、name を持たず（フォームの送信対象にならず）、本稿から始まる
+        $this->assertSame(1, substr_count($result, 'id="ContentPreviewMode"'));
+        $this->assertStringContainsString('<input type="hidden" id="ContentPreviewMode" value="publish">', $result);
+
+        $scripts = $echoed . $view->fetch('script');
+        $editor = strpos($scripts, 'bc_burger_editor/js/admin/burger_editor.js');
+        $host = strpos($scripts, 'bc_burger_editor/js/admin/bc_burger_editor.js');
+        $this->assertNotFalse($editor);
+        $this->assertNotFalse($host);
+        $this->assertGreaterThan($editor, $host);
     }
 }

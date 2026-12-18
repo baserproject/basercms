@@ -129,10 +129,12 @@ HTACCESS;
      * content[id] 等の hidden フィールドを FormProtection の保護対象に
      * 残したままエディタを動作させる。
      *
-     * 収集元は次の2つ。
-     * - テンプレートの走査（サードパーティプラグインが提供する Addon も
-     *   getAddonPath() に含まれるため、外部で追加された name も自動的に対象となる）
-     * - JS が動的に生成するフィールドの固定一覧（走査では検出できないもの）
+     * 収集元は、テンプレートの走査。サードパーティプラグインが提供する Addon も
+     * getAddonPath() に含まれるため、外部で追加された name も自動的に対象となる。
+     *
+     * BurgerEditor 3.6.0 から、エディタはフォームへ input を動的に追加しない
+     * （3.5 系までは、プレビュー用の data[Page][contents_tmp]・data[BlogPost][detail_tmp] を追加していた）。
+     * そのため、JS が生成するフィールドの固定一覧は持たない。
      *
      * 永続キャッシュを持たないのは、Addon 追加時に古い一覧が残ると保存が丸ごと
      * 失敗する形で問題が出るため。
@@ -160,14 +162,7 @@ HTACCESS;
             );
         }
 
-        // エディタが JS で動的に生成するフィールド
-        // 下書きと本稿を制御するために管理画面の JS がフォームへ挿入するもので、
-        // テンプレートの走査では検出できない。JS 側を変更する際は合わせて更新する。
-        // FormProtection の照合は Hash::flatten によるドット区切りで行われる。
-        $fields = [
-            'data.Page.contents_tmp',
-            'data.BlogPost.detail_tmp',
-        ];
+        $fields = [];
 
         foreach($targets as $target) {
             if (!is_file($target)) {
