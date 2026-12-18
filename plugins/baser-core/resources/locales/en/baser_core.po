@@ -12977,8 +12977,8 @@ msgid "管理者パスワード"
 msgstr "Administrator password"
 
 #: plugins/bc-installer/src/Command/InstallCommand.php:75
-msgid "データベースタイプ ( mysql or postgresql or sqlite )"
-msgstr "Database type ( MySQL or PostgreSQL or SQLite )"
+msgid "データベースタイプ ( mysql or postgres or sqlite )"
+msgstr "Database type ( mysql or postgres or sqlite )"
 
 #: plugins/bc-installer/src/Command/InstallCommand.php:81
 msgid "データベースログインユーザー名"
