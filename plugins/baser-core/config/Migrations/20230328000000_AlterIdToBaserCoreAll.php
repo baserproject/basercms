@@ -12,6 +12,9 @@ class AlterIdToBaserCoreAll extends BcMigration
      */
     public function up()
     {
+        // PostgreSQLでは、builtinのバックエンドがid列をserialで作るため、identityへの変更は要らない
+        // （changeColumnはALTER COLUMN ... TYPE SERIALを出して失敗する）
+        if ($this->getAdapter()->getAdapterType() === 'pgsql') return;
         $this->table('pages')
             ->changeColumn('id', 'integer', [
                 'identity' => true,
