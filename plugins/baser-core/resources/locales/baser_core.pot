@@ -11299,7 +11299,7 @@ msgid "管理者パスワード"
 msgstr ""
 
 #: ./plugins/bc-installer/src/Command/InstallCommand.php:75
-msgid "データベースタイプ ( mysql or postgresql or sqlite )"
+msgid "データベースタイプ ( mysql or postgres or sqlite )"
 msgstr ""
 
 #: ./plugins/bc-installer/src/Command/InstallCommand.php:81

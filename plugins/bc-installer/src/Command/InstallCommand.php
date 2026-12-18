@@ -72,7 +72,7 @@ class InstallCommand extends Command
         ]);
 
         $parser->addOption('datasource', [
-            'help' => __d('baser_core', 'データベースタイプ ( mysql or postgresql or sqlite )'),
+            'help' => __d('baser_core', 'データベースタイプ ( mysql or postgres or sqlite )'),
             'default' => 'mysql',
         ])->addOption('host', [
             'help' => __d('baser_core', 'データベースホスト名'),
@@ -221,7 +221,8 @@ class InstallCommand extends Command
      * パラメーターからDBの設定を取得する
      *
      * @param Arguments $args
-     * @return bool[]|false|int[]|null[]|string[]
+     * @return bool[]|int[]|null[]|string[]
+     * @throws BcException
      * @checked
      * @noTodo
      */
@@ -248,7 +249,9 @@ class InstallCommand extends Command
         }
 
         $drivers = ['mysql', 'postgres', 'sqlite'];
-        if (!in_array($dbConfig['datasource'], $drivers)) return false;
+        if (!in_array($dbConfig['datasource'], $drivers)) {
+            throw new BcException(__d('baser_core', 'データベースタイプは{0}のいずれかを指定してください。', implode(' / ', $drivers)));
+        }
 
         switch($dbConfig['datasource']) {
             case 'mysql':
