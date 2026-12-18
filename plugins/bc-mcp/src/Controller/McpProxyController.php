@@ -407,10 +407,17 @@ class McpProxyController extends AppController
         $permissionManager = new PermissionManager();
         $toolName = $mcpRequest['params']['name'] ?? '';
         $arguments = $mcpRequest['params']['arguments'] ?? [];
+        $scopes = $this->request->getAttribute('oauth_scopes', []);
         $permissionUrl = $permissionManager->getPermissionUrl($toolName, $arguments);
-        if (!$permissionUrl) return false;
+        if (!$permissionUrl) {
+            // serverInfo は McpServer が直接登録する読み取り専用のツールで、ツールクラスに権限 URL を持たない。
+            // アクセスルールで判定できないため、読み取りのスコープを持つシステム管理者のみ許可する
+            return $toolName === 'serverInfo'
+                && $this->hasRequiredScope('GET', $scopes)
+                && BcUtil::isAdminUser($user);
+        }
         $method = (string)key($permissionUrl);
-        if (!$this->hasRequiredScope($method, $this->request->getAttribute('oauth_scopes', []))) {
+        if (!$this->hasRequiredScope($method, $scopes)) {
             return false;
         }
 
