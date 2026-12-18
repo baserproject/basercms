@@ -110,7 +110,10 @@ class BcBurgerEditorViewEventListener extends BcViewEventListener
         $jsList = [];
 
         // bge_functions.min.jsの読み込み
-        $jsList[] = 'BcBurgerEditor.bge_modules/bge_functions.min.js';
+        // 設定が無い場合は、従来どおり読み込む
+        if (Configure::read('Bge.loadJS.bge_functions', true)) {
+            $jsList[] = 'BcBurgerEditor.bge_modules/bge_functions.min.js';
+        }
         // jquery.colorbox.jsの自動読み込み
         $jsList[] = 'BcBurgerEditor.bge_modules/jquery.colorbox-min.js';
 
@@ -137,17 +140,6 @@ class BcBurgerEditorViewEventListener extends BcViewEventListener
 
         $wrapperClass = Configure::read('Bge.wrapperClass') ? Configure::read('Bge.wrapperClass') : 'bge-contents';
 
-        // キャッシュ時間判別
-        // ブログの場合はそもそもキャッシュを利用しないのでfalse
-        // viewキャッシュを利用する場合はviewDurationの値が入る
-        // 固定ページでviewDurationより短い更新時間が設定されていればより短い切り替え時間がないか走査する
-        $nearlyCacheTime = property_exists($View, 'cacheAction') ? $View->cacheAction : false;
-        $useCache = false;
-        if (Configure::read('Bge.publishTimer') && $nearlyCacheTime !== false) {
-            $nearlyCacheTime = $View->cacheAction;
-            $useCache = true;
-        }
-
         // BurgerEditorのコンテンツの場合
         if (count($bgbList)) {
             foreach($bgbList as $bgb) {
@@ -165,20 +157,24 @@ class BcBurgerEditorViewEventListener extends BcViewEventListener
                 }
                 // 公開日時の変換
                 if (Configure::read('Bge.publishTimer')) {
-                    // previewかつdate検証指定
-                    if ($View->getRequest()->getQuery('preview') && $View->getRequest()->getQuery('bgtimerdate')) {
-                        $bgPublishTimerDate = strtotime($View->getRequest()->getQuery('bgtimerdate'));
-                    } else {
+                    // previewかつdate検証指定（日時として読めない値の場合は現在日時で判定する）
+                    $bgPublishTimerDate = null;
+                    if ($View->getRequest()->getQuery('preview')) {
+                        $bgPublishTimerDate = $this->toTimestamp($View->getRequest()->getQuery('bgtimerdate'));
+                    }
+                    if ($bgPublishTimerDate === null) {
                         $bgPublishTimerDate = time();
                     }
                     foreach($bgb->attr as $attrName => $attrVal) {
                         if ($attrName === 'data-bgb-publish-datetime') {
-                            if (strtotime($attrVal) > $bgPublishTimerDate) {
+                            $publishDate = $this->toTimestamp($attrVal);
+                            if ($publishDate !== null && $publishDate > $bgPublishTimerDate) {
                                 $bgb->outertext = '';
                             }
                         }
                         if ($attrName === 'data-bgb-unpublish-datetime') {
-                            if (strtotime($attrVal) <= $bgPublishTimerDate) {
+                            $unpublishDate = $this->toTimestamp($attrVal);
+                            if ($unpublishDate !== null && $unpublishDate <= $bgPublishTimerDate) {
                                 $bgb->outertext = '';
                             }
                         }
@@ -239,5 +235,22 @@ class BcBurgerEditorViewEventListener extends BcViewEventListener
             }
         }
         return;
+    }
+
+    /**
+     * 日時の文字列をタイムスタンプに変換する
+     *
+     * 文字列でない場合（値のない属性、配列のクエリなど）や、日時として読めない場合は null を返す。
+     *
+     * @param mixed $value 日時の文字列
+     * @return int|null
+     */
+    private function toTimestamp(mixed $value): ?int
+    {
+        if (!is_string($value)) {
+            return null;
+        }
+        $timestamp = strtotime($value);
+        return $timestamp === false ? null : $timestamp;
     }
 }

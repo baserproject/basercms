@@ -18,8 +18,10 @@ use BaserCore\Utility\BcUtil;
 use BcBurgerEditor\Lib\BurgerEditorUtil;
 use Cake\Core\Configure;
 use Cake\Core\Plugin;
+use Cake\Datasource\EntityInterface;
 use Cake\ORM\TableRegistry;
 use Cake\Http\ServerRequest;
+use Cake\Log\Log;
 use Cake\Routing\Router;
 use Cake\Utility\Hash;
 use Cake\Utility\Inflector;
@@ -94,6 +96,26 @@ class BurgerEditorHelper extends Helper
     }
 
     /**
+     * bgeconfig.json の内容を取得する
+     *
+     * ファイルが存在しない、または JSON として読み込めない場合は null を返す
+     * 読み込めなかった場合はエラーログに記録する
+     *
+     * @return array|null
+     */
+    private function getConfigJSONData(): ?array
+    {
+        $path = $this->getConfigJSONPath();
+        if (!file_exists($path)) return null;
+        $configJSONData = json_decode((string)file_get_contents($path), true);
+        if (!is_array($configJSONData)) {
+            Log::error(sprintf('bgeconfig.json を読み込めませんでした。JSON の形式を確認してください。（%s）', json_last_error_msg()));
+            return null;
+        }
+        return $configJSONData;
+    }
+
+    /**
      * Addon フォルダのパスを取得する
      *
      * @return string[]
@@ -134,13 +156,12 @@ class BurgerEditorHelper extends Helper
         }
 
         // bgeconfig.jsonの読み込み
-        if (file_exists($this->getConfigJSONPath())) {
-            $configJSONString = file_get_contents($this->getConfigJSONPath());
-            $configJSONData = json_decode($configJSONString, TRUE);
+        $configJSONData = $this->getConfigJSONData();
+        if ($configJSONData !== null) {
             if (!empty($this->bgeConfig['blockClassOption'])) {
-                $this->bgeConfig['blockClassOption'] = Hash::merge($this->bgeConfig['blockClassOption'], $configJSONData["bg-block-config"]);
+                $this->bgeConfig['blockClassOption'] = Hash::merge($this->bgeConfig['blockClassOption'], $configJSONData["bg-block-config"] ?? []);
             }
-            $this->bgeConfig['ckeditorConfig'] = $configJSONData["ckeditor-config"];
+            $this->bgeConfig['ckeditorConfig'] = $configJSONData["ckeditor-config"] ?? null;
             if (!empty($configJSONData["flag"])) {
                 $this->bgeConfig['flag'] = $configJSONData["flag"];
             }
@@ -157,7 +178,7 @@ class BurgerEditorHelper extends Helper
 
         $this->bgeConfig['utility'] = [
             "googleMapsApiKey" => BurgerEditorUtil::getGoogleMapApiKey(),
-            "cssList" => self::getCSSList(),
+            "cssList" => self::getCSSList($this->getView()->getRequest()),
         ];
 
         $this->bgeConfig['cmsVersion'] = self::getVersionOfSystem();
@@ -165,20 +186,26 @@ class BurgerEditorHelper extends Helper
 
     }
 
-    public static function getCSSList()
+    /**
+     * CSS の URL 一覧を取得する
+     *
+     * @param ServerRequest|null $request 編集中のコンテンツの判定に使うリクエスト。省略した場合は Router が保持するリクエスト
+     * @return string[]
+     */
+    public static function getCSSList(?ServerRequest $request = null)
     {
         $cssList = [];
         $webroot = Configure::read('BcEnv.siteUrl');
         // テーマCSSフォルダ内のckeditor.cssを読む このCSSの中にcommon.cssなど必要なCSSをインポートする
-        $themeAssetUrl = self::getThemeAssetUrl();
-        if ($themeAssetUrl && file_exists(self::getThemeAssetPath('ckeditor.css'))) {
-            $cssList[] = $themeAssetUrl . 'ckeditor.css' . BurgerEditorUtil::getSuffix(self::getThemeAssetPath('ckeditor.css'));
+        $themeAssetUrl = self::getThemeAssetUrl($request);
+        if ($themeAssetUrl && file_exists(self::getThemeAssetPath('ckeditor.css', $request))) {
+            $cssList[] = $themeAssetUrl . 'ckeditor.css' . BurgerEditorUtil::getSuffix(self::getThemeAssetPath('ckeditor.css', $request));
         } elseif (file_exists(WWW_ROOT . 'css' . DS . 'ckeditor.css')) {
             $cssList[] = $webroot . 'css/ckeditor.css';
         }
 
         // テーマが優先
-        $themeStylePath = self::getThemeAssetPath('bge_style.css');
+        $themeStylePath = self::getThemeAssetPath('bge_style.css', $request);
         if ($themeAssetUrl && $themeStylePath && file_exists($themeStylePath)) {
             $cssList[] = $themeAssetUrl . 'bge_style.css' . BurgerEditorUtil::getSuffix($themeStylePath);
             // テーマになくてwebroot/cssにあれば
@@ -197,11 +224,12 @@ class BurgerEditorHelper extends Helper
      * コンテンツが所属しているテーマのアセットのパスを取得する
      *
      * @param string $file テーマの css フォルダ配下のファイル名
+     * @param ServerRequest|null $request 省略した場合は Router が保持するリクエスト
      * @return string 該当テーマが無い場合は空文字
      */
-    protected static function getThemeAssetPath($file)
+    protected static function getThemeAssetPath($file, ?ServerRequest $request = null)
     {
-        $theme = self::getThemeByContent();
+        $theme = self::getThemeByContent($request);
         if (!$theme || !Plugin::isLoaded($theme)) return '';
         return Plugin::path($theme) . 'webroot' . DS . 'css' . DS . $file;
     }
@@ -212,11 +240,12 @@ class BurgerEditorHelper extends Helper
      * テーマはプラグインとして webroot をシンボリックリンクで公開するため、
      * アンダースコア区切りの名称がそのままURLとなる
      *
+     * @param ServerRequest|null $request 省略した場合は Router が保持するリクエスト
      * @return string 該当テーマが無い場合は空文字
      */
-    protected static function getThemeAssetUrl()
+    protected static function getThemeAssetUrl(?ServerRequest $request = null)
     {
-        $theme = self::getThemeByContent();
+        $theme = self::getThemeByContent($request);
         if (!$theme || !Plugin::isLoaded($theme)) return '';
         return '/' . Inflector::underscore($theme) . '/css/';
     }
@@ -366,9 +395,8 @@ class BurgerEditorHelper extends Helper
         }
         $bgCategory = $bgCategoryTmp;
 
-        if (file_exists($this->getConfigJSONPath())) {
-            $configJSONString = file_get_contents($this->getConfigJSONPath());
-            $configJSONData = json_decode($configJSONString, TRUE);
+        $configJSONData = $this->getConfigJSONData();
+        if (!empty($configJSONData["bg-category"])) {
             $bgCategory = Hash::merge($bgCategory, $configJSONData["bg-category"]);
         }
 
@@ -400,16 +428,22 @@ class BurgerEditorHelper extends Helper
                         $imgSrc = file_get_contents($blockPath . 'panel.svg');
                         echo '<figure>';
                         echo '<div>' . $imgSrc . '</div>';
-                        echo '<figcaption>' . $block . '</figcaption>';
+                        echo '<figcaption>' . $this->escapeBlockLabel($block) . '</figcaption>';
                         echo '</figure>' . "\n";
-                    } elseif (file_exists($blockPath . 'panel.png')) {
-                        $imgSrc = $this->assetUrl(['admin' => false, 'controller' => 'burger_editor', 'action' => 'panel', $blockName . '.png']);
+                    } elseif (is_file($blockPath . 'panel.png')
+                        && is_readable($blockPath . 'panel.png')
+                        && ($pngData = file_get_contents($blockPath . 'panel.png')) !== false
+                    ) {
+                        // panel.svg と同じく、URL で参照せず HTML へ埋め込む。
+                        // URL で参照すると、ブロックを置いたプラグインのフォルダと公開側の URL の対応や、
+                        // 画像ごとにコントローラーを経由する処理が必要になるため
+                        $imgSrc = 'data:image/png;base64,' . base64_encode($pngData);
                         echo '<figure>';
-                        echo '<div style="background-image: url(' . $imgSrc . ');" role="image"></div>';
-                        echo '<figcaption>' . $block . '</figcaption>';
+                        echo '<div style="background-image: url(\'' . $imgSrc . '\');" role="image"></div>';
+                        echo '<figcaption>' . $this->escapeBlockLabel($block) . '</figcaption>';
                         echo '</figure>' . "\n";
                     } else {
-                        echo h($block) . '（画像無し）';
+                        echo $this->escapeBlockLabel($block) . '（画像無し）';
                     }
                     echo '</li>' . "\n";
                 }
@@ -522,6 +556,7 @@ class BurgerEditorHelper extends Helper
             'BcBurgerEditor.admin/bc_burger_editor'
         ], false);
 
+        // JS は script ブロックへ追加せず、editor() を呼び出した位置にそのまま出力する（baserCMS 3 の頃からの挙動）
         $this->BcBaser->js([
             'vendor/ckeditor/ckeditor',
             'vendor/ckeditor/adapters/jquery',
@@ -529,12 +564,12 @@ class BurgerEditorHelper extends Helper
             // burger_editor.js は npm パッケージからコピーされ上書きされるため、
             // baserCMS 側の組み込み（初期化・CSRF トークン・保存・プレビュー）は後続のこのファイルに記述する
             'BcBurgerEditor.admin/bc_burger_editor',
-        ], ['inline' => false]);
+        ]);
 
         // ユーザ(サイト制作者)定義CSSの自動読込
         $cssList = [];
         $cssList[] = "BcBurgerEditor.bge_style_default";
-        $cssList[] = self::getCSSList();
+        $cssList[] = self::getCSSList($this->getView()->getRequest());
         $this->BcBaser->css($cssList, false);
         return $editorHtml;
     }
@@ -542,7 +577,7 @@ class BurgerEditorHelper extends Helper
     /**
      * 記事に埋め込まれた画像を表示する
      *
-     * @param array $post blogpost
+     * @param EntityInterface|array $post blogpost（エンティティ。互換性のため ['BlogPost' => ['detail' => ...]] の配列も可）
      * @param array $options option
      * @return    string    imgタグ
      */
@@ -566,14 +601,20 @@ class BurgerEditorHelper extends Helper
     /**
      * 記事に埋め込まれた画像のパスを取得する(ブログにのみ対応)
      *
-     * @param array $post blogpost
+     * @param EntityInterface|array $post blogpost（エンティティ。互換性のため ['BlogPost' => ['detail' => ...]] の配列も可）
      * @param array $options option
      * @return string filepath
      */
     public function getPostImage($post, $options = [])
     {
 
-        if (!isset($post['BlogPost']['detail']) || empty($post['BlogPost']['detail'])) {
+        if ($post instanceof EntityInterface) {
+            $detail = $post->get('detail');
+        } else {
+            $detail = $post['BlogPost']['detail'] ?? null;
+        }
+
+        if (!is_string($detail) || $detail === '') {
             return null;
         }
 
@@ -581,23 +622,26 @@ class BurgerEditorHelper extends Helper
             return null;
         }
 
-
-        $detail = $post['BlogPost']['detail'];
         $number = (isset($options['number']))? $options['number'] : 0;
         $images = [];
 
-        preg_match_all('/<img.*src\s*=\s*[\"|\'](.*?)[\"|\'].*>/i', $detail, $images);
+        // img 要素をまたがず、属性値内の > や src= に惑わされないように、引用符で囲まれた値を単位として読む
+        preg_match_all(
+            '/<img\b(?:[^>"\']|"[^"]*+"|\'[^\']*+\')*?(?<![\w-])src\s*=\s*(["\'])(.*?)\1/is',
+            $detail,
+            $images
+        );
 
-        if (!isset($images[1]) || count($images[1]) == 0) {
+        if (!isset($images[2]) || count($images[2]) == 0) {
             return null;
         }
 
-        if (isset($number) && !isset($images[1][$number])) {
+        if (isset($number) && !isset($images[2][$number])) {
             return null;
         }
 
 
-        return $images[1][$number];
+        return $images[2][$number];
 
     }
 
@@ -605,12 +649,15 @@ class BurgerEditorHelper extends Helper
     /**
      * 記事が所属するsiteIdから、どのテーマファイルがロードされているかを取得する
      *
+     * @param ServerRequest|null $request 省略した場合は Router が保持するリクエスト。
+     *  カスタムエントリーの編集画面は、紐付くコンテンツ（currentContent）をコントローラーのリクエストにのみ
+     *  設定するため、View が持つリクエストを渡す必要がある
      * @return string theme
      */
-    private static function getThemeByContent()
+    private static function getThemeByContent(?ServerRequest $request = null)
     {
         if(BcUtil::isAdminSystem()) {
-            $request = Router::getRequest();
+            $request = $request ?? Router::getRequest();
             // 編集しているコンテンツのサイトのテーマを優先する（管理画面の currentSite はメインサイトのことがあるため）
             $theme = self::getThemeByEditingContent($request);
             if ($theme) return $theme;
@@ -622,7 +669,7 @@ class BurgerEditorHelper extends Helper
             }
         }
 
-        $request = Router::getRequest();
+        $request = $request ?? Router::getRequest();
 
         $controller = $request->getParam('controller');
         $action = $request->getParam('action');
@@ -655,7 +702,7 @@ class BurgerEditorHelper extends Helper
     }
 
     /**
-     * 管理画面で編集しているコンテンツ（固定ページ・ブログ記事）が所属するサイトのテーマを取得する
+     * 管理画面で編集しているコンテンツ（固定ページ・ブログ記事・カスタムエントリー）が所属するサイトのテーマを取得する
      *
      * @param ServerRequest|null $request
      * @return string 編集画面でない、またはサイトにテーマが無い場合は空文字
@@ -671,13 +718,21 @@ class BurgerEditorHelper extends Helper
             $type = 'Page';
         } elseif ($controller === 'BlogPosts' && in_array($action, ['add', 'edit'], true)) {
             $type = 'BlogContent';
+        } elseif ($controller === 'CustomEntries' && in_array($action, ['add', 'edit'], true)) {
+            // カスタムエントリーは先頭の引数がカスタムテーブルの ID で、同じテーブルを複数のコンテンツが
+            // 利用できるため、コントローラーが紐付けて設定した currentContent から取得する
+            $type = null;
         } else {
             return '';
         }
-        $content = TableRegistry::getTableLocator()->get('BaserCore.Contents')->find()
-            ->select(['site_id'])
-            ->where(['Contents.type' => $type, 'Contents.entity_id' => $pass[0]])
-            ->first();
+        if ($type === null) {
+            $content = $request->getAttribute('currentContent');
+        } else {
+            $content = TableRegistry::getTableLocator()->get('BaserCore.Contents')->find()
+                ->select(['site_id'])
+                ->where(['Contents.type' => $type, 'Contents.entity_id' => $pass[0]])
+                ->first();
+        }
         if (!$content || $content->site_id === null) return '';
         $site = TableRegistry::getTableLocator()->get('BaserCore.Sites')->find()
             ->where(['Sites.id' => $content->site_id])
@@ -701,6 +756,26 @@ class BurgerEditorHelper extends Helper
     public function shouldLoadStyle()
     {
         return $this->loadingStyle;
+    }
+
+    /**
+     * ブロック選択パネルに表示するブロック名をエスケープする
+     *
+     * 全体を h() でエスケープしたあと、補足表示に使われる
+     * 属性のない <small> <br> のみ元に戻す
+     *
+     * @param mixed $label
+     * @return string
+     */
+    private function escapeBlockLabel($label): string
+    {
+        if (!is_scalar($label)) return '';
+        $escaped = h((string)$label, false);
+        return str_replace(
+            ['&lt;small&gt;', '&lt;/small&gt;', '&lt;br&gt;', '&lt;br/&gt;', '&lt;br /&gt;'],
+            ['<small>', '</small>', '<br>', '<br/>', '<br />'],
+            $escaped
+        );
     }
 
 }

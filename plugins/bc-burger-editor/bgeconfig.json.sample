@@ -61,7 +61,7 @@
   "ckeditor-config": {
     "toolbar": [
       ["Source", "ShowBlocks"],
-      ['Templates'],
+      ["Templates"],
       ["NumberedList", "BulletedList", "Outdent", "Indent", "Blockquote"],
       ["Bold", "Underline", "Strike", "Subscript", "Superscript"],
       ["JustifyLeft", "JustifyCenter", "JustifyRight"],

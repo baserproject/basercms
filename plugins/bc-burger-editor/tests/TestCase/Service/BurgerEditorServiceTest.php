@@ -11,17 +11,23 @@
 
 namespace BcBurgerEditor\Test\TestCase\Service;
 
+use BaserCore\Test\Scenario\InitAppScenario;
 use BaserCore\TestSuite\BcTestCase;
 use BcBurgerEditor\Service\BurgerEditorService;
 use Cake\Core\Configure;
 use Cake\Core\Configure\Engine\PhpConfig;
 use Cake\Core\Plugin;
+use Cake\Routing\Router;
+use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
+use ReflectionProperty;
 
 /**
  * BurgerEditorServiceTest
  */
 class BurgerEditorServiceTest extends BcTestCase
 {
+
+    use ScenarioAwareTrait;
 
     /**
      * @var BurgerEditorService
@@ -62,8 +68,9 @@ class BurgerEditorServiceTest extends BcTestCase
      */
     public function tearDown(): void
     {
-        foreach(glob($this->tmpDir . '*') as $file) {
-            if (is_file($file)) unlink($file);
+        // .htaccess などのドットファイルも削除するため glob ではなく scandir を使う
+        foreach(scandir($this->tmpDir) ?: [] as $file) {
+            if (is_file($this->tmpDir . $file)) unlink($this->tmpDir . $file);
         }
         if (is_dir($this->tmpDir)) rmdir($this->tmpDir);
         unset($this->BurgerEditorService);
@@ -342,6 +349,164 @@ class BurgerEditorServiceTest extends BcTestCase
         $this->assertSame([], $result['data']);
         $this->assertSame(1, $result['pagination']['pageMaxNumber']);
         $this->assertSame(1, $result['pagination']['currentPageNumber']);
+    }
+
+    /**
+     * test setupSavePath
+     *
+     * Bge.fileShare が無効の場合は、ログインユーザーの ID のフォルダを保存先とする
+     */
+    public function test_setupSavePath_withoutFileShare()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        Configure::write('Bge.fileShare', false);
+        Router::setRequest($this->loginAdmin($this->getRequest('/baser/admin')));
+
+        $baseDir = realpath(WWW_ROOT) . DS . 'files' . DS . 'bgeditor' . DS;
+        $imageDir = $baseDir . 'img' . DS . '1' . DS;
+        $otherDir = $baseDir . 'other' . DS . '1' . DS;
+        // 既に存在するフォルダは削除しないよう、テストで作成したものだけを後片付けの対象にする
+        $createdDirs = array_values(array_filter([$imageDir, $otherDir], fn($dir) => !is_dir($dir)));
+
+        try {
+            $this->BurgerEditorService->setupSavePath();
+
+            $this->assertSame($imageDir, $this->BurgerEditorService->getImageFileBaseDir());
+            $this->assertSame($otherDir, $this->BurgerEditorService->getOtherFileBaseDir());
+            $this->assertStringEndsWith('files/bgeditor/img/1/', $this->BurgerEditorService->getImageFileBaseURL());
+            $this->assertStringEndsWith('files/bgeditor/other/1/', $this->BurgerEditorService->getOtherFileBaseURL());
+            $this->assertDirectoryExists($imageDir);
+            $this->assertDirectoryExists($otherDir);
+        } finally {
+            foreach($createdDirs as $dir) {
+                if (is_dir($dir)) rmdir($dir);
+            }
+        }
+    }
+
+    /**
+     * test getImageList
+     *
+     * サイズ別の画像とドットファイル（.htaccess・画像の書き込み中の一時ファイル等）を除き、ID の降順（ID の無いものは後）で返す
+     */
+    public function test_getImageList()
+    {
+        foreach(['1__YQ.png', '1__YQ__org.png', '1__YQ__small.png', '2__Yg.png', 'plain.png', '.htaccess', '.DS_Store', '.rsAbc123'] as $file) {
+            file_put_contents($this->tmpDir . $file, 'dummy');
+        }
+        $this->setBaseDir('imageFileBaseDir', $this->tmpDir);
+
+        $this->assertSame(
+            [$this->tmpDir . '2__Yg.png', $this->tmpDir . '1__YQ.png', $this->tmpDir . 'plain.png'],
+            $this->BurgerEditorService->getImageList()
+        );
+        // 最大の ID の次を採番する
+        $this->assertSame(3, $this->BurgerEditorService->nextImageFileId());
+    }
+
+    /**
+     * test getFileList
+     *
+     * .htaccess などを除き、更新日時の新しい順で返す
+     */
+    public function test_getFileList()
+    {
+        foreach(['5__eA.pdf' => 1000, '3__eQ.txt' => 3000, 'plain.txt' => 2000, '.htaccess' => 4000, '.DS_Store' => 4000] as $file => $mtime) {
+            file_put_contents($this->tmpDir . $file, 'dummy');
+            touch($this->tmpDir . $file, $mtime);
+        }
+        $this->setBaseDir('otherFileBaseDir', $this->tmpDir);
+
+        $this->assertSame(
+            [$this->tmpDir . '3__eQ.txt', $this->tmpDir . 'plain.txt', $this->tmpDir . '5__eA.pdf'],
+            $this->BurgerEditorService->getFileList()
+        );
+        // 最大の ID の次を採番する
+        $this->assertSame(6, $this->BurgerEditorService->nextOtherFileId());
+    }
+
+    /**
+     * test rotateImage
+     *
+     * Exif の Orientation に従って画像を回転する
+     *
+     * @param int $orientation
+     * @param int $expectedWidth
+     * @param int $expectedHeight
+     * @param array $expectedColors 回転後の画像の [x, y, 赤か(true)・青か(false)] の一覧
+     * @dataProvider rotateImageDataProvider
+     */
+    public function test_rotateImage($orientation, $expectedWidth, $expectedHeight, $expectedColors)
+    {
+        $path = $this->tmpDir . 'rotate.jpg';
+        $this->createJpegWithOrientation($path, $orientation);
+
+        $this->assertTrue($this->BurgerEditorService->rotateImage($path));
+
+        [$width, $height] = getimagesize($path);
+        $this->assertSame([$expectedWidth, $expectedHeight], [$width, $height]);
+        $image = imagecreatefromjpeg($path);
+        foreach($expectedColors as [$x, $y, $isRed]) {
+            $rgb = imagecolorat($image, $x, $y);
+            $red = ($rgb >> 16) & 0xFF;
+            $blue = $rgb & 0xFF;
+            $this->assertSame($isRed, $red > $blue, "({$x}, {$y}) の色が想定と異なります");
+        }
+    }
+
+    public static function rotateImageDataProvider()
+    {
+        // 元の画像は横 40px・縦 20px で、左半分が赤、右半分が青
+        return [
+            // 回転しない
+            'orientation 1' => [1, 40, 20, [[5, 10, true], [35, 10, false]]],
+            // 180度回転すると左が青、右が赤になる
+            'orientation 3' => [3, 40, 20, [[5, 10, false], [35, 10, true]]],
+            // 時計回りに90度回転すると上が赤、下が青になる
+            'orientation 6' => [6, 20, 40, [[10, 5, true], [10, 35, false]]],
+            // 反時計回りに90度回転すると上が青、下が赤になる
+            'orientation 8' => [8, 20, 40, [[10, 5, false], [10, 35, true]]],
+        ];
+    }
+
+    /**
+     * Exif の Orientation を持つ JPEG 画像を作成する
+     *
+     * 横 40px・縦 20px で、左半分が赤、右半分が青の画像を作成する
+     *
+     * @param string $path
+     * @param int $orientation
+     * @return void
+     */
+    private function createJpegWithOrientation(string $path, int $orientation): void
+    {
+        $image = imagecreatetruecolor(40, 20);
+        imagefilledrectangle($image, 0, 0, 19, 19, imagecolorallocate($image, 255, 0, 0));
+        imagefilledrectangle($image, 20, 0, 39, 19, imagecolorallocate($image, 0, 0, 255));
+        ob_start();
+        imagejpeg($image, null, 100);
+        $jpeg = ob_get_clean();
+
+        // Orientation（0x0112）だけを持つ Exif（APP1 セグメント）を SOI の直後に挿入する
+        $tiff = "MM\x00\x2A\x00\x00\x00\x08"
+            . "\x00\x01"
+            . "\x01\x12\x00\x03\x00\x00\x00\x01" . pack('n', $orientation) . "\x00\x00"
+            . "\x00\x00\x00\x00";
+        $app1 = "Exif\x00\x00" . $tiff;
+        file_put_contents($path, substr($jpeg, 0, 2) . "\xFF\xE1" . pack('n', strlen($app1) + 2) . $app1 . substr($jpeg, 2));
+    }
+
+    /**
+     * 保存先のパスを設定する
+     *
+     * @param string $property imageFileBaseDir または otherFileBaseDir
+     * @param string $dir
+     * @return void
+     */
+    private function setBaseDir(string $property, string $dir): void
+    {
+        $property = new ReflectionProperty(BurgerEditorService::class, $property);
+        $property->setValue($this->BurgerEditorService, $dir);
     }
 
     /**

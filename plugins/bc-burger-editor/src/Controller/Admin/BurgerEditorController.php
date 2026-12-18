@@ -12,6 +12,7 @@
 namespace BcBurgerEditor\Controller\Admin;
 
 use BaserCore\Controller\Admin\BcAdminAppController;
+use BaserCore\Utility\BcFolder;
 use BaserCore\Utility\BcUtil;
 use BaserCore\Vendor\Imageresizer;
 use BcBurgerEditor\Lib\BurgerEditorUtil;
@@ -99,9 +100,6 @@ class BurgerEditorController extends BcAdminAppController
     public function beforeFilter(EventInterface $event)
     {
         $this->FormProtection->setConfig('validate', false);
-        if ($this->getRequest()->getParam('action') === 'panel') {
-            $this->setRequest($this->getRequest()->withAttribute('requested', true));
-        }
         $result = parent::beforeFilter($event);
         $this->BurgerEditorService->setupSavePath();
         $this->set("addonDir", BurgerEditorUtil::getAddonPath());
@@ -215,69 +213,91 @@ class BurgerEditorController extends BcAdminAppController
                 if ($baseExt) {
                     $filename .= "." . $baseExt;
                 }
-                $uploadedFile->moveTo($uploaddir . $filename);
-                //回転
-                $this->BurgerEditorService->rotateImage($uploaddir . $filename);
+                // 公開ディレクトリには置かず、TMP の一時ファイルを読み込み元にする。
+                // 読み込み元と保存先を同じパスにすると、保存に失敗したときに元画像が失われる
+                $tmpFile = tempnam(TMP, 'bge');
+                if ($tmpFile === false) {
+                    $hasError = '画像の保存に失敗しました';
+                    break;
+                }
+                try {
+                    $uploadedFile->moveTo($tmpFile);
+                    //回転
+                    $this->BurgerEditorService->rotateImage($tmpFile);
 
-                // 基本ファイル名 - 拡張子なし
-                $baseFile = BurgerEditorUtil::getFileNameNoExtension($filename);
+                    // 基本ファイル名 - 拡張子なし
+                    $baseFile = BurgerEditorUtil::getFileNameNoExtension($filename);
 
-                // リサイズ除外拡張子判定
-                if (in_array(strtolower($baseExt), Configure::read('Bge.noResizeExtension'))) {
-                    // 元サイズ - リサイズせずコピー
-                    $thumbFilename = $baseFile . '__org.' . $baseExt;
-                    copy($uploaddir . $filename, $uploaddir . $thumbFilename);
-                    $saveFiles[] = $thumbFilename;
-
-                    // サムネイル作成 - リサイズせずコピー
-                    $thumbFilename = $baseFile . '__small.' . $baseExt;
-                    copy($uploaddir . $filename, $uploaddir . $thumbFilename);
-                    $saveFiles[] = $thumbFilename;
-
-                } else {
-                    // リサイズクラス生成
+                    // 元サイズ・サムネイル・標準サイズ
+                    $targets = [
+                        [$baseFile . '__org.' . $baseExt, $this->imgSizeWidthMax],
+                        [$baseFile . '__small.' . $baseExt, $this->imgSizeWidthSmall],
+                        [$baseFile . '.' . $baseExt, $this->imgSizeWidthDefault],
+                    ];
+                    // リサイズ除外拡張子判定
+                    $noResize = in_array(strtolower($baseExt), Configure::read('Bge.noResizeExtension'));
                     $imageResizer = new Imageresizer();
-
                     // 圧縮レベルの取得
                     $quarity = Configure::read('Bge.uploadImageQuality');
 
-                    // 元サイズ - $this->imgSizeWidthMaxを超える場合は$this->imgSizeWidthMaxにリサイズ
-                    $thumbFilename = $baseFile . '__org.' . $baseExt;
-                    $imageResizer->resize($uploaddir . $filename, $uploaddir . $thumbFilename, $this->imgSizeWidthMax, null, false, $quarity);
-                    $saveFiles[] = $thumbFilename;
-
-                    // サムネイル作成
-                    $thumbFilename = $baseFile . '__small.' . $baseExt;
-                    $imageResizer->resize($uploaddir . $filename, $uploaddir . $thumbFilename, $this->imgSizeWidthSmall, null, false, $quarity);
-                    $saveFiles[] = $thumbFilename;
-
-                    // 標準サイズ
-                    $thumbFilename = $baseFile . '.' . $baseExt;
-                    $imageResizer->resize($uploaddir . $filename, $uploaddir . $thumbFilename, $this->imgSizeWidthDefault, null, false, $quarity);
-                    $saveFiles[] = $thumbFilename;
-
+                    $createdFiles = [];
+                    foreach($targets as [$thumbFilename, $width]) {
+                        if ($noResize) {
+                            // リサイズせずコピー
+                            $saved = copy($tmpFile, $uploaddir . $thumbFilename);
+                            // リサイズする場合（Imageresizer）と同じく、設定された権限を適用する
+                            if ($saved) {
+                                chmod($uploaddir . $thumbFilename, BcFolder::getFilePermission());
+                            }
+                        } else {
+                            // $width を超える場合は $width にリサイズ
+                            $saved = $imageResizer->resize($tmpFile, $uploaddir . $thumbFilename, $width, null, false, $quarity);
+                        }
+                        if (!$saved) {
+                            // 中途半端に画像が残らないよう、この画像のために作成したファイルを削除する
+                            // （copy() は失敗しても、書きかけのファイルを残すことがある）
+                            $createdFiles[] = $thumbFilename;
+                            foreach($createdFiles as $createdFile) {
+                                @unlink($uploaddir . $createdFile);
+                            }
+                            $hasError = '画像の保存に失敗しました';
+                            break 2;
+                        }
+                        $createdFiles[] = $thumbFilename;
+                    }
                     unset($imageResizer);
+                    $saveFiles = array_merge($saveFiles, $createdFiles);
+                } finally {
+                    // 一時ファイルは常に削除する。Windows では開いたままのハンドルがあると削除に失敗することがあるが、
+                    // 公開ディレクトリの外（TMP）にあるため、公開されることはない
+                    @unlink($tmpFile);
                 }
-
             }
 
             /*** BurgerEditor.afterImageSave ***/
-            $this->dispatchEvent('afterImageSave', [
-                'data' => [
-                    'files' => $saveFiles,
-                    'uploaddir' => $uploaddir,
-                ],
-            ]);
-
-            // ファイル読み直し
-            $fileList = $this->getFormatedImageList(null, null, null, $this->imageListPerPage);
-
-            // アップロード後はアップロードされたファイルを選択済みとする(先頭は画像無しなので1を指定)
-            if(isset($fileList['data'][1])){
-                $fileList['pagination']['selectedFileId'] = $fileList['data'][1]['fileId'];
+            // 保存できたファイルがある場合のみ発火する（途中で失敗した場合も、それまでに保存できた分は残る）
+            if ($saveFiles) {
+                $this->dispatchEvent('afterImageSave', [
+                    'data' => [
+                        'files' => $saveFiles,
+                        'uploaddir' => $uploaddir,
+                    ],
+                ]);
             }
 
-            $result = ['error' => $hasError, 'data' => $fileList['data'], 'pagination' => $fileList['pagination']];
+            if ($hasError) {
+                $result = ['error' => $hasError, 'data' => $hasError];
+            } else {
+                // ファイル読み直し
+                $fileList = $this->getFormatedImageList(null, null, null, $this->imageListPerPage);
+
+                // アップロード後はアップロードされたファイルを選択済みとする(先頭は画像無しなので1を指定)
+                if(isset($fileList['data'][1])){
+                    $fileList['pagination']['selectedFileId'] = $fileList['data'][1]['fileId'];
+                }
+
+                $result = ['error' => $hasError, 'data' => $fileList['data'], 'pagination' => $fileList['pagination']];
+            }
         }
 
         return $this->getResponse()

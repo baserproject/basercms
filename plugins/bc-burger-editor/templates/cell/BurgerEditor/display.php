@@ -19,6 +19,10 @@
 $blockList = array();
 foreach($addonDir as $path) {
     $blockPath = $path . 'block' . DS;
+    // タイプだけを提供する Addon には block フォルダが無い
+    if (!is_dir($blockPath)) {
+        continue;
+    }
     if ($dh = opendir($blockPath)) {
         while(($file = readdir($dh)) !== false) {
             if ($file == '.' || $file == '..' || !is_dir($blockPath . $file)) continue;
