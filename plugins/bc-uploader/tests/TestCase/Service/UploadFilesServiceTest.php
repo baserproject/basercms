@@ -116,6 +116,7 @@ class UploadFilesServiceTest extends BcTestCase
         $this->assertEquals([
             ['UploaderFiles.name LIKE' => '%.png'],
             ['UploaderFiles.name LIKE' => '%.jpg'],
+            ['UploaderFiles.name LIKE' => '%.jpeg'],
             ['UploaderFiles.name LIKE' => '%.gif']
         ], $result['or']);
         $this->assertEquals([
@@ -132,6 +133,7 @@ class UploadFilesServiceTest extends BcTestCase
         $this->assertEquals([
             ['UploaderFiles.name NOT LIKE' => '%.png'],
             ['UploaderFiles.name NOT LIKE' => '%.jpg'],
+            ['UploaderFiles.name NOT LIKE' => '%.jpeg'],
             ['UploaderFiles.name NOT LIKE' => '%.gif']
         ], $result['and']);
 

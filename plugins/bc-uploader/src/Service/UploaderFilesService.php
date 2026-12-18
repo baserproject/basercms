@@ -117,11 +117,13 @@ class UploaderFilesService implements UploaderFilesServiceInterface
                 case 'img':
                     $conditions['or'][] = ['UploaderFiles.name LIKE' => '%.png'];
                     $conditions['or'][] = ['UploaderFiles.name LIKE' => '%.jpg'];
+                    $conditions['or'][] = ['UploaderFiles.name LIKE' => '%.jpeg'];
                     $conditions['or'][] = ['UploaderFiles.name LIKE' => '%.gif'];
                     break;
                 case 'etc':
                     $conditions['and'][] = ['UploaderFiles.name NOT LIKE' => '%.png'];
                     $conditions['and'][] = ['UploaderFiles.name NOT LIKE' => '%.jpg'];
+                    $conditions['and'][] = ['UploaderFiles.name NOT LIKE' => '%.jpeg'];
                     $conditions['and'][] = ['UploaderFiles.name NOT LIKE' => '%.gif'];
                     break;
                 case 'all':
