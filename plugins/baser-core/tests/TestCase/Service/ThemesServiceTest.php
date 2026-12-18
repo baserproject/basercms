@@ -11,6 +11,7 @@
 
 namespace BaserCore\Test\TestCase\Service;
 
+use BaserCore\Error\BcException;
 use BaserCore\Service\BcDatabaseService;
 use BaserCore\Service\BcDatabaseServiceInterface;
 use BaserCore\Service\PermissionGroupsServiceInterface;
@@ -254,6 +255,26 @@ class ThemesServiceTest extends \BaserCore\TestSuite\BcTestCase
         $rs = $this->ThemesService->delete('BcFrontCopy');
         $this->assertTrue($rs);
         $this->assertTrue(!is_dir(BASER_THEMES . 'BcFrontCopy'));
+    }
+
+    /**
+     * test delete
+     *
+     * サイトで使用中のテーマは削除できない
+     */
+    public function testDeleteInUse()
+    {
+        $this->ThemesService->copy('BcFront');
+        SiteFactory::make(['id' => 2, 'name' => 'en', 'alias' => 'en', 'display_name' => '英語サイト', 'theme' => 'BcFrontCopy'])->persist();
+        try {
+            $this->ThemesService->delete('BcFrontCopy');
+            $this->fail('例外が発生しませんでした。');
+        } catch (BcException $e) {
+            $this->assertEquals('テーマ「BcFrontCopy」は、サイト「英語サイト」で使用中のため削除できません。', $e->getMessage());
+        }
+        $this->assertTrue(is_dir(BASER_THEMES . 'BcFrontCopy'));
+        // 後始末
+        (new BcFolder(BASER_THEMES . 'BcFrontCopy'))->delete();
     }
     /**
      * test getThemesDefaultDataInfo
