@@ -40,7 +40,7 @@
                 class="bca-nav-favorite-list-item"
                 @mousedown="changeSelected(favorite)"
             >
-                <a :href="baseUrl + favorite.url" :title="favorite.url">
+                <a :href="getFavoriteUrl(favorite.url)" :title="favorite.url">
                     <span class="bca-nav-favorite-list-item-label">{{ favorite.name }}</span>
                 </a>
             </li>
@@ -122,6 +122,17 @@ export default {
      * Methods
      */
     methods: {
+        /**
+         * お気に入りのリンク先
+         * javascript:やhttps://などのスキームが付いたURLと、//で始まるURLは、
+         * サブフォルダに設置したときもそのまま使う
+         */
+        getFavoriteUrl: function (url) {
+            if (/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(url)) {
+                return url;
+            }
+            return this.baseUrl + url;
+        },
 
         /**
          * Form Updated
