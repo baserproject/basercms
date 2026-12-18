@@ -60,6 +60,13 @@ class BurgerEditorHelper extends Helper
     private $loadingStyle = true;
 
     /**
+     * プレビューのモードを記録する入力欄（#ContentPreviewMode）を出力済みか
+     *
+     * @var bool
+     */
+    private $previewModeOutput = false;
+
+    /**
      * コンストラクタ
      *
      * @return void
@@ -484,7 +491,11 @@ class BurgerEditorHelper extends Helper
         // プレビューのモード（publish / draft）を記録する入力欄
         // BurgerEditor 3.6.0 から、BurgerEditor は作らないため、ここで出力する。値は bc_burger_editor.js が更新する
         // name を持たないため、フォームの送信対象にはならない
-        $editorHtml .= '<input type="hidden" id="ContentPreviewMode" value="publish">';
+        // 1 つの画面に複数のエディタがあっても、id が重複しないよう、1 度だけ出力する
+        if (!$this->previewModeOutput) {
+            $editorHtml .= '<input type="hidden" id="ContentPreviewMode" value="publish">';
+            $this->previewModeOutput = true;
+        }
 
         $editorHtml .= '<div id="ValueArea" class="bge-view-value bge_content bge-contents"></div>';
 

@@ -277,6 +277,12 @@ class BurgerEditorHelperTest extends BcTestCase
         $this->assertSame(1, substr_count($result, 'id="ContentPreviewMode"'));
         $this->assertStringContainsString('<input type="hidden" id="ContentPreviewMode" value="publish">', $result);
 
+        // 同じ画面で editor() をもう一度呼んでも、入力欄は重複しない
+        ob_start();
+        $second = $helper->editor('detail');
+        ob_end_clean();
+        $this->assertStringNotContainsString('id="ContentPreviewMode"', $second);
+
         $scripts = $echoed . $view->fetch('script');
         $editor = strpos($scripts, 'bc_burger_editor/js/admin/burger_editor.js');
         $host = strpos($scripts, 'bc_burger_editor/js/admin/bc_burger_editor.js');

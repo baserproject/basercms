@@ -19,7 +19,7 @@
  *
  * - BgE.registerHooks() で、CSRF トークンの取得と、編集領域（本稿・下書き）の切り替えの通知を渡す
  * - BgE.init() を呼ぶ（Addon の BgE.registerTypeModule() は、init() より前に登録済み）
- * - 保存・プレビューのボタンが押されたときに、BgE.save() で編集内容を hidden に書き戻す
+ * - 保存・プレビューのボタンが押されたとき、およびフォームが送信されるときに、BgE.save() で編集内容を hidden に書き戻す
  *   （送信は、各画面の既存のボタンの処理が行う）
  *
  * @see https://www.npmjs.com/package/@burger-editor/client
@@ -41,6 +41,9 @@
             $.bcToken.update({hideLoader: true, loaderType: 'none'}).done(function () {
                 resolve($.bcToken.key);
             }).fail(function () {
+                // $.bcToken.update() は失敗すると requesting を戻さず、以降の $.bcToken.check()（保存ボタンなど）が
+                // 待ち続けてしまうため、ここで戻す
+                $.bcToken.requesting = false;
                 reject(new Error('CSRF token error'));
             });
         });
@@ -54,10 +57,10 @@
      * @param {'publish'|'draft'} mode
      */
     function onContentAreaChange(mode) {
-        var input = document.getElementById('ContentPreviewMode');
-        if (input) {
+        // CKEditor など、同じ id の入力欄が他にあっても、すべて更新する
+        document.querySelectorAll('[id="ContentPreviewMode"]').forEach(function (input) {
             input.value = mode;
-        }
+        });
     }
 
     function init() {
@@ -73,6 +76,10 @@
             if (event.target instanceof Element && event.target.closest('#BtnSave, #BtnPreview')) {
                 BgE.save();
             }
+        }, true);
+        // Enter キーなど、ボタンを経由しない送信でも、編集内容を書き戻す
+        document.addEventListener('submit', function () {
+            BgE.save();
         }, true);
     }
 
