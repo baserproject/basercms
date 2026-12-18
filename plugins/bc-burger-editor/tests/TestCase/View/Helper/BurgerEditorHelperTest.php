@@ -118,6 +118,21 @@ class BurgerEditorHelperTest extends BcTestCase
     /**
      * test getBgeConfig
      *
+     * エディタテンプレートの URL は、プラグインが有効なときだけ渡す
+     */
+    public function test_getBgeConfig_editorTemplates()
+    {
+        $result = $this->BurgerEditor->getBgeConfig();
+        $this->assertNull($result['api']['editorTemplates']);
+
+        $this->loadPlugins(['BcEditorTemplate' => ['routes' => true]]);
+        $result = (new BurgerEditorHelper(new View()))->getBgeConfig();
+        $this->assertSame('/baser/admin/bc-editor-template/editor_templates/js', $result['api']['editorTemplates']);
+    }
+
+    /**
+     * test getBgeConfig
+     *
      * 状態がインスタンスごとに独立している
      */
     public function test_getBgeConfig_isNotShared()

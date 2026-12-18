@@ -167,6 +167,9 @@ class BurgerEditorHelper extends Helper
             "fileList" => Router::url(['prefix' => 'Admin', 'plugin' => 'BcBurgerEditor', 'controller' => 'BurgerEditor', 'action' => 'file_list']),
             "fileUpload" => Router::url(['prefix' => 'Admin', 'plugin' => 'BcBurgerEditor', 'controller' => 'BurgerEditor', 'action' => 'file_upload']),
             "fileDelete" => Router::url(['prefix' => 'Admin', 'plugin' => 'BcBurgerEditor', 'controller' => 'BurgerEditor', 'action' => 'file_delete']),
+            // CKEditor のテンプレート（エディタテンプレートのプラグインが有効なときだけ）
+            "editorTemplates" => Plugin::isLoaded('BcEditorTemplate')?
+                Router::url(['prefix' => 'Admin', 'plugin' => 'BcEditorTemplate', 'controller' => 'editor_templates', 'action' => 'js']) : null,
         ];
 
         $this->bgeConfig['utility'] = [
