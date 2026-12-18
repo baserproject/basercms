@@ -979,15 +979,6 @@ return [
         'autoUpdateContentCreatedDate' => true,
 
         /**
-         * preview及びforce指定時に管理画面へログインしていない状況下での挙動判別
-         *
-         *  - true：ログイン画面へリダイレクト
-         *  - false：ログイン画面へリダイレクトしない
-         * @see \BaserCore\Routing\Route\BcContentsRoute
-         */
-        'previewRedirect' => true,
-
-        /**
          * 利用するコンテンツ
          */
         'items' => [
