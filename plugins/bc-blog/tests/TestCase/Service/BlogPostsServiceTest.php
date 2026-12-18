@@ -27,6 +27,8 @@ use BcBlog\Test\Factory\BlogTagFactory;
 use BcBlog\Test\Scenario\BlogContentScenario;
 use BcBlog\Test\Scenario\BlogPostsAdminServiceScenario;
 use BcBlog\Test\Scenario\MultiSiteBlogScenario;
+use Cake\Database\Driver\Postgres;
+use Cake\Database\Driver\Sqlite;
 use Cake\Datasource\Exception\RecordNotFoundException;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
 use Cake\I18n\FrozenTime;
@@ -420,7 +422,12 @@ class BlogPostsServiceTest extends BcTestCase
         $this->assertEquals('BlogPosts.test DESC, BlogPosts.id DESC', $result);
         //random
         $result = $this->BlogPostsService->createOrder('test', 'random');
-        $this->assertEquals('RAND()', $result);
+        $driver = $this->BlogPostsService->BlogPosts->getConnection()->getDriver();
+        if ($driver instanceof Postgres || $driver instanceof Sqlite) {
+            $this->assertEquals('RANDOM()', $result);
+        } else {
+            $this->assertEquals('RAND()', $result);
+        }
 
         // --- SQLインジェクション対策のテスト ---
         // direction に不正な値
