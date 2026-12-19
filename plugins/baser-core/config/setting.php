@@ -292,8 +292,9 @@ return [
                 'img.srcset' => 'Text',
                 'img.sizes' => 'Text',
                 'img.fetchpriority' => 'Enum#high,low,auto',
-                'img.loading' => 'Enum#lazy,eager',
-                'img.decoding' => 'Enum#sync,async,auto',
+                // BurgerEditor の「アップデートする」で新しくした画像ブロックは、値が空のまま出力するため、空も許可する
+                'img.loading' => 'Enum#,lazy,eager',
+                'img.decoding' => 'Enum#,sync,async,auto',
                 // BurgerEditor は画像が無いときなどに width="auto" を出力するため、ピクセル値以外も許可する
                 'img.width' => 'Text',
                 'img.height' => 'Text',
