@@ -657,6 +657,9 @@ class BcValidationTest extends BcTestCase
             // CKEditor の表・画像回り込み
             ['<table style="width:100%;border-collapse:collapse" border="1"><tr><td style="width:50%;padding:5px;border-bottom:1px solid #ccc">セル</td></tr></table>', true],
             ['<img src="/a.png" alt="" style="float:right;margin:10px;width:300px;height:200px">', true],
+            // BurgerEditor のブロック設定で ID を空にすると出力される空の id（#4801）
+            ['<div data-bgb="wysiwyg" class="bgb-wysiwyg" id=""><p>本文</p></div>', true],
+            ['<div id="sec1"><p>本文</p></div>', true],
 
             // --- HTML5 の記述でも危険なものは拒否する ---
             ['<section onclick="alert(origin)">a</section>', false],
@@ -673,6 +676,8 @@ class BcValidationTest extends BcTestCase
             // 許可外の CSS プロパティは、許可されたプロパティと併記しても拒否する（全面オーバーレイ等）
             ['<a href="https://example.com/" style="color:red;position:fixed;top:0;left:0;width:100%;height:100%;z-index:9999">x</a>', false],
             ['<a href="/" style="color:red;opacity:0">x</a>', false],
+            // 空の id があっても、危険な属性は拒否する
+            ['<div id="" onclick="alert(origin)">a</div>', false],
         ];
     }
 
