@@ -1,0 +1,13 @@
+{
+	"name": "basercms-e2e",
+	"private": true,
+	"type": "module",
+	"description": "baserCMS の E2E テスト（Playwright）。ローカルの Docker 環境に対して実行する",
+	"scripts": {
+		"test": "playwright test",
+		"test:ui": "playwright test --ui"
+	},
+	"devDependencies": {
+		"@playwright/test": "1.66.1"
+	}
+}
