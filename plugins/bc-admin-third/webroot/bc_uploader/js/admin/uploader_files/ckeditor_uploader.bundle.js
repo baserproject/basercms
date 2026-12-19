@@ -1,4 +1,4 @@
-(()=>{function t(t){return ret=t.match(/.*?\.([a-zA-Z0-9]*?)$/),!!ret&&(ext=ret[1],"png"==ext||"gif"==ext||"jpg"==ext)}function e(e,i){var n,a,l;return(n=e.match(/\/([^\/]*?)\.([a-zA-Z0-9]*?)$/))?(a=decodeURI(n[1].replace(/__[a-z]*?$/,"")),l=n[2],i&&t(e)?a+"__"+i+"."+l:a+"."+l):e}function i(t,i){var n,a;return a=e(t,i),(n=t.match(/^(.*\/)([^\/]*?)\.([a-zA-Z0-9]*?)$/))?n[1]+a:t}
+(()=>{function t(t){return ret=t.match(/.*?\.([a-zA-Z0-9]*?)$/),!!ret&&(ext=ret[1].toLowerCase(),"png"==ext||"gif"==ext||"jpg"==ext||"jpeg"==ext)}function e(e,i){var n,a,l;return(n=e.match(/\/([^\/]*?)\.([a-zA-Z0-9]*?)$/))?(a=decodeURI(n[1].replace(/__[a-z]*?$/,"")),l=n[2],i&&t(e)?a+"__"+i+"."+l:a+"."+l):e}function i(t,i){var n,a;return a=e(t,i),(n=t.match(/^(.*\/)([^\/]*?)\.([a-zA-Z0-9]*?)$/))?n[1]+a:t}
 /**
  * baserCMS :  Based Website Development Project <https://basercms.net>
  * Copyright (c) NPO baser foundation <https://baserfoundation.org/>

@@ -475,8 +475,8 @@ if (!CKEDITOR.dialog.exists('Image')) {
 function isImage(url) {
     ret = url.match(/.*?\.([a-zA-Z0-9]*?)$/);
     if (ret) {
-        ext = ret[1];
-        if (ext == 'png' || ext == 'gif' || ext == 'jpg') {
+        ext = ret[1].toLowerCase();
+        if (ext == 'png' || ext == 'gif' || ext == 'jpg' || ext == 'jpeg') {
             return true;
         } else {
             return false;
