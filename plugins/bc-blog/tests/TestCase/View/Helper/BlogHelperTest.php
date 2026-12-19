@@ -985,7 +985,8 @@ class BlogHelperTest extends BcTestCase
         // outputはurlのテスト
         $options = ['table' => 'BcBlog.BlogPosts', 'output' => 'url'];
         $result = $this->Blog->getEyeCatch($post, $options);
-        $expected = '/files/blog/1/blog_posts/test-eye_catch.jpg?';
+        // 画像ファイルがあれば更新日時（?数字）が付く。テストの環境にはファイルが無いので、URL の始まりだけを見る
+        $expected = '/files/blog/1/blog_posts/test-eye_catch.jpg';
         $this->assertEquals($expected, substr($result, 0, strlen($expected)));
 
         // outputはtagのテスト
