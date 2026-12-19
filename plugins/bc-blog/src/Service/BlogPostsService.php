@@ -185,6 +185,7 @@ class BlogPostsService implements BlogPostsServiceInterface
      * @param string $direction
      * @return string
      * @checked
+     * @noTodo
      * @unitTest
      */
     public function createOrder($sort, $direction)
@@ -197,19 +198,11 @@ class BlogPostsService implements BlogPostsServiceInterface
         }
 
         if ($direction === 'RANDOM') {
-            // TODO ucmitz 未実装
-//            $datasource = strtolower(preg_replace('/^Database\/Bc/', '', ConnectionManager::getDataSource($this->useDbConfig)->config['datasource']));
-            $datasource = 'mysql';
-            switch($datasource) {
-                case 'mysql':
-                    $order = 'RAND()';
-                    break;
-                case 'postgres':
-                    $order = 'RANDOM()';
-                    break;
-                case 'sqlite':
-                    $order = 'RANDOM()';
-                    break;
+            $driver = $this->BlogPosts->getConnection()->getDriver();
+            if ($driver instanceof Postgres || $driver instanceof Sqlite) {
+                $order = 'RANDOM()';
+            } else {
+                $order = 'RAND()';
             }
         } else {
             // sort のサニタイズ (英数字, アンダースコア, ドットのみ許容)
