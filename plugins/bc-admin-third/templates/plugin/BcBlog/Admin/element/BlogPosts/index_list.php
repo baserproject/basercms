@@ -98,6 +98,14 @@ $this->BcListTable->setColumnNumber(9);
         'desc' => '<i class="bca-icon--desc"></i>' . __d('baser_core', '投稿日')
       ], ['escape' => false, 'class' => 'btn-direction bca-table-listup__a']) ?>
     </th>
+    <?php if ($blogContent->pinned_post_enabled): ?>
+      <th class="bca-table-listup__thead-th"><?php // 先頭固定 ?>
+        <?php echo $this->Paginator->sort('pinned', [
+          'asc' => '<i class="bca-icon--asc"></i>' . __d('baser_core', '先頭固定'),
+          'desc' => '<i class="bca-icon--desc"></i>' . __d('baser_core', '先頭固定')
+        ], ['escape' => false, 'class' => 'btn-direction bca-table-listup__a']) ?>
+      </th>
+    <?php endif ?>
     <?php echo $this->BcListTable->dispatchShowHead() ?>
     <th class="bca-table-listup__thead-th"><?php // アクション ?>
       <?php echo __d('baser_core', 'アクション') ?>

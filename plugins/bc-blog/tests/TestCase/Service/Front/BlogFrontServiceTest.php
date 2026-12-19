@@ -241,6 +241,56 @@ class BlogFrontServiceTest extends BcTestCase
     }
 
     /**
+     * test setupPreviewForIndex - 先頭固定
+     */
+    public function test_setupPreviewForIndex_usePinned()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        BlogContentFactory::make([
+            'id' => 1,
+            'template' => 'default',
+            'list_count' => 10,
+            'list_direction' => 'DESC',
+            // 注意: 固定の判定は getIndex() が DB の BlogContents.pinned_post_enabled で行うため、
+            // POST のみで切り替えた未保存の値はプレビューの並び順には反映されない（DB 側を true にして検証する）
+            'pinned_post_enabled' => true,
+        ])->persist();
+        ContentFactory::make([
+            'id' => 1,
+            'title' => 'news',
+            'plugin' => 'BcBlog',
+            'type' => 'BlogContent',
+            'entity_id' => 1,
+            'url' => '/test',
+            'site_id' => 1,
+            'alias_id' => null,
+            'main_site_content_id' => null,
+            'parent_id' => null,
+            'lft' => 1,
+            'rght' => 2,
+            'level' => 1,
+            'status' => true
+        ])->persist();
+        BlogPostFactory::make(['id' => 1, 'blog_content_id' => 1, 'no' => 1, 'user_id' => 1, 'name' => 'post1', 'title' => 'post1', 'posted' => '2023-03-02 00:00:00', 'pinned' => false, 'status' => true])->persist();
+        BlogPostFactory::make(['id' => 2, 'blog_content_id' => 1, 'no' => 2, 'user_id' => 1, 'name' => 'post2', 'title' => 'post2', 'posted' => '2023-03-01 00:00:00', 'pinned' => true, 'status' => true])->persist();
+        // (1) DB は true、POST で 0 → 固定しない
+        // (2) DB は true、POST で 1 → 固定記事が先頭
+        foreach (['0' => [1, 2], '1' => [2, 1]] as $postValue => $expected) {
+            $controller = new ContentFoldersController(
+                $this->getRequest('/test')
+                    ->withParam('entityId', 1)
+                    ->withParsedBody([
+                        'pinned_post_enabled' => (string)$postValue,
+                        'content' => ['title' => 'preview title', 'url' => '/preview']
+                    ])
+            );
+            $this->BlogFrontService->setupPreviewForIndex($controller);
+            $posts = $controller->viewBuilder()->getVar('posts');
+            $this->assertEquals($expected, array_column($posts->toArray(), 'id'), 'POST=' . $postValue);
+        }
+    }
+
+    /**
      * test getIndexTemplate
      */
     public function test_getIndexTemplate()

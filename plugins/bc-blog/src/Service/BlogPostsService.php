@@ -121,6 +121,9 @@ class BlogPostsService implements BlogPostsServiceInterface
     /**
      * ブログ記事一覧を取得する
      *
+     * usePinned を true にすると、固定記事（BlogPosts.pinned かつ BlogContents.pinned_post_enabled が true）を
+     * 並び順の先頭に置く。direction が RANDOM のときは無効。
+     *
      * @param array $queryParams
      * @return \Cake\ORM\Query
      * @checked
@@ -147,7 +150,8 @@ class BlogPostsService implements BlogPostsServiceInterface
                 'BlogComments',
                 'BlogTags',
             ],
-            'draft' => null
+            'draft' => null,
+            'usePinned' => false    // 固定記事を先頭に並べる
         ], $queryParams);
 
         if (!empty($options['num'])) $options['limit'] = $options['num'];
@@ -159,6 +163,22 @@ class BlogPostsService implements BlogPostsServiceInterface
             $options['contain'] = [];
         $query = $this->BlogPosts->find('all', draft: $options['draft'])
             ->contain($options['contain']);
+
+        $usePinned = !empty($options['usePinned']);
+        unset($options['usePinned']);
+        if ($usePinned && strtoupper((string)$options['direction']) !== 'RANDOM') {
+            // 固定記事の判定に BlogContents が必要なため、contain の指定にかかわらず JOIN する
+            $query->contain(['BlogContents']);
+            $expr = $query->newExpr()
+                ->case()
+                ->when([
+                    'BlogPosts.pinned' => true,
+                    'BlogContents.pinned_post_enabled' => true,
+                ])
+                ->then(1)
+                ->else(0);
+            $query->orderByDesc($expr);
+        }
 
         if ($options['order']) {
             $query->orderBy($this->createOrder($options['order'], $options['direction']));

@@ -1430,6 +1430,42 @@ class BlogHelperTest extends BcTestCase
     }
 
     /**
+     * test getPosts の pinned オプション
+     */
+    public function testGetPostsPinned()
+    {
+        ContentFactory::make(['plugin' => 'BcBlog', 'type' => 'BlogContent'])
+            ->treeNode(101, 1, 1, 'pin-a', '/pin-a/', 101)->persist();
+        BlogContentFactory::make(['id' => 101, 'pinned_post_enabled' => true])->persist();
+        ContentFactory::make(['plugin' => 'BcBlog', 'type' => 'BlogContent'])
+            ->treeNode(102, 1, 1, 'pin-b', '/pin-b/', 102)->persist();
+        BlogContentFactory::make(['id' => 102, 'pinned_post_enabled' => false])->persist();
+        // ブログA: 古い固定記事 / 新しい通常記事
+        BlogPostFactory::make(['id' => 201, 'blog_content_id' => 101, 'posted' => '2025-01-01 00:00:00', 'pinned' => true, 'status' => true])->persist();
+        BlogPostFactory::make(['id' => 202, 'blog_content_id' => 101, 'posted' => '2025-03-01 00:00:00', 'pinned' => false, 'status' => true])->persist();
+        // ブログB（固定記事機能オフ）
+        BlogPostFactory::make(['id' => 203, 'blog_content_id' => 102, 'posted' => '2025-01-02 00:00:00', 'pinned' => true, 'status' => true])->persist();
+        BlogPostFactory::make(['id' => 204, 'blog_content_id' => 102, 'posted' => '2025-03-02 00:00:00', 'pinned' => false, 'status' => true])->persist();
+
+        // pinned 指定あり
+        $ids = $this->Blog->getPosts('pin-a', 5, ['pinned' => true])->all()->extract('id')->toList();
+        $this->assertEquals([201, 202], $ids);
+
+        // pinned 指定なし
+        $ids = $this->Blog->getPosts('pin-a', 5)->all()->extract('id')->toList();
+        $this->assertEquals(202, $ids[0]);
+
+        // 複数ブログ: 機能オフのブログBの固定記事は先頭グループに入らない
+        $ids = $this->Blog->getPosts(['pin-a', 'pin-b'], 5, ['pinned' => true])->all()->extract('id')->toList();
+        $this->assertEquals(201, $ids[0]);
+        $this->assertEquals([204, 202, 203], array_slice($ids, 1));
+
+        // usePinned 直接指定が優先される
+        $ids = $this->Blog->getPosts('pin-a', 5, ['usePinned' => true])->all()->extract('id')->toList();
+        $this->assertEquals(201, $ids[0]);
+    }
+
+    /**
      * コンテンツ名を解析して検索条件を設定する
      */
     public function testParseContentName()

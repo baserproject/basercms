@@ -361,4 +361,47 @@ class BlogContentsToolTest extends BcTestCase
         $this->assertArrayHasKey('mobile_thumb_height', $eyeCatchSize);
     }
 
+    /**
+     * addBlogContent に pinnedPostEnabled を渡すと pinned_post_enabled が true になる
+     */
+    public function testAddBlogContentWithPinnedPostEnabled()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $this->loadFixtureScenario(SmallSetContentsScenario::class);
+
+        $result = $this->BlogContentsTool->addBlogContent(
+            name: 'pinned-blog',
+            title: '固定ブログ',
+            pinnedPostEnabled: true
+        );
+        $this->assertArrayHasKey('id', $result);
+        $this->assertTrue($result['pinned_post_enabled']);
+
+        $result = $this->BlogContentsTool->addBlogContent(
+            name: 'unpinned-blog',
+            title: '固定なしブログ'
+        );
+        $this->assertFalse($result['pinned_post_enabled']);
+    }
+
+    /**
+     * editBlogContent で pinnedPostEnabled を指定すると更新され、省略すると値が変わらない
+     */
+    public function testEditBlogContentWithPinnedPostEnabled()
+    {
+        $this->loadFixtureScenario(BlogContentScenario::class, 1, 1, null, 'test-blog', 'test-blog-url');
+        $table = $this->getTableLocator()->get('BcBlog.BlogContents');
+
+        $result = $this->BlogContentsTool->editBlogContent(id: 1, pinnedPostEnabled: true);
+        $this->assertArrayHasKey('id', $result);
+        $this->assertTrue($table->get(1)->pinned_post_enabled);
+
+        // 省略時は変わらない
+        $this->BlogContentsTool->editBlogContent(id: 1, description: '説明変更');
+        $this->assertTrue($table->get(1)->pinned_post_enabled);
+
+        $this->BlogContentsTool->editBlogContent(id: 1, pinnedPostEnabled: false);
+        $this->assertFalse($table->get(1)->pinned_post_enabled);
+    }
+
 }

@@ -33,6 +33,7 @@ use BaserCore\Annotation\Checked;
  * @property int $widget_area
  * @property string $eye_catch_size
  * @property bool $use_content
+ * @property bool $pinned_post_enabled
  * @property \Cake\I18n\DateTime $created
  * @property \Cake\I18n\DateTime $modified
  * @property Content $content

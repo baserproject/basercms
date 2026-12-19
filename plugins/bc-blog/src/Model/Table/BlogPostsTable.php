@@ -694,6 +694,7 @@ class BlogPostsTable extends BlogAppTable
         $data->title = mb_substr($data->title, 0, 250) . '_copy';
         $data->no = $this->getMax('no', ['BlogPosts.blog_content_id' => $data->blog_content_id]) + 1;
         $data->status = false;
+        $data->pinned = false;
         $data->posted = \Cake\I18n\DateTime::now();
         $data->id = null;
         $data->created = null;
