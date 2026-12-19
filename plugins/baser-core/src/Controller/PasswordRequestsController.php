@@ -99,7 +99,7 @@ class PasswordRequestsController extends BcAdminAppController
         $passwordRequest = $service->getEnableRequestData($key);
 
         if (empty($passwordRequest)) {
-            $this->response->withStatus(404);
+            $this->setResponse($this->getResponse()->withStatus(404));
             $this->setTitle(__d('baser_core', 'Not Found'));
             $this->render('expired');
             return;
