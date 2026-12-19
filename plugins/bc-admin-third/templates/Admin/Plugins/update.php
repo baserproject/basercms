@@ -20,6 +20,7 @@ use BaserCore\View\BcAdminAppView;
  * @var bool $isUpdatable
  * @var bool $coreDownloaded
  * @var bool $isDevelopmentVersion
+ * @var bool $isDbOnlyUpdatable
  */
 $this->BcAdmin->setTitle(__d('baser_core', 'baserCMSコア｜アップデート'));
 $this->BcBaser->i18nScript([
@@ -56,7 +57,9 @@ $this->BcBaser->js('admin/plugins/update.bundle', false, [
   <?php $this->BcBaser->element('Plugins/update_alert'); ?>
 
   <?php if ($isCore): ?>
-    <?php if ($coreDownloaded): ?>
+    <?php if ($isDbOnlyUpdatable): ?>
+      <?php $this->BcBaser->element('Plugins/update_db_only'); ?>
+    <?php elseif ($coreDownloaded): ?>
       <?php $this->BcBaser->element('Plugins/update_core'); ?>
     <?php else: ?>
       <?php $this->BcBaser->element('Plugins/update_download_core'); ?>

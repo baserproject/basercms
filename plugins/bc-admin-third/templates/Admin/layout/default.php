@@ -138,6 +138,8 @@ if ($this->BcBaser->isJapaneseLocale()) {
 
         <?php $this->BcAdmin->firstAccess() ?>
 
+        <?php $this->BcAdmin->dbUpdateKeyAlert() ?>
+
         <?php $this->BcAdmin->help() ?>
 
         <?php $this->BcAdmin->search() ?>

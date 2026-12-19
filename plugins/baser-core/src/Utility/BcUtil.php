@@ -2446,4 +2446,19 @@ class BcUtil
         return self::getLocaleLanguageCode($locale) === 'ja';
     }
 
+    /**
+     * exec が利用可能かどうか判定する
+     *
+     * @return bool
+     * @checked
+     * @noTodo
+     * @unitTest
+     */
+    public static function isExecAvailable(): bool
+    {
+        if (!function_exists('exec')) return false;
+        $disabled = array_map('trim', explode(',', (string) ini_get('disable_functions')));
+        return !in_array('exec', $disabled, true);
+    }
+
 }

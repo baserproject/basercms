@@ -580,23 +580,7 @@ class BaserCorePlugin extends BcPlugin implements AuthenticationServiceProviderI
             'loginUrl' => Router::url($authSetting['loginAction']),
         ]);
 
-        $passwordHasher = null;
-        if (!empty($authSetting['passwordHasher'])) {
-            $passwordHasher = $authSetting['passwordHasher'];
-        } elseif (env('HASH_TYPE') === 'sha1') {
-            // .env に HASH_TYPE で sha1が設定されている場合 4系のハッシュアルゴリズムを使用
-            $passwordHasher = [
-                'className' => 'Authentication.Fallback',
-                'hashers' => [
-                    'Authentication.Default',
-                    [
-                        'className' => 'Authentication.Legacy',
-                        'hashType' => 'sha1',
-                        'salt' => true
-                    ]
-                ]
-            ];
-        }
+        $passwordHasher = self::getPasswordHasherConfig($authSetting);
 
         $service->identifiers()->load('Authentication.Password', [
             'fields' => [
@@ -611,6 +595,41 @@ class BaserCorePlugin extends BcPlugin implements AuthenticationServiceProviderI
             'passwordHasher' => $passwordHasher
         ]);
         return $service;
+    }
+
+    /**
+     * 認証設定からパスワードハッシャーの設定を取得する
+     *
+     * 認証設定に passwordHasher があればそれを、.env の HASH_TYPE が sha1 の場合は
+     * 4系のハッシュも照合できる Fallback を返す。どちらでもなければ null（標準のハッシャー）を返す。
+     * 管理画面のログインと、データベースのみアップデートの専用ログインで同じ照合を行うために共用する。
+     *
+     * @param array $authSetting
+     * @return array|string|null
+     * @checked
+     * @noTodo
+     * @unitTest
+     */
+    public static function getPasswordHasherConfig(array $authSetting): array|string|null
+    {
+        if (!empty($authSetting['passwordHasher'])) {
+            return $authSetting['passwordHasher'];
+        }
+        if (env('HASH_TYPE') === 'sha1') {
+            // .env に HASH_TYPE で sha1が設定されている場合 4系のハッシュアルゴリズムを使用
+            return [
+                'className' => 'Authentication.Fallback',
+                'hashers' => [
+                    'Authentication.Default',
+                    [
+                        'className' => 'Authentication.Legacy',
+                        'hashType' => 'sha1',
+                        'salt' => true
+                    ]
+                ]
+            ];
+        }
+        return null;
     }
 
     /**
@@ -736,6 +755,11 @@ class BaserCorePlugin extends BcPlugin implements AuthenticationServiceProviderI
          * メンテナンス
          */
         $routes->connect('/maintenance', ['plugin' => 'BaserCore', 'controller' => 'Maintenance', 'action' => 'index']);
+
+        /**
+         * 管理画面を通らないデータベースのみアップデート（キーが無効な場合はコントローラーで 404 を返す）
+         */
+        $routes->connect('/' . Configure::read('BcApp.baserCorePrefix') . '/update', ['plugin' => 'BaserCore', 'controller' => 'DbUpdate', 'action' => 'index']);
 
         /**
          * コンテンツルーティング
