@@ -280,6 +280,40 @@ class BcFileUploaderTest extends BcTestCase
         $this->assertSame('', $data['eyecatch']);
     }
 
+    /**
+     * test setupRequestData
+     * 濁点・半濁点を含むファイル名が NFD（Mac から送られた場合など）で届いても、NFC にそろえる
+     */
+    public function testSetupRequestData_normalizesFileNameToNfc()
+    {
+        $filePath = TMP . 'test_upload' . DS;
+        (new BcFolder($filePath))->create();
+        $testFile = $filePath . 'uploadTestFile.png';
+        (new BcFile($testFile))->create();
+        $nfd = "\u{30CF}\u{309A}\u{30F3}\u{30D5}\u{30EC}\u{30C3}\u{30C8}.png"; // 「パ」を「ハ」＋「゜」で書いた名前
+        $nfc = "\u{30D1}\u{30F3}\u{30D5}\u{30EC}\u{30C3}\u{30C8}.png";
+
+        $data = new ArrayObject([
+            'eyecatch' => new UploadedFile($testFile, 0, UPLOAD_ERR_OK, $nfd, 'image/png')
+        ]);
+        $data = $this->BcFileUploader->setupRequestData($data);
+        $uploaded = $this->BcFileUploader->getUploadingFiles($data['_bc_upload_id']);
+        $this->assertSame($nfc, $uploaded['eyecatch']['name']);
+        $this->assertSame($nfc, $data['eyecatch']['name']);
+
+        // NFC の名前・英数字の名前はそのまま
+        $data = new ArrayObject([
+            'eyecatch' => new UploadedFile($testFile, 0, UPLOAD_ERR_OK, $nfc, 'image/png')
+        ]);
+        $data = $this->BcFileUploader->setupRequestData($data);
+        $this->assertSame($nfc, $data['eyecatch']['name']);
+        $this->assertSame('uploadTestFile.png', BcFileUploader::normalizeFileName('uploadTestFile.png'));
+        $this->assertSame('', BcFileUploader::normalizeFileName(''));
+        $this->assertNull(BcFileUploader::normalizeFileName(null));
+
+        (new BcFolder($filePath))->delete();
+    }
+
     public function testSetupRequestData()
     {
         //テストファイルを作成
