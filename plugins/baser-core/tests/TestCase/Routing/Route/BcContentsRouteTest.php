@@ -164,6 +164,22 @@ class BcContentsRouteTest extends BcTestCase
         $this->assertEquals($expects, $result);
     }
 
+    /**
+     * Router::parse
+     *
+     * ログインしていないときにプレビューのURLを開いても、ルーティングでは止めない
+     * （preview・status は AppController::restrictNonPublicAccess() で外し、公開データとして扱う）
+     */
+    public function testParse_previewNotLoggedIn()
+    {
+        $this->loadFixtureScenario(ContentBcContentsRouteScenario::class);
+        $this->loadFixtureScenario(SiteBcContentsRouteScenario::class);
+        foreach (['/?preview=default', '/?force=1'] as $url) {
+            $result = Router::parseRequest($this->getRequest($url));
+            $this->assertSame('Pages', $result['controller'], $url);
+        }
+    }
+
     public static function routerParseDataProvider()
     {
         return [
