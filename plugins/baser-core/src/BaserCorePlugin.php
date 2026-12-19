@@ -634,7 +634,7 @@ class BaserCorePlugin extends BcPlugin implements AuthenticationServiceProviderI
 
         $service->loadAuthenticator('Authentication.Jwt', [
             'secretKey' => $secretKey,
-            'algorithm' => 'RS256',
+            'algorithm' => Configure::read('Jwt.algorithm'),
             'returnPayload' => false,
             'resolver' => [
                 'className' => 'Authentication.Orm',
