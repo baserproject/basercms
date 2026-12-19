@@ -25,6 +25,7 @@ use BcMail\Service\MailMessagesServiceInterface;
 use Cake\Event\EventInterface;
 use Cake\Http\Response;
 use Cake\ORM\Exception\PersistenceFailedException;
+use Cake\Routing\Router;
 use BaserCore\Annotation\UnitTest;
 use BaserCore\Annotation\NoTodo;
 use BaserCore\Annotation\Checked;
@@ -82,6 +83,14 @@ class MailController extends MailFrontAppController
         }
         $mailMessagesService = $this->getService(MailMessagesServiceInterface::class);
         $mailMessagesService->MailMessages->setup($this->request->getParam('entityId'), $this->getRequest()->getData());
+
+        // 「SSL通信を利用する」がオンのときは、https でないアクセスを https の同じURLへ移す
+        $mailContent = $this->getService(MailContentsServiceInterface::class)->get((int)$this->request->getParam('entityId'));
+        if ($mailContent->ssl_on && !$this->request->is('https')) {
+            $url = preg_replace('/^http:/', 'https:', Router::url($this->request->getRequestTarget(), true));
+            $event->setResult($this->redirect($url));
+            return;
+        }
 
         // TODO ucmitz 未確認
         return;
