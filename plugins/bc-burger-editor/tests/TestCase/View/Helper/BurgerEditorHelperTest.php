@@ -495,6 +495,19 @@ class BurgerEditorHelperTest extends BcTestCase
         $this->assertNotFalse($ckeditorPos);
         $this->assertGreaterThan($ckeditorPos, $adapterPos);
         $this->assertGreaterThan($adapterPos, $burgerEditorPos);
+        // BurgerEditor 3.6.0 から、初期化・CSRF トークン・保存・プレビューは、ホストが行う。
+        // baserCMS 側の組み込み用の JS は、npm パッケージからコピーされる burger_editor.js より後に読み込む
+        $hostPos = strpos($echoed, 'bc_burger_editor/js/admin/bc_burger_editor.js');
+        $this->assertNotFalse($hostPos);
+        $this->assertGreaterThan($burgerEditorPos, $hostPos);
+        // プレビューのモードを記録する入力欄は、name を持たず（フォームの送信対象にならず）、本稿から始まる
+        $this->assertSame(1, substr_count($result, 'id="ContentPreviewMode"'));
+        $this->assertStringContainsString('<input type="hidden" id="ContentPreviewMode" value="publish">', $result);
+        // 同じ画面で editor() をもう一度呼んでも、入力欄は重複しない
+        ob_start();
+        $second = $helper->editor('detail');
+        ob_end_clean();
+        $this->assertStringNotContainsString('id="ContentPreviewMode"', $second);
         $this->assertStringNotContainsString('bc_burger_editor/js/admin/burger_editor.js', $view->fetch('script'));
     }
 

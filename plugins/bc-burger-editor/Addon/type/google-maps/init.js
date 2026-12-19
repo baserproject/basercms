@@ -3,18 +3,18 @@ BgE.registerTypeModule('GoogleMaps', {
 	open: async (editorDialog) => {
 		// @ts-ignore
 		google.maps.marker = await google.maps.importLibrary('marker');
-		const mapNode = editorDialog.$el.find('.bge-gmap').get(0);
+		const mapNode = $(editorDialog.el).find('.bge-gmap').get(0);
 		if (!mapNode) {
 			// eslint-disable-next-line no-console
 			console.error('Map node not found');
 			return;
 		}
 		const geocoder = new google.maps.Geocoder();
-		const $lat = editorDialog.$el.find('[name=bge-lat]');
-		const $lng = editorDialog.$el.find('[name=bge-lng]');
-		const $zoom = editorDialog.$el.find('[name=bge-zoom]');
-		const $bgeGoogleMapsSearchText = editorDialog.$el.find('[name=bge-search]');
-		const $bgeGoogleMapsSearchButton = editorDialog.$el.find('[name=bge-search-button]');
+		const $lat = $(editorDialog.el).find('[name=bge-lat]');
+		const $lng = $(editorDialog.el).find('[name=bge-lng]');
+		const $zoom = $(editorDialog.el).find('[name=bge-zoom]');
+		const $bgeGoogleMapsSearchText = $(editorDialog.el).find('[name=bge-search]');
+		const $bgeGoogleMapsSearchButton = $(editorDialog.el).find('[name=bge-search-button]');
 		const lat = Number.parseFloat($lat.val());
 		const lng = Number.parseFloat($lng.val());
 		const zoom = Number.parseInt($zoom.val(), 10);
@@ -90,11 +90,11 @@ BgE.registerTypeModule('GoogleMaps', {
 		});
 	},
 	beforeExtract: (editorDialog) => {
-		const $lat = editorDialog.$el.find('[name=bge-lat]');
-		const $lng = editorDialog.$el.find('[name=bge-lng]');
+		const $lat = $(editorDialog.el).find('[name=bge-lat]');
+		const $lng = $(editorDialog.el).find('[name=bge-lng]');
 		const lat = Number.parseFloat($lat.val());
 		const lng = Number.parseFloat($lng.val());
-		editorDialog.$el.find('[name=bge-url]').val(`//maps.apple.com/?q=${lat},${lng}`);
+		$(editorDialog.el).find('[name=bge-url]').val(`//maps.apple.com/?q=${lat},${lng}`);
 	},
 	change: (_, type) => {
 		const BASE_URL = '//maps.google.com/maps/api/staticmap';

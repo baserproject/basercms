@@ -367,6 +367,26 @@
   transform: translate(0, 0);
 }
 
+.bge-copy-notice {
+  position: fixed;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  z-index: 1100;
+  inline-size: 260px;
+  padding: 0.5em 1em;
+  color: #333;
+  background: #fff;
+  border: 1px solid #c5c5c5;
+  border-radius: 3px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  transform: translate(-50%, -50%);
+}
+.bge-copy-notice strong {
+  display: block;
+  padding: 0.4em 0.6em;
+  background: #e9e9e9;
+}
+
 .edit-inner {
   position: absolute;
   z-index: 20000;
@@ -980,6 +1000,124 @@
 .bge-youtube-preview {
   display: block;
   margin: 0 auto;
+}
+
+.bge-editor-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 1001;
+  max-inline-size: calc(100dvw - 24px);
+  max-block-size: calc(100dvh - 24px);
+  padding: 0;
+  margin: auto;
+  overflow: auto;
+  font-family: Arial, Geneva, sans-serif;
+  font-size: 1.4rem;
+  color: #535a62;
+  resize: both;
+  background: #fff;
+  border: 1px solid #eeeeea;
+}
+.bge-editor-dialog::backdrop {
+  background: rgba(170, 170, 170, 0.3);
+}
+.bge-editor-dialog > :is(#ContentsEditArea, #PanelArea, #BgBlockConfigArea) {
+  padding: 0.5em 1em;
+}
+.bge-editor-dialog dl {
+  margin: 5px;
+}
+.bge-editor-dialog dt {
+  margin-block-end: 8px;
+}
+.bge-editor-dialog dd {
+  padding-block-end: 10px;
+  margin-block-end: 10px;
+  margin-inline-start: 0;
+  border-block-end: 1px solid #eeeeea;
+}
+.bge-editor-dialog :is(input[type=text], input[type=search], input[type=url]) {
+  padding: 0.7em 0.5em 0.6em;
+  font-size: 1.4rem;
+  line-height: 1.6;
+  color: #424f44;
+  border: 1px solid #ccc;
+  border-radius: 3px;
+}
+
+.bge-editor-dialog-overlay:not([hidden]) {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(170, 170, 170, 0.3);
+}
+
+.bge-dialog-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-block-size: 39px;
+  padding: 10px 0.4em 10px 1em;
+  font-size: 1.4rem;
+  font-weight: bold;
+  color: #424f44;
+  touch-action: none;
+  cursor: move;
+  user-select: none;
+  background: #ccc;
+}
+.bge-dialog-titlebar button {
+  position: relative;
+  inline-size: 30px;
+  block-size: 26px;
+  padding: 0;
+  margin-block: -4px;
+}
+.bge-dialog-titlebar button::before, .bge-dialog-titlebar button::after {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  inline-size: 3px;
+  block-size: 14px;
+  content: "";
+  background: #424f44;
+}
+.bge-dialog-titlebar button::before {
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+.bge-dialog-titlebar button::after {
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+
+.bge-dialog-buttons {
+  display: flex;
+  gap: 0.4em;
+  justify-content: end;
+  padding: 0.8em 1.4em 1em 0.4em;
+  margin-block-start: 0.5em;
+  border-block-start: 1px solid #eeeeea;
+}
+.bge-dialog-buttons button {
+  padding: 0.7em 1em 0.6em;
+}
+
+.bge-dialog-titlebar button,
+.bge-dialog-buttons button {
+  font-size: 1.4rem;
+  line-height: 1.2;
+  color: #424f44;
+  cursor: pointer;
+  background: linear-gradient(#fff 10%, #f4f5f1);
+  border: 1px solid #eeeeea;
+  border-radius: 3px;
+}
+.bge-dialog-titlebar button:focus-visible,
+.bge-dialog-buttons button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 4px #6fa83d;
+}
+
+.bge-dialog-titlebar button[aria-label] {
+  font-size: 0;
 }
 
 .bg-block-selection {

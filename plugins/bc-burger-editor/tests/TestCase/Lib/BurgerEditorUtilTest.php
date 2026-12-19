@@ -175,9 +175,9 @@ class BurgerEditorUtilTest extends BcTestCase
         // エディタのテンプレートが出力する入力要素
         $this->assertContains('bge-path', $fields);
         $this->assertContains('bge-alt', $fields);
-        // JS が生成する下書き制御用のフィールド
-        $this->assertContains('data.Page.contents_tmp', $fields);
-        $this->assertContains('data.BlogPost.detail_tmp', $fields);
+        // BurgerEditor 3.6.0 から、エディタは JS でフォームに input を追加しないため、固定の項目は持たない
+        $this->assertNotContains('data.Page.contents_tmp', $fields);
+        $this->assertNotContains('data.BlogPost.detail_tmp', $fields);
     }
 
     /**
