@@ -16,6 +16,7 @@ use BaserCore\Test\Factory\SiteConfigFactory;
 use BaserCore\Test\Factory\SiteFactory;
 use BaserCore\Test\Scenario\InitAppScenario;
 use BaserCore\TestSuite\BcTestCase;
+use Cake\Routing\Router;
 use BaserCore\Utility\BcContainerTrait;
 use BcMail\Test\Factory\MailContentFactory;
 use BcMail\Service\MailMessagesServiceInterface;
@@ -58,6 +59,36 @@ class MailControllerTest extends BcTestCase
     public function testBeforeFilter()
     {
         $this->markTestIncomplete('このテストは、まだ実装されていません。');
+    }
+
+    /**
+     * beforeFilter
+     *
+     * 「SSL通信を利用する」がオンのときは、https でないアクセスを https の同じURLへ移す
+     */
+    public function test_beforeFilter_sslOn()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        MailFieldsFactory::make(['mail_content_id' => 1, 'no' => 1])->persist();
+        ContentFactory::make(['id' => 1, 'plugin' => 'BcMail', 'type' => 'MailContent', 'entity_id' => 1, 'url' => '/contact/', 'site_id' => 1, 'lft' => 1, 'rght' => 2])->persist();
+        MailContentFactory::make(['id' => 1, 'form_template' => 'default', 'mail_template' => 'mail_default', 'ssl_on' => true])->persist();
+
+        // http のときは https へ移る
+        $this->get('/contact/?a=1');
+        $this->assertResponseCode(302);
+        $this->assertHeader('Location', preg_replace('/^http:/', 'https:', rtrim(Router::fullBaseUrl(), '/')) . '/contact/?a=1');
+
+        // オフのときは http のまま表示する
+        $mailContents = $this->getTableLocator()->get('BcMail.MailContents');
+        $mailContents->updateAll(['ssl_on' => false], ['id' => 1]);
+        $this->get('/contact/');
+        $this->assertResponseOk();
+
+        // オンでも https のときはそのまま表示する（configRequest は値を足し合わせるので最後に1回だけ呼ぶ）
+        $mailContents->updateAll(['ssl_on' => true], ['id' => 1]);
+        $this->configRequest(['environment' => ['HTTPS' => 'on']]);
+        $this->get('/contact/');
+        $this->assertResponseOk();
     }
 
     /**
