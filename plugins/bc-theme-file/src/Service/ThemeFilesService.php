@@ -17,6 +17,7 @@ use BaserCore\Annotation\UnitTest;
 use BaserCore\Error\BcException;
 use BaserCore\Error\BcFormFailedException;
 use BaserCore\Utility\BcFile;
+use BaserCore\Utility\BcFileUploader;
 use BaserCore\Utility\BcFolder;
 use BaserCore\Utility\BcUtil;
 use BaserCore\Vendor\Imageresizer;
@@ -242,34 +243,11 @@ class ThemeFilesService extends BcThemeFileService implements ThemeFilesServiceI
         $name = basename($postData['file']->getClientFilename());
         // 同じ名前のファイルがすでにある場合（上書き）は、参照している URL が変わらないようにそのままの名前を使う
         if (!in_array($name, scandir($fullpath), true)) {
-            $name = $this->normalizeFileName($name);
+            $name = BcFileUploader::normalizeFileName($name);
         }
         $target = $fullpath . DS . $name;
         $this->assertWithinThemeDir($target);
         $postData['file']->moveTo($target);
-    }
-
-    /**
-     * アップロードされたファイルの名前を Unicode の NFC にそろえる
-     *
-     * macOS から送られたファイル名は、濁点・半濁点が NFD（例：「ハ」＋「゜」）のまま届くことがある。
-     * テンプレートや CSS から参照する名前は NFC（「パ」）で書かれることが多く、NFC と NFD を別の名前として扱う
-     * Linux のサーバでは、そのままの名前で保存すると参照先が見つからない（404）。
-     * intl 拡張が無い場合や、そろえられなかった場合は元の名前のまま返す
-     *
-     * @param string $fileName
-     * @return string
-     * @checked
-     * @noTodo
-     * @unitTest
-     */
-    protected function normalizeFileName(string $fileName): string
-    {
-        if ($fileName === '' || !class_exists(\Normalizer::class)) {
-            return $fileName;
-        }
-        $normalized = \Normalizer::normalize($fileName, \Normalizer::FORM_C);
-        return ($normalized === false)? $fileName : $normalized;
     }
 
     /**
