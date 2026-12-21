@@ -11,7 +11,6 @@
 
 namespace BcUploader\Controller\Api\Admin;
 
-use BaserCore\Utility\BcFileUploader;
 use BaserCore\Controller\Api\Admin\BcAdminApiController;
 use BcUploader\Service\UploaderFilesService;
 use BcUploader\Service\UploaderFilesServiceInterface;
@@ -64,7 +63,7 @@ class UploaderFilesController extends BcAdminApiController
         $entity = $errors = null;
         try {
             if ($this->request->getData('overwrite')) {
-                $entity = $service->getByName(BcFileUploader::normalizeFileName($this->request->getUploadedFile('file')->getClientFilename()));
+                $entity = $service->getByName($this->request->getUploadedFile('file')->getClientFilename());
                 $entity = $service->update($entity, $this->request->getData());
             } else {
                 $entity = $service->create($this->request->getData());

@@ -383,6 +383,19 @@ class UploadFilesServiceTest extends BcTestCase
         $result = $this->UploaderFilesService->getByName('a/b.jpg');
         $this->assertEquals(2, $result->id);
 
+        //正常系実行: NFD の名前で探しても、NFC で保存したファイルを取得できる
+        $nfc = "\u{30D1}.jpg"; // パ
+        $nfd = "\u{30CF}\u{309A}.jpg"; // ハ＋半濁点
+        UploaderFileFactory::make(['id' => 4, 'name' => $nfc, 'user_id' => 1])->persist();
+        $result = $this->UploaderFilesService->getByName($nfd);
+        $this->assertEquals(4, $result->id);
+
+        //正常系実行: NFC にそろえる前に NFD のまま保存したファイルも、NFD の名前で取得できる
+        $nfdOnly = "\u{30D2}\u{309A}.jpg"; // ヒ＋半濁点
+        UploaderFileFactory::make(['id' => 5, 'name' => $nfdOnly, 'user_id' => 1])->persist();
+        $result = $this->UploaderFilesService->getByName($nfdOnly);
+        $this->assertEquals(5, $result->id);
+
         //異常系実行: 該当なしは RecordNotFoundException
         $this->expectException('Cake\Datasource\Exception\RecordNotFoundException');
         $this->UploaderFilesService->getByName('not_found.jpg');

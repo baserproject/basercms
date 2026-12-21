@@ -357,6 +357,24 @@ class UploaderFilesService implements UploaderFilesServiceInterface
      */
     public function getByName(string $name): EntityInterface
     {
+        // 保存時と同じく NFC にそろえた名前で探し、見つからなければ元の名前でも探す
+        // （NFC にそろえる前に、NFD のままの名前で保存されたファイルを上書きできるように）
+        $names = array_unique([BcFileUploader::normalizeFileName($name), $name]);
+        foreach($names as $candidate) {
+            $entity = $this->findByExactName($candidate);
+            if ($entity) return $entity;
+        }
+        throw new RecordNotFoundException(__d('baser_core', '同じ名称のファイルが存在しません。'));
+    }
+
+    /**
+     * ファイル名に完全一致するアップロードファイルを取得する
+     *
+     * @param string $name
+     * @return EntityInterface|null
+     */
+    protected function findByExactName(string $name): ?EntityInterface
+    {
         $query = $this->UploaderFiles->find();
         $driver = $query->getConnection()->getDriver();
         $name = str_replace(['/', '&', '?', '=', '#', ':', '%', '+'], '_', h($name));
@@ -365,8 +383,7 @@ class UploaderFilesService implements UploaderFilesServiceInterface
         } else {
             $conditions = ['UploaderFiles.name' => $name];
         }
-        return $query->where($conditions)
-            ->firstOrFail();
+        return $query->where($conditions)->first();
     }
 
     /**
