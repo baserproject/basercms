@@ -86,8 +86,8 @@ class MailController extends MailFrontAppController
 
         // 「SSL通信を利用する」がオンのときは、https でないアクセスを https の同じURLへ移す
         // スキームとホスト（Router::fullBaseUrl()）に、サブフォルダ（base）とパスをつなげる。
-        // Router::url() は // で始まる文字列をそのまま返すため使わない
-        // リバースプロキシや CDN で https を終端している場合は、TRUST_PROXY を true にしないとループする
+        // Router::url()は//で始まる文字列をそのまま返すため使わない
+        // リバースプロキシやCDNでhttpsを終端している場合は、TRUST_PROXYをtrueにしないとループする
         $mailContent = $this->getService(MailContentsServiceInterface::class)->get((int)$this->request->getParam('entityId'));
         if ($mailContent->ssl_on && !$this->request->is('https')) {
             $url = preg_replace('/^http:/', 'https:', rtrim(Router::fullBaseUrl(), '/'))
