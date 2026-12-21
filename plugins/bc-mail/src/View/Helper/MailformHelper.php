@@ -48,17 +48,13 @@ class MailformHelper extends BcFreezeHelper
     /**
      * メールフィールドのデータよりコントロールを生成する
      *
-     * @param string $type コントロールタイプ
-     * @param string $fieldName フィールド文字列
-     * @param array $options コントロールソース
-     * @param array $attributes HTML属性
-     * @return string フォームコントロールのHTMLタグ
+     * FormHelper::control()に合わせ、baserCMS 4系からシグネチャを変更している。
+     * コントロールタイプ・コントロールソースは$attributesのtype・optionsで渡す。
+     * baserCMS 4系のシグネチャ：control($type, $fieldName, $options, $attributes = [])
      *
-     * @TODO ucmitz 2022/09/08
-     * FormHelper に control が追加になった事によりシグネチャが変わった
-     * メソッド名を変える必要あり。
-     * 以前のシグネチャは以下のとおり
-     * $type, $fieldName, $options, $attributes = [])
+     * @param string $fieldName フィールド文字列
+     * @param array $attributes HTML属性（type：コントロールタイプ、options：コントロールソース）
+     * @return string フォームコントロールのHTMLタグ
      */
     public function control(string $fieldName, array $attributes = []): string
     {

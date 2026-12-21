@@ -383,15 +383,6 @@ class ContentsServiceTest extends BcTestCase
     }
 
     /**
-     * ツリー構造より論理削除する
-     */
-    public function testSoftDeleteFromTree()
-    {
-        $this->markTestIncomplete('このテストは、まだ実装されていません。');
-        // $result = $this->ContentsService->softDeleteFromTree(1);
-    }
-
-    /**
      * 再帰的に削除
      * エイリアスの場合物理削除
      */
