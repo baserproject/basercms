@@ -298,12 +298,16 @@ class BcFileUploader
     /**
      * リクエストされたデータを処理しやすいようにセットアップする
      * $data は参照渡し
+     *
+     * ファイル名は NFC にそろえる。ただし、更新前のエンティティ（$oldEntity）に保存されている名前と
+     * 同じ名前のファイルが届いた場合（上書き）は、URL が変わらないように、そろえずにそのまま使う
      * @param array|ArrayObject $data
+     * @param EntityInterface|null $oldEntity 更新前のエンティティ
      * @checked
      * @unitTest
      * @noTodo
      */
-    public function setupRequestData($data)
+    public function setupRequestData($data, ?EntityInterface $oldEntity = null)
     {
         $files = [];
         foreach($this->settings['fields'] as $setting) {
@@ -319,8 +323,11 @@ class BcFileUploader
             }
             if (!empty($data[$name]) && (is_array($data[$name]) || $data[$name] instanceof \Laminas\Diactoros\UploadedFile)) {
                 $uploadFile = $data[$name];
+                $clientFileName = $uploadFile->getClientFilename();
+                $storedFileName = ($oldEntity && is_string($oldEntity->{$name}))? basename($oldEntity->{$name}) : '';
                 $file = [
-                    'name' => self::normalizeFileName($uploadFile->getClientFilename()),
+                    'name' => ($clientFileName !== null && $clientFileName === $storedFileName)?
+                        $clientFileName : self::normalizeFileName($clientFileName),
                     'size' => $uploadFile->getSize(),
                     'type' => $uploadFile->getClientMediaType(),
                     'error' => $uploadFile->getError(),

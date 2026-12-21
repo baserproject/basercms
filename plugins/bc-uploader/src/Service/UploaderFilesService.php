@@ -265,8 +265,8 @@ class UploaderFilesService implements UploaderFilesServiceInterface
                     [ini_get('upload_max_filesize')]
                 ));
             }
-            $name = BcFileUploader::normalizeFileName($file->getClientFilename());
-            $name = str_replace(['/', '&', '?', '=', '#', ':', '%', '+'], '_', h($name));
+            // 上書きでは、保存済みのファイルと同じ名前で渡す（NFD のまま保存されたファイルの名前・URL を変えない）
+            $name = $entity->name;
             $postData['name'] = new UploadedFile($file->getStream(), $file->getSize(), $file->getError(), $name, $file->getClientMediaType());
             $postData['id'] = $entity->id;
         }

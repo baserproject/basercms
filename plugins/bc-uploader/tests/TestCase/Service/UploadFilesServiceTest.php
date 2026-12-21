@@ -27,6 +27,7 @@ use Cake\ORM\TableRegistry;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
 use BcUploader\Test\Factory\UploaderCategoryFactory;
 use BcUploader\Test\Factory\UploaderFileFactory;
+use Laminas\Diactoros\UploadedFile;
 
 /**
  * UploadFilesServiceTest
@@ -278,6 +279,33 @@ class UploadFilesServiceTest extends BcTestCase
         //正常系実行
         $entity = $this->UploaderFilesService->update($entity, $postData);
         $this->assertEquals('test.jpg', $entity->name);
+    }
+
+    /**
+     * test update - 上書きでは、NFD のまま保存したファイルの名前を変えない
+     */
+    public function test_update_overwriteKeepsStoredName()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $this->loginAdmin($this->getRequest());
+        $dir = WWW_ROOT . 'files' . DS . 'uploads' . DS;
+        if (!is_dir($dir)) mkdir($dir, 0777, true);
+        $nfd = "\u{30CF}\u{309A}overwrite_test.txt"; // 「パ」を「ハ」＋「゜」で書いた名前
+        file_put_contents($dir . $nfd, 'old');
+        UploaderFileFactory::make(['id' => 10, 'name' => $nfd, 'user_id' => 1])->persist();
+        $tmp = TMP . 'overwrite_test_src.txt';
+        file_put_contents($tmp, 'new');
+
+        $entity = $this->UploaderFilesService->getByName($nfd);
+        $entity = $this->UploaderFilesService->update($entity, [
+            'overwrite' => 1,
+            'file' => new UploadedFile($tmp, 3, UPLOAD_ERR_OK, $nfd, 'text/plain')
+        ]);
+        $this->assertSame($nfd, $entity->name);
+        $this->assertSame($nfd, $this->UploaderFilesService->get(10)->name);
+
+        foreach(glob($dir . '*overwrite_test*') as $file) unlink($file);
+        if (file_exists($tmp)) unlink($tmp);
     }
 
     /**

@@ -311,6 +311,20 @@ class BcFileUploaderTest extends BcTestCase
         $this->assertSame('', BcFileUploader::normalizeFileName(''));
         $this->assertNull(BcFileUploader::normalizeFileName(null));
 
+        // 保存済みと同じ名前のファイル（上書き）は、NFD のままでもそろえない
+        $data = new ArrayObject([
+            'eyecatch' => new UploadedFile($testFile, 0, UPLOAD_ERR_OK, $nfd, 'image/png')
+        ]);
+        $data = $this->BcFileUploader->setupRequestData($data, new \Cake\ORM\Entity(['eyecatch' => '2026/12/' . $nfd]));
+        $this->assertSame($nfd, $data['eyecatch']['name']);
+
+        // 保存済みの名前と違うときは、NFC にそろえる
+        $data = new ArrayObject([
+            'eyecatch' => new UploadedFile($testFile, 0, UPLOAD_ERR_OK, $nfd, 'image/png')
+        ]);
+        $data = $this->BcFileUploader->setupRequestData($data, new \Cake\ORM\Entity(['eyecatch' => 'other.png']));
+        $this->assertSame($nfc, $data['eyecatch']['name']);
+
         (new BcFolder($filePath))->delete();
     }
 
