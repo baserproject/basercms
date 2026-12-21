@@ -16,6 +16,7 @@ use BaserCore\Test\Factory\SiteConfigFactory;
 use BaserCore\Test\Factory\SiteFactory;
 use BaserCore\Test\Scenario\InitAppScenario;
 use BaserCore\TestSuite\BcTestCase;
+use Cake\Routing\Router;
 use BaserCore\Utility\BcContainerTrait;
 use BcMail\Test\Factory\MailContentFactory;
 use BcMail\Service\MailMessagesServiceInterface;
@@ -75,8 +76,7 @@ class MailControllerTest extends BcTestCase
         // http のときは https へ移る
         $this->get('/contact/?a=1');
         $this->assertResponseCode(302);
-        $this->assertHeaderContains('Location', 'https://');
-        $this->assertHeaderContains('Location', '/contact/?a=1');
+        $this->assertHeader('Location', preg_replace('/^http:/', 'https:', rtrim(Router::fullBaseUrl(), '/')) . '/contact/?a=1');
 
         // オフのときは http のまま表示する
         $mailContents = $this->getTableLocator()->get('BcMail.MailContents');
