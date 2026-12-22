@@ -1421,4 +1421,19 @@ SQLSTATE[HY000] [2002] php_network_getaddresses: getaddrinfo for test failed: ')
         // デフォルトdriver：MYSQL
         $this->assertTrue($this->BcDatabaseService->updateSequence());
     }
+
+    /**
+     * test updateSequence
+     * id の無いテーブルがあってもエラーにならないこと
+     */
+    public function testUpdateSequence_tableWithoutId()
+    {
+        $table = 'table_test_without_id';
+        $this->BcDatabaseService->getDataSource()->execute("CREATE TABLE $table (code VARCHAR(20) PRIMARY KEY)");
+        try {
+            $this->assertTrue($this->BcDatabaseService->updateSequence());
+        } finally {
+            $this->BcDatabaseService->dropTable($table);
+        }
+    }
 }
