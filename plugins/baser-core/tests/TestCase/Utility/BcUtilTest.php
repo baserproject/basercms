@@ -27,6 +27,7 @@ use Cake\Core\App;
 use Cake\Cache\Cache;
 use Cake\Core\Plugin;
 use Cake\Core\Configure;
+use Cake\Datasource\ConnectionManager;
 use BaserCore\Utility\BcUtil;
 use BaserCore\TestSuite\BcTestCase;
 use Cake\Event\EventManager;
@@ -1735,10 +1736,12 @@ class BcUtilTest extends BcTestCase
     public function test_getCurrentDbConfig()
     {
         $rs = BcUtil::getCurrentDbConfig();
+        $expected = ConnectionManager::getConfig('test');
 
-        $this->assertEquals('bc-db', $rs['host']);
-        $this->assertEquals('3306', $rs['port']);
-        $this->assertEquals('test_basercms', $rs['database']);
+        $this->assertEquals($expected['driver'], $rs['driver']);
+        $this->assertEquals($expected['host'] ?? null, $rs['host'] ?? null);
+        $this->assertEquals($expected['port'] ?? null, $rs['port'] ?? null);
+        $this->assertEquals($expected['database'], $rs['database']);
     }
     /**
      * test getCurrentDb
@@ -1746,10 +1749,12 @@ class BcUtilTest extends BcTestCase
     public function testGetCurrentDb()
     {
         $config = $this->getPrivateProperty(BcUtil::getCurrentDb(), '_config');
+        $expected = ConnectionManager::getConfig('test');
         //戻り値を確認
-        $this->assertEquals('bc-db', $config['host']);
-        $this->assertEquals('3306', $config['port']);
-        $this->assertEquals('test_basercms', $config['database']);
+        $this->assertEquals($expected['driver'], $config['driver']);
+        $this->assertEquals($expected['host'] ?? null, $config['host'] ?? null);
+        $this->assertEquals($expected['port'] ?? null, $config['port'] ?? null);
+        $this->assertEquals($expected['database'], $config['database']);
     }
 
     /**

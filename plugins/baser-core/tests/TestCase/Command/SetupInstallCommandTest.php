@@ -38,14 +38,27 @@ class SetupInstallCommandTest extends BcTestCase
      */
     public function testExecute()
     {
+        $installFile = ROOT . DS . 'config' . DS . 'install.php';
+        $sqliteDir = ROOT . DS . 'db' . DS . 'sqlite';
+        $hasSqliteDir = is_dir($sqliteDir);
         //backup file
-        copy(ROOT . DS . 'config' . DS . 'install.php', ROOT . DS . 'config' . DS . 'install.php.bak');
-        //test
-        $this->exec('setup install');
-        $this->assertExitCode(Command::CODE_SUCCESS);
-        $this->assertOutputContains('インストールの準備ができました。');
+        copy($installFile, $installFile . '.bak');
+        // SQLite でテストを実行している場合、使用中の DB が削除されてしまうため、フォルダごと退避しておく
+        if ($hasSqliteDir) rename($sqliteDir, $sqliteDir . '.bak');
+        mkdir($sqliteDir);
+        touch($sqliteDir . DS . 'dummy.db');
 
-        //backup
-        rename(ROOT . DS . 'config' . DS . 'install.php.bak', ROOT . DS . 'config' . DS . 'install.php');
+        try {
+            //test
+            $this->exec('setup install');
+            $this->assertExitCode(Command::CODE_SUCCESS);
+            $this->assertOutputContains('インストールの準備ができました。');
+            $this->assertFileDoesNotExist($installFile);
+            $this->assertDirectoryDoesNotExist($sqliteDir);
+        } finally {
+            //restore
+            rename($installFile . '.bak', $installFile);
+            if ($hasSqliteDir) rename($sqliteDir . '.bak', $sqliteDir);
+        }
     }
 }

@@ -40,6 +40,13 @@ class MailMessagesServiceTest extends BcTestCase
     use IntegrationTestTrait;
 
     /**
+     * 存在しないテーブルに列を追加したときのエラー文（MySQL・PostgreSQL・SQLite の順）
+     */
+    private const TABLE_NOT_EXIST_PATTERN = '/Table \'\w+\.mail_message_99\' doesn\'t exist'
+        . '|relation "public\.mail_message_99" does not exist'
+        . '|near "\)": syntax error/';
+
+    /**
      * set up
      */
     public function setUp(): void
@@ -205,6 +212,8 @@ class MailMessagesServiceTest extends BcTestCase
         ])->persist();
         $BcDatabaseService = $this->getService(BcDatabaseServiceInterface::class);
         $BcDatabaseService->addColumn('mail_message_1', 'file_1', 'text');
+        // PostgreSQL では id を指定したデータの登録でシーケンスが進まないため、合わせておく
+        $BcDatabaseService->updateSequence();
         $MailMessagesService = $this->getService(MailMessagesServiceInterface::class);
         $MailContentsService = $this->getService(MailContentsServiceInterface::class);
         $MailMessagesService->setup(1);
@@ -476,7 +485,7 @@ class MailMessagesServiceTest extends BcTestCase
         $this->assertTrue($result);
         $BcDatabaseService->removeColumn('mail_message_1', 'Nghiem');
 
-        $this->expectExceptionMessage("Base table or view not found: 1146 Table 'test_basercms.mail_message_99' doesn't exist");
+        $this->expectExceptionMessageMatches(self::TABLE_NOT_EXIST_PATTERN);
         $MailMessagesService->addMessageField(99, 'Nghiem');
 
     }
@@ -513,7 +522,8 @@ class MailMessagesServiceTest extends BcTestCase
 
         $BcDatabaseService->removeColumn('mail_message_1', 'Test');
 
-        $this->expectExceptionMessage("The specified column doesn't exist: Nghiem");
+        // 文言は DB ごとに異なる（MySQL・SQLite：doesn't、PostgreSQL：does not）
+        $this->expectExceptionMessageMatches("/The specified column (doesn't|does not) exist: Nghiem/");
         $MailMessagesService->renameMessageField(1, 'Nghiem', 'Test');
 
     }
@@ -527,7 +537,7 @@ class MailMessagesServiceTest extends BcTestCase
         $BcDatabaseService = $this->getService(BcDatabaseServiceInterface::class);
 
 
-        $this->expectExceptionMessage("Base table or view not found: 1146 Table 'test_basercms.mail_message_99' doesn't exist");
+        $this->expectExceptionMessageMatches(self::TABLE_NOT_EXIST_PATTERN);
         $MailMessagesService->addMessageField(99, 'Test', 'Test1');
 
     }

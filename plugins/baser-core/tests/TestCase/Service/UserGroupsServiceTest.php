@@ -174,8 +174,7 @@ class UserGroupsServiceTest extends BcTestCase
         ];
         $userGroup = $this->UserGroups->get(1);
         $this->UserGroups->update($userGroup, $data);
-        $group = $this->UserGroups->getIndex();
-        $this->assertEquals($group->first()->name, $data['name']);
+        $this->assertEquals($data['name'], $this->UserGroups->get(1)->name);
     }
 
     /**
