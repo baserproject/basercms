@@ -486,8 +486,9 @@ class CustomContentHelper extends CustomContentAppHelper
             ->where(['id' => $targetEntries->tableId])
             ->first();
 
-        $records = $targetEntries->find()
-            ->select(['year' => 'YEAR(published)'])
+        $query = $targetEntries->find();
+        $records = $query
+            ->select(['year' => $query->func()->extract('YEAR', 'published')])
             ->distinct(['year'])
             ->all()
             ->toArray();
