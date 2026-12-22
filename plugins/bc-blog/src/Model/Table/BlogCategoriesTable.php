@@ -269,7 +269,13 @@ class BlogCategoriesTable extends BlogAppTable
             ->select($fields)
             ->orderBy($options['order']);
         if ($distinct) {
-            $query->distinct($distinct);
+            if ($distinct[0] === 'BlogCategories.id') {
+                // distinct() は PostgreSQL では DISTINCT ON になり、lft 以外で並べ替えるとエラーになるため、
+                // 主キーのときは GROUP BY を使う（MySQL・SQLite の distinct() と同じ SQL）
+                $query->groupBy($distinct);
+            } else {
+                $query->distinct($distinct);
+            }
         }
         if ($options['siteId'] !== false && !is_null($options['siteId'])) {
             $query->matching('BlogPosts.BlogContents.Contents', function ($q) use ($options) {
