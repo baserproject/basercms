@@ -14,6 +14,8 @@ namespace BaserCore\Test\TestCase\Controller\Admin;
 use BaserCore\Controller\Admin\SitesController;
 use BaserCore\Service\Admin\SitesAdminServiceInterface;
 use BaserCore\Service\SiteConfigsServiceInterface;
+use BaserCore\Service\ThemesService;
+use BaserCore\Service\ThemesServiceInterface;
 use BaserCore\Test\Scenario\ContentFoldersScenario;
 use BaserCore\Test\Scenario\ContentsScenario;
 use BaserCore\Test\Scenario\SiteConfigsScenario;
@@ -281,6 +283,41 @@ class SitesControllerTest extends BcTestCase
             $this->post('/baser/admin/baser-core/sites/' . $action . '/' . urlencode("1'"));
             $this->assertResponseCode(404);
         }
+    }
+
+    /**
+     * サイト情報編集でテーマを変えたときだけ、テーマに同梱のプラグインをインストールする
+     */
+    public function testEdit_installThemesPlugins()
+    {
+        $this->enableSecurityToken();
+        $this->enableCsrfToken();
+        $installed = [];
+        $this->mockService(ThemesServiceInterface::class, function() use (&$installed) {
+            $service = $this->createMock(ThemesService::class);
+            $service->method('installThemesPlugins')->willReturnCallback(function(string $theme) use (&$installed) {
+                $installed[] = $theme;
+            });
+            return $service;
+        });
+        $sites = $this->getTableLocator()->get('BaserCore.Sites');
+        $sites->updateAll(['theme' => 'BcThemeSample'], ['id' => 1]);
+
+        // テーマを変えない場合
+        $this->post('/baser/admin/baser-core/sites/edit/1', ['display_name' => 'test', 'title' => 'test', 'theme' => 'BcThemeSample']);
+        $this->assertRedirect(['action' => 'edit', 1]);
+        $this->assertEquals([], $installed);
+
+        // テーマを変えた場合
+        $this->post('/baser/admin/baser-core/sites/edit/1', ['display_name' => 'test', 'title' => 'test', 'theme' => 'BcColumn']);
+        $this->assertRedirect(['action' => 'edit', 1]);
+        $this->assertEquals('BcColumn', $this->getTableLocator()->get('BaserCore.Sites')->get(1)->theme);
+        $this->assertEquals(['BcColumn'], $installed);
+
+        // 入力エラーの場合
+        $this->post('/baser/admin/baser-core/sites/edit/1', ['display_name' => '', 'title' => 'test', 'theme' => 'BcThemeSample']);
+        $this->assertResponseOk();
+        $this->assertEquals(['BcColumn'], $installed);
     }
 
 }
