@@ -241,18 +241,29 @@ class CustomTablesTool extends BaseMcpTool
     private function buildCustomLinks(int $customTableId, ?array $customFieldNames): array
     {
         $links = TableRegistry::getTableLocator()->get('BcCustomContent.CustomLinks')->find()
-            ->contain(['CustomFields'])
             ->where(['CustomLinks.custom_table_id' => $customTableId])
             ->orderBy(['CustomLinks.lft' => 'ASC'])
             ->all()->indexBy('id')->toArray();
 
         $newNames = [];
         if ($customFieldNames !== null) {
-            // 関連フィールドの名前は変更できるため、元のフィールドの名前でも照合する
-            $getNames = fn($link) => array_filter([$link->name, $link->custom_field?->name]);
-            $links = array_filter($links, fn($link) => array_intersect($getNames($link), $customFieldNames));
-            $currentNames = array_merge([], ...array_values(array_map($getNames, $links)));
-            $newNames = array_diff(array_unique($customFieldNames), $currentNames);
+            // 関連フィールドの名前は変更できるため、別のフィールドと取り違えないよう ID で照合する。
+            // 該当するフィールドがない名前だけを、変更後の名前とみなす
+            $fieldIds = [];
+            $linkNames = [];
+            foreach(array_unique($customFieldNames) as $name) {
+                $field = $this->getService(CustomFieldsServiceInterface::class)->getIndex(['name' => $name])->first();
+                if ($field) {
+                    $fieldIds[$field->id] = $name;
+                } else {
+                    $linkNames[] = $name;
+                }
+            }
+            $links = array_filter($links, fn($link) =>
+                isset($fieldIds[$link->custom_field_id]) || in_array($link->name, $linkNames, true)
+            );
+            foreach($links as $link) unset($fieldIds[$link->custom_field_id]);
+            $newNames = array_values($fieldIds);
         }
 
         $customLinks = [];
@@ -346,6 +357,8 @@ class CustomTablesTool extends BaseMcpTool
             $data['custom_links'] = $this->buildCustomLinks($id, $customFieldNames);
 
             $result = $customTablesService->update($entity, $data);
+            // 外したフィールドがグループの配下に残って見えないよう、保存後の状態を取得し直す
+            if ($result) $result = $customTablesService->get($id, ['contain' => ['CustomLinks']]);
 
             if ($result) {
                 return $this->createSuccessResponse(

@@ -14,6 +14,7 @@ namespace BcMcp\Test\TestCase\Mcp\BcCustomContent;
 
 use BaserCore\TestSuite\BcTestCase;
 use BcCustomContent\Service\CustomEntriesServiceInterface;
+use BcCustomContent\Service\CustomLinksServiceInterface;
 use BcCustomContent\Service\CustomTablesServiceInterface;
 use BcCustomContent\Test\Factory\CustomFieldFactory;
 use BcCustomContent\Test\Scenario\CustomTablesScenario;
@@ -247,6 +248,96 @@ class CustomTablesToolTest extends BcTestCase
         $this->assertSame([], $getLinks());
 
         $this->CustomTablesTool->deleteCustomTable($table['id']);
+    }
+
+    /**
+     * test editCustomTable フィールド名が「0」でも、関連付け済みのものを引き継ぐ
+     */
+    public function testEditCustomTableKeepsFieldNamedZero()
+    {
+        foreach(['0', 'field1'] as $name) {
+            CustomFieldFactory::make(['name' => $name, 'title' => 'フィールド', 'type' => 'BcCcText'])->persist();
+        }
+        $table = $this->CustomTablesTool->addCustomTable(title: 'テーブル', name: 'zero_table', customFieldNames: ['0']);
+        $before = $this->getLinkIds($table['id']);
+        $this->assertCount(1, $before);
+
+        $result = $this->CustomTablesTool->editCustomTable(id: $table['id'], customFieldNames: ['0', 'field1']);
+
+        $this->assertArrayHasKey('id', $result, json_encode($result, JSON_UNESCAPED_UNICODE));
+        $after = $this->getLinkIds($table['id']);
+        $this->assertCount(2, $after);
+        $this->assertSame($before['0'], $after['0']);
+
+        $this->CustomTablesTool->deleteCustomTable($table['id']);
+    }
+
+    /**
+     * test editCustomTable 名前を変更した関連フィールドの照合
+     */
+    public function testEditCustomTableWithRenamedLink()
+    {
+        foreach(['foo', 'bar'] as $name) {
+            CustomFieldFactory::make(['name' => $name, 'title' => $name, 'type' => 'BcCcText'])->persist();
+        }
+        $table = $this->CustomTablesTool->addCustomTable(title: 'テーブル', name: 'renamed_table', customFieldNames: ['foo']);
+        $linksService = $this->getService(CustomLinksServiceInterface::class);
+        $linkId = $this->getLinkIds($table['id'])['foo'];
+
+        // 元のフィールドの名前でも、変更後の名前でも引き継ぐ
+        $linksService->update($linksService->get($linkId), ['name' => 'renamed']);
+        foreach(['foo', 'renamed'] as $name) {
+            $result = $this->CustomTablesTool->editCustomTable(id: $table['id'], customFieldNames: [$name]);
+            $this->assertArrayHasKey('id', $result, json_encode($result, JSON_UNESCAPED_UNICODE));
+            $this->assertSame(['renamed' => $linkId], $this->getLinkIds($table['id']));
+        }
+
+        // 変更後の名前が別のフィールドの名前と同じ場合、別のフィールドの指定とみなす。
+        // 名前が重複して関連付けられないため、エラーとし、現在の関連フィールドは変更しない
+        $linksService->update($linksService->get($linkId), ['name' => 'bar']);
+        $result = $this->CustomTablesTool->editCustomTable(id: $table['id'], customFieldNames: ['bar']);
+        $this->assertArrayNotHasKey('id', $result, '別のフィールドの関連を、指定されたものとして扱っています');
+        $this->assertSame(['bar' => $linkId], $this->getLinkIds($table['id']));
+
+        $this->CustomTablesTool->deleteCustomTable($table['id']);
+    }
+
+    /**
+     * test editCustomTable 戻り値に、外したフィールドが残らない
+     */
+    public function testEditCustomTableReturnsSavedLinks()
+    {
+        foreach(['group1' => 'group', 'field1' => 'BcCcText'] as $name => $type) {
+            CustomFieldFactory::make(['name' => $name, 'title' => $name, 'type' => $type])->persist();
+        }
+        $table = $this->CustomTablesTool->addCustomTable(title: 'テーブル', name: 'group_table', customFieldNames: ['group1', 'field1']);
+        $customLinks = TableRegistry::getTableLocator()->get('BcCustomContent.CustomLinks');
+        $ids = $this->getLinkIds($table['id']);
+        $child = $customLinks->get($ids['field1']);
+        $child->parent_id = $ids['group1'];
+        $customLinks->saveOrFail($child);
+
+        $result = $this->CustomTablesTool->editCustomTable(id: $table['id'], customFieldNames: ['group1']);
+
+        $this->assertSame(['group1'], array_keys($this->getLinkIds($table['id'])));
+        $this->assertSame(['group1'], array_column($result['custom_links'], 'name'));
+        $this->assertEmpty($result['custom_links'][0]['children']);
+
+        $this->CustomTablesTool->deleteCustomTable($table['id']);
+    }
+
+    /**
+     * 関連フィールドの名前と ID の一覧を取得
+     *
+     * @param int $tableId
+     * @return array
+     */
+    private function getLinkIds(int $tableId): array
+    {
+        return TableRegistry::getTableLocator()->get('BcCustomContent.CustomLinks')->find()
+            ->where(['custom_table_id' => $tableId])
+            ->orderBy(['lft' => 'ASC'])
+            ->all()->combine('name', 'id')->toArray();
     }
 
     /**
