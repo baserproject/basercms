@@ -64,6 +64,45 @@ class MailformHelperTest extends BcTestCase
         $this->markTestIncomplete('このテストは、まだ実装されていません。');
     }
 
+    /**
+     * test control - 自動補完郵便番号の選択リストの値を JavaScript の文字列としてエスケープする
+     *
+     * @param array $options 選択リスト
+     * @param string $expected onKeyUp に出力される JavaScript
+     * @dataProvider controlAutozipDataProvider
+     */
+    public function testControlAutozip(array $options, string $expected)
+    {
+        $view = new MailFrontAppView($this->getRequest('/contact/'));
+        $helper = new MailformHelper($view);
+        $result = $helper->control('zip', ['type' => 'autozip', 'options' => $options]);
+        $this->assertMatchesRegularExpression('/ onKeyUp="([^"]*)"/', $result);
+        preg_match('/ onKeyUp="([^"]*)"/', $result, $matches);
+        $this->assertEquals($expected, html_entity_decode($matches[1], ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+    }
+
+    public static function controlAutozipDataProvider()
+    {
+        return [
+            '都道府県と住所' => [
+                ['address_1' => 'address_1', 'address_2' => 'address_2'],
+                'AjaxZip3.zip2addr(this,\'\',"address_1","address_2")'
+            ],
+            '都道府県のみ' => [
+                ['address_1' => 'address_1'],
+                'AjaxZip3.zip2addr(this,\'\',"address_1","address_1")'
+            ],
+            '指定なし' => [
+                [],
+                'AjaxZip3.zip2addr(this,\'\',"","")'
+            ],
+            '引用符とバックスラッシュ' => [
+                ['a' => "it's", 'b' => 'y"\\'],
+                'AjaxZip3.zip2addr(this,\'\',"it\u0027s","y\u0022\\\\")'
+            ],
+        ];
+    }
+
     /*
      * マルチチェックボックスのオプションでtemplateVars.tagが指定されていた場合、ホワイトリスト内のタグを出力する
      */
