@@ -22,6 +22,7 @@ use BaserCore\Utility\BcUtil;
 use BcThemeFile\Form\ThemeFolderForm;
 use BcThemeFile\Model\Entity\ThemeFolder;
 use Cake\Core\Plugin;
+use Cake\Utility\Inflector;
 
 /**
  * ThemeFoldersService
@@ -295,20 +296,18 @@ class ThemeFoldersService extends BcThemeFileService implements ThemeFoldersServ
      */
     public function copyToTheme(array $params)
     {
-       $theme = BcUtil::getCurrentTheme();
-        if ($params['type'] !== 'etc') {
-            if ($params['plugin'] && $params['assets']) {
-                // TODO ucmitz 未検証
-                $themePath = Plugin::path($theme) . $params['plugin'] . DS . $params['type'] . DS;
-            } else {
-                $themePath = Plugin::templatePath($theme) . $params['type'] . DS;
-            }
-            if ($params['path']) {
-                $themePath .= $params['path'] . DS;
-            }
+        $theme = BcUtil::getCurrentTheme();
+        // コピー先は、テーマファイル管理の編集画面が開く場所（ThemeFilesService::copyToTheme() と同じ）にする
+        $isPlugin = !empty($params['plugin']) && $params['plugin'] !== 'BaserCore';
+        if (in_array($params['type'], ['css', 'js', 'img'])) {
+            $themePath = Plugin::path($theme) . 'webroot' . DS;
+            if ($isPlugin) $themePath .= Inflector::underscore($params['plugin']) . DS;
         } else {
-            $themePath = Plugin::templatePath($theme) . $params['path'] . DS;
+            $themePath = Plugin::templatePath($theme);
+            if ($isPlugin) $themePath .= 'plugin' . DS . $params['plugin'] . DS;
         }
+        if ($params['type'] !== 'etc') $themePath .= $params['type'] . DS;
+        if ($params['path']) $themePath .= $params['path'] . DS;
         // パストラバーサル対策(GHSA-2pj4-v76f-wjvx / GHSA-f6p8-29pq-8m9h):
         // コピー先 $themePath は $params['type'] / $params['path'] から組み立てられ getFullpath() を
         // 通らないため、コピー先がカレントテーマのディレクトリ配下であることを sink で必ず検証する。

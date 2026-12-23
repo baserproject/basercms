@@ -262,6 +262,49 @@ class ThemeFoldersServiceTest extends BcTestCase
     }
 
     /**
+     * test copyToTheme - テーマファイル管理の編集画面が開く場所と同じ場所にコピーする
+     *
+     * @dataProvider copyToThemeTargetDataProvider
+     */
+    public function test_copyToTheme_target(string $plugin, string $type, string $path, string $source, string $expected): void
+    {
+        SiteFactory::make(['id' => 1, 'status' => true, 'theme' => 'BcPluginSample'])->persist();
+        $this->getRequest();
+
+        // コピーで新しくできるフォルダのうち、一番上のものを後で削除する
+        $created = rtrim(ROOT . $expected, DS);
+        $this->assertDirectoryDoesNotExist($created);
+        while(!is_dir(dirname($created))) $created = dirname($created);
+
+        try {
+            $result = $this->ThemeFoldersService->copyToTheme([
+                'theme' => 'BcFront',
+                'plugin' => $plugin,
+                'type' => $type,
+                'path' => $path,
+                'fullpath' => BASER_PLUGINS . 'bc-front' . DS . $source,
+            ]);
+            $this->assertEquals($expected, $result);
+            $this->assertNotEmpty(glob(ROOT . $expected . '*'));
+        } finally {
+            if (!empty($result) && $result !== $expected) (new BcFolder(ROOT . $result))->delete();
+            if (is_dir($created)) (new BcFolder($created))->delete();
+        }
+    }
+
+    public static function copyToThemeTargetDataProvider(): array
+    {
+        return [
+            'コアのCSS' => ['BaserCore', 'css', 'common', 'webroot/css/common/', '/plugins/BcPluginSample/webroot/css/common/'],
+            'プラグインの指定が無いCSS' => ['', 'css', 'common', 'webroot/css/common/', '/plugins/BcPluginSample/webroot/css/common/'],
+            'プラグインのJS' => ['BcBlog', 'js', '', 'webroot/bc_blog/js/', '/plugins/BcPluginSample/webroot/bc_blog/js/'],
+            'コアのエレメント' => ['BaserCore', 'element', '', 'templates/element/', '/plugins/BcPluginSample/templates/element/'],
+            'プラグインのエレメント' => ['BcBlog', 'element', 'widget', 'templates/plugin/BcBlog/element/widget/', '/plugins/BcPluginSample/templates/plugin/BcBlog/element/widget/'],
+            'プラグインのコンテンツ' => ['BcBlog', 'etc', 'Blog/default', 'templates/plugin/BcBlog/Blog/default/', '/plugins/BcPluginSample/templates/plugin/BcBlog/Blog/default/'],
+        ];
+    }
+
+    /**
      * test getForm
      */
     public function test_getForm()
