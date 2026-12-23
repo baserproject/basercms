@@ -24,6 +24,9 @@ use BcMcp\Mcp\BaseMcpTool;
  * 紛らわしい点に注意する。
  * - pages.contents … ページ本文（HTML）
  * - pages.content（Contents アソシエーション）… タイトル・URL・公開状態・親フォルダ
+ *
+ * 公開期間は contents.self_publish_begin / self_publish_end に保存する。
+ * publish_begin / publish_end は、保存時に親フォルダの公開期間も踏まえて計算し直される。
  */
 class PagesTool extends BaseMcpTool
 {
@@ -83,7 +86,6 @@ class PagesTool extends BaseMcpTool
                         'parentId' => ['type' => 'number', 'description' => '親フォルダのコンテンツID（省略時はサイトルート）'],
                         'siteId' => ['type' => 'number', 'description' => 'どのサイトに作成するかを指定するサイトID（省略時はメインサイト）'],
                         'status' => ['type' => 'number', 'description' => '公開ステータス（0: 非公開, 1: 公開）（省略時は0）'],
-                        'description' => ['type' => 'string', 'description' => 'ページの説明'],
                         'publishBegin' => ['type' => 'string', 'format' => 'date-time', 'description' => '公開開始日時（省略時はなし）'],
                         'publishEnd' => ['type' => 'string', 'format' => 'date-time', 'description' => '公開終了日時（省略時はなし）'],
                         'pageTemplate' => ['type' => 'string', 'description' => 'ページテンプレート名（省略時はデフォルト）'],
@@ -107,7 +109,6 @@ class PagesTool extends BaseMcpTool
                         'name' => ['type' => 'string', 'description' => 'URLのスラッグ。URLにおけるページを特定する識別子'],
                         'parentId' => ['type' => 'number', 'description' => '親フォルダのコンテンツID'],
                         'status' => ['type' => 'number', 'description' => '公開ステータス（0: 非公開, 1: 公開）'],
-                        'description' => ['type' => 'string', 'description' => 'ページの説明'],
                         'publishBegin' => ['type' => 'string', 'format' => 'date-time', 'description' => '公開開始日時'],
                         'publishEnd' => ['type' => 'string', 'format' => 'date-time', 'description' => '公開終了日時'],
                         'pageTemplate' => ['type' => 'string', 'description' => 'ページテンプレート名'],
@@ -243,7 +244,6 @@ class PagesTool extends BaseMcpTool
      * @param int|null $parentId 親フォルダのコンテンツID
      * @param int|null $siteId サイトID
      * @param int|null $status 公開ステータス
-     * @param string|null $description 説明
      * @param string|null $publishBegin 公開開始日時
      * @param string|null $publishEnd 公開終了日時
      * @param string|null $pageTemplate ページテンプレート
@@ -258,7 +258,6 @@ class PagesTool extends BaseMcpTool
         ?int $parentId = null,
         ?int $siteId = null,
         ?int $status = 0,
-        ?string $description = null,
         ?string $publishBegin = null,
         ?string $publishEnd = null,
         ?string $pageTemplate = null,
@@ -270,7 +269,7 @@ class PagesTool extends BaseMcpTool
         $loginUserId = $this->resolveLoginUserId($loginUserId);
         return $this->executeWithErrorHandling(function() use (
             $title, $content, $name, $parentId, $siteId, $status,
-            $description, $publishBegin, $publishEnd, $pageTemplate, $eyeCatch, $loginUserId
+            $publishBegin, $publishEnd, $pageTemplate, $eyeCatch, $loginUserId
         ) {
             if (empty($title)) {
                 return $this->createErrorResponse('タイトルは必須です');
@@ -309,9 +308,8 @@ class PagesTool extends BaseMcpTool
                 'author_id' => $loginUserId,
             ];
             if ($name !== null) $contentData['name'] = $name;
-            if ($description !== null) $contentData['description'] = $description;
-            if ($publishBegin !== null) $contentData['publish_begin'] = $publishBegin;
-            if ($publishEnd !== null) $contentData['publish_end'] = $publishEnd;
+            if ($publishBegin !== null) $contentData['self_publish_begin'] = $publishBegin;
+            if ($publishEnd !== null) $contentData['self_publish_end'] = $publishEnd;
             if ($eyeCatch !== null) $contentData['eyecatch'] = $eyeCatch;
 
             $postData = [
@@ -343,7 +341,6 @@ class PagesTool extends BaseMcpTool
      * @param string|null $name URLのスラッグ
      * @param int|null $parentId 親フォルダのコンテンツID
      * @param int|null $status 公開ステータス
-     * @param string|null $description 説明
      * @param string|null $publishBegin 公開開始日時
      * @param string|null $publishEnd 公開終了日時
      * @param string|null $pageTemplate ページテンプレート
@@ -358,7 +355,6 @@ class PagesTool extends BaseMcpTool
         ?string $name = null,
         ?int $parentId = null,
         ?int $status = null,
-        ?string $description = null,
         ?string $publishBegin = null,
         ?string $publishEnd = null,
         ?string $pageTemplate = null,
@@ -370,7 +366,7 @@ class PagesTool extends BaseMcpTool
         $loginUserId = $this->resolveLoginUserId($loginUserId);
         return $this->executeWithErrorHandling(function() use (
             $id, $title, $content, $name, $parentId, $status,
-            $description, $publishBegin, $publishEnd, $pageTemplate, $eyeCatch, $loginUserId
+            $publishBegin, $publishEnd, $pageTemplate, $eyeCatch, $loginUserId
         ) {
             /** @var PagesService $pagesService */
             $pagesService = $this->getService(PagesServiceInterface::class);
@@ -381,9 +377,14 @@ class PagesTool extends BaseMcpTool
             if ($name !== null) $contentData['name'] = $name;
             if ($parentId !== null) $contentData['parent_id'] = $parentId;
             if ($status !== null) $contentData['self_status'] = (bool)$status;
-            if ($description !== null) $contentData['description'] = $description;
-            if ($publishBegin !== null) $contentData['publish_begin'] = $publishBegin;
-            if ($publishEnd !== null) $contentData['publish_end'] = $publishEnd;
+            // 終了日時の前後関係の確認には、開始日時も必要になる。
+            // 片方だけ指定された場合は、もう片方を現在の値で補う
+            if ($publishBegin !== null || $publishEnd !== null) {
+                $contentData['self_publish_begin'] = $publishBegin
+                    ?? $target->content->self_publish_begin?->format('Y-m-d H:i:s');
+                $contentData['self_publish_end'] = $publishEnd
+                    ?? $target->content->self_publish_end?->format('Y-m-d H:i:s');
+            }
             if ($eyeCatch !== null) $contentData['eyecatch'] = $eyeCatch;
 
             $postData = ['id' => $id];
