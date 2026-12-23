@@ -294,6 +294,14 @@ class CustomTablesToolTest extends BcTestCase
             $result = $this->CustomTablesTool->editCustomTable(id: $tableId, customFieldNames: ['field3']);
             $this->assertArrayHasKey('id', $result, json_encode($result, JSON_UNESCAPED_UNICODE));
             $this->assertEquals(['field1', 'field3'], array_column($getTree(), 'name'));
+
+            // 子を持つグループごと外せる
+            $result = $this->CustomTablesTool->editCustomTable(id: $tableId, customFieldNames: ['field4']);
+            $this->assertArrayHasKey('id', $result, json_encode($result, JSON_UNESCAPED_UNICODE));
+            $this->assertEquals(['field4'], array_column($getTree(), 'name'));
+            $entry = $this->getTableState($tableId)['entry'];
+            $this->assertArrayNotHasKey('field1', $entry);
+            $this->assertArrayNotHasKey('field3', $entry);
         } finally {
             $this->getService(CustomTablesServiceInterface::class)->delete($tableId);
         }
