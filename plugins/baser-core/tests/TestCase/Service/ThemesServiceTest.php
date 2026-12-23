@@ -145,6 +145,17 @@ class ThemesServiceTest extends \BaserCore\TestSuite\BcTestCase
             $this->assertCount($count, $rules());
             foreach($rules() as $rule) $this->assertFalse($rule->auth);
             $this->assertTrue($this->getTableLocator()->get('BaserCore.Plugins')->findByName($pluginName)->first()->status);
+
+            // 有効なのにルールが無い場合（管理者のみ利用）は、ルールを作らない
+            $permissionGroupsService = $this->getService(PermissionGroupsServiceInterface::class);
+            $permissionGroupsService->deleteByPlugin($pluginName);
+            $this->ThemesService->installThemesPlugins($theme);
+            $this->assertCount(0, $rules());
+
+            // プラグイン一覧で無効にして、ルールも削除された場合は、作り直す
+            $this->getTableLocator()->get('BaserCore.Plugins')->updateAll(['status' => false], ['name' => $pluginName]);
+            $this->ThemesService->installThemesPlugins($theme);
+            $this->assertCount($count, $rules());
         } finally {
             Plugin::getCollection()->remove($pluginName);
             (new BcFolder($themePluginsPath))->delete();
