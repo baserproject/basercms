@@ -20,6 +20,7 @@ class BaserCoreServer
     {
         return [
             PagesTool::class,
+            ContentFoldersTool::class,
         ];
     }
 

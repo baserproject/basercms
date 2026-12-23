@@ -83,6 +83,12 @@ class McpServerTest extends BcTestCase
         $this->assertContains('addPage', $names);
         $this->assertContains('editPage', $names);
         $this->assertContains('deletePage', $names);
+        // BaserCore（コンテンツフォルダ）
+        $this->assertContains('getContentFolders', $names);
+        $this->assertContains('getContentFolder', $names);
+        $this->assertContains('addContentFolder', $names);
+        $this->assertContains('editContentFolder', $names);
+        $this->assertContains('deleteContentFolder', $names);
         // BaserCore
         $this->assertContains('serverInfo', $names);
     }
@@ -202,7 +208,7 @@ class McpServerTest extends BcTestCase
     {
         $response = $this->listTools();
 
-        $this->assertCount(61, $response['result']['tools']);
+        $this->assertCount(66, $response['result']['tools']);
     }
 
 }
