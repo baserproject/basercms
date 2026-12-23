@@ -4,7 +4,7 @@ BgE.registerTypeModule('Ckeditor', {
 	},
 	open: function (editorDialog, type) {
 		const CKEDITOR_STYLE_SET_NAME = 'bgeditor';
-		const $editor = editorDialog.$el.find('[name="bge-ckeditor"]');
+		const $editor = $(editorDialog.el).find('[name="bge-ckeditor"]');
 		if ($editor.val() === '本文を入力してください') {
 			$editor.val('');
 		}

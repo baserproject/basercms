@@ -122,13 +122,13 @@ foreach($addonDir as $path) {
                 <label>
                     <span>開始日時</span>
                     <input data-bge-block-option-scheduled-publishing="publish-date" size="12" maxlength="10" type="text" class="bca-textbox__input">
-                    <input data-bge-block-option-scheduled-publishing="publish-time" size="8" maxlength="8" type="text" class="ui-timepicker-input bca-textbox__input">
+                    <input data-bge-block-option-scheduled-publishing="publish-time" size="8" maxlength="8" type="text" class="bca-textbox__input">
                 </label>
                 <span>〜</span>
                 <label>
                     <span>終了日時</span>
                     <input data-bge-block-option-scheduled-publishing="unpublish-date" size="12" maxlength="10" type="text" class="bca-textbox__input">
-                    <input data-bge-block-option-scheduled-publishing="unpublish-time" size="8" maxlength="8" type="text" class="ui-timepicker-input bca-textbox__input">
+                    <input data-bge-block-option-scheduled-publishing="unpublish-time" size="8" maxlength="8" type="text" class="bca-textbox__input">
                 </label>
                 <small>時間は設定しない場合「AM0:00」扱いになります。</small>
             </fieldset>

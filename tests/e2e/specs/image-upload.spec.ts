@@ -172,4 +172,6 @@ test('トークンを取得できないときは、アップロードの要求�
 	await page.waitForTimeout(1000);
 	expect(sent).toBe(false);
 	expect(await listedImages(page)).toEqual(before);
+	// 取得に失敗したあとも、保存ボタンなどの $.bcToken.check() が待ち続けないよう、取得中の状態が戻っている
+	expect(await page.evaluate(() => (window as any).$.bcToken.requesting)).toBe(false);
 });

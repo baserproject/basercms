@@ -4,9 +4,9 @@ BgE.registerTypeModule('Table', {
 		if (!data) {
 			return;
 		}
-		const $base = editorDialog.$el.find('[data-bge-table-base]');
+		const $base = $(editorDialog.el).find('[data-bge-table-base]');
 		const $baseRow = $base.find('tr');
-		const $input = editorDialog.$el.find('[data-bge-table-input]');
+		const $input = $(editorDialog.el).find('[data-bge-table-input]');
 		const $inputBody = $input.find('tbody');
 		let i = 0;
 		for (const key of Object.keys(data)) {
@@ -105,8 +105,8 @@ BgE.registerTypeModule('Table', {
 		// 追加ボタンクリック時イベント
 		addRow: (e, editorDialog, type, module) => {
 			const $this = $(e.target);
-			const $baseTbl = editorDialog.$el.find('[data-bge-table-base]');
-			const nextRowNum = editorDialog.$el.find('[data-bge-table-input] tr').length;
+			const $baseTbl = $(editorDialog.el).find('[data-bge-table-base]');
+			const nextRowNum = $(editorDialog.el).find('[data-bge-table-input] tr').length;
 			$baseTbl.find('th [data-bge-title]').attr('name', 'bge-th-' + nextRowNum);
 			$baseTbl.find('td [data-bge-text]').attr('name', 'bge-td-' + nextRowNum);
 			$this.parents('tr').after($baseTbl.find('tbody').html());
@@ -119,7 +119,7 @@ BgE.registerTypeModule('Table', {
 		// 削除ボタンクリック時イベント
 		removeRow: (e, editorDialog, type, module) => {
 			if (confirm('削除します。よろしいですか？')) {
-				if (editorDialog.$el.find('[data-bge-table-input] tr').length === 1) {
+				if ($(editorDialog.el).find('[data-bge-table-input] tr').length === 1) {
 					alert('全て削除する場合はブロック要素を削除してください');
 					return false;
 				}
@@ -158,7 +158,7 @@ BgE.registerTypeModule('Table', {
 		},
 		// 入力エリアのnameを再構築する
 		refreshRow: (_, editorDialog) => {
-			const $targetTable = editorDialog.$el.find('[data-bge-table-input]');
+			const $targetTable = $(editorDialog.el).find('[data-bge-table-input]');
 			$targetTable.find('tr').each((i, el) => {
 				$(el).find('th [data-bge-title]').attr('name', `bge-th-${i}`);
 				$(el).find('td [data-bge-text]').attr('name', `bge-td-${i}`);
