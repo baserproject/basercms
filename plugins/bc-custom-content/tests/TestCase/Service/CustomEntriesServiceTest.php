@@ -444,6 +444,35 @@ class CustomEntriesServiceTest extends BcTestCase
     }
 
     /**
+     * test createIndexConditions 公開年で絞り込めること
+     *
+     * 年の取り出し方はデータベースによって違うため、SQLの文字列ではなく取得した結果で確認する
+     */
+    public function test_createIndexConditions_publishedYear()
+    {
+        $this->getService(CustomTablesServiceInterface::class)->create([
+            'id' => 1,
+            'name' => 'recruit_categories',
+            'title' => '求人情報',
+            'type' => '1',
+            'display_field' => 'title',
+            'has_child' => 0
+        ]);
+        $this->CustomEntriesService->setup(1);
+        $this->loadFixtureScenario(CustomEntriesScenario::class);
+
+        // URLから渡される年は文字列になる
+        foreach([['2023', [1]], ['2025', [2, 3]], ['2024', []], ['abc', []], [2023, [1]]] as [$year, $expected]) {
+            $query = $this->CustomEntriesService->CustomEntries->find()->orderBy(['CustomEntries.id']);
+            $result = $this->CustomEntriesService->createIndexConditions($query, ['publishedYear' => $year]);
+            $this->assertEquals($expected, $result->all()->extract('id')->toList(), $year . '年');
+        }
+
+        // 不要なテーブルを削除
+        $this->getService(BcDatabaseServiceInterface::class)->dropTable('custom_entry_1_recruit_categories');
+    }
+
+    /**
      * test createIndexConditions マルチチェックボックス系フィールドでOR検索設定が効くこと
      *
      * @return void
