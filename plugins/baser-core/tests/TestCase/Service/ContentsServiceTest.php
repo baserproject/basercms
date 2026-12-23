@@ -1296,4 +1296,32 @@ class ContentsServiceTest extends BcTestCase
         $this->assertEquals($count, $this->ContentsService->getIndex(['folder_id' => 99999])->count());
     }
 
+    /**
+     * test saveSearchIndex
+     * フォルダを公開しても、中の非公開コンテンツの検索インデックスは非公開のままにする
+     */
+    public function testSaveSearchIndex_keepsChildStatus(): void
+    {
+        SiteFactory::make(['id' => 1])->persist();
+        $default = ['plugin' => 'BaserCore', 'site_id' => 1, 'alias_id' => null, 'site_root' => false, 'exclude_search' => false,
+            'self_publish_begin' => null, 'self_publish_end' => null, 'publish_begin' => null, 'publish_end' => null];
+        ContentFactory::make(['id' => 1, 'type' => 'ContentFolder', 'entity_id' => 1, 'parent_id' => null, 'lft' => 1, 'rght' => 6,
+            'name' => 'folder', 'title' => 'フォルダ', 'status' => false, 'self_status' => false] + $default)->persist();
+        ContentFactory::make(['id' => 2, 'type' => 'Page', 'entity_id' => 2, 'parent_id' => 1, 'lft' => 2, 'rght' => 3,
+            'name' => 'public', 'title' => '公開', 'status' => false, 'self_status' => true] + $default)->persist();
+        ContentFactory::make(['id' => 3, 'type' => 'Page', 'entity_id' => 3, 'parent_id' => 1, 'lft' => 4, 'rght' => 5,
+            'name' => 'private', 'title' => '非公開', 'status' => false, 'self_status' => false] + $default)->persist();
+        PageFactory::make([['id' => 2, 'contents' => 'a'], ['id' => 3, 'contents' => 'b']])->persist();
+        $status = fn($contentId) => $this->getTableLocator()->get('BcSearchIndex.SearchIndexes')->find()
+            ->where(['content_id' => $contentId])->firstOrFail()->status;
+
+        $this->ContentsService->publish(1);
+        $this->assertTrue($status(2));
+        $this->assertFalse($status(3));
+
+        $this->ContentsService->unpublish(1);
+        $this->assertFalse($status(2));
+        $this->assertFalse($status(3));
+    }
+
 }
