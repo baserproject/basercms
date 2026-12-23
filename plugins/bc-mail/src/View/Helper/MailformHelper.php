@@ -138,7 +138,13 @@ class MailformHelper extends BcFreezeHelper
                 } elseif (!$address2) {
                     $address2 = $address1;
                 }
-                $attributes['onKeyUp'] = "AjaxZip3.zip2addr(this,'','{$address1}','{$address2}')";
+                // 選択リストの値を JavaScript の文字列として埋め込むため、引用符などをエスケープする
+                $jsonFlags = JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE;
+                $attributes['onKeyUp'] = sprintf(
+                    "AjaxZip3.zip2addr(this,'',%s,%s)",
+                    json_encode((string)$address1, $jsonFlags),
+                    json_encode((string)$address2, $jsonFlags)
+                );
                 unset($attributes['type']);
                 $out = $this->BcBaser->js('vendor/ajaxzip3', false) .
                     $this->text($fieldName, array_merge($attributes, [
