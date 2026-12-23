@@ -19,6 +19,7 @@ use BaserCore\Service\PluginsServiceInterface;
 use BaserCore\Service\SiteConfigsServiceInterface;
 use BaserCore\Service\ThemesService;
 use BaserCore\Service\ThemesServiceInterface;
+use BaserCore\Test\Factory\PermissionFactory;
 use BaserCore\Test\Factory\SiteConfigFactory;
 use BaserCore\Test\Factory\SiteFactory;
 use BaserCore\Test\Factory\UsersUserGroupFactory;
@@ -31,6 +32,7 @@ use BaserCore\Utility\BcFolder;
 use BaserCore\Utility\BcSiteConfig;
 use BaserCore\Utility\BcUtil;
 use Cake\Core\Configure;
+use Cake\Core\Plugin;
 use Cake\ORM\TableRegistry;
 use Cake\Routing\Router;
 use Cake\TestSuite\IntegrationTestTrait;
@@ -96,6 +98,55 @@ class ThemesServiceTest extends \BaserCore\TestSuite\BcTestCase
         try {
             $this->ThemesService->installThemesPlugins($theme);
         } finally {
+            (new BcFolder($themePluginsPath))->delete();
+            Configure::write('App.paths.plugins', $pathsBackup);
+        }
+    }
+
+    /**
+     * test installThemesPlugins - 登録済みのプラグインはアクセスルールを作り直さない
+     */
+    public function testInstallThemesPlugins_registeredPlugin()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $theme = 'BcFront';
+        $pluginName = 'BcThemeBundledRuleSample';
+        $url = '/baser/admin/bc-theme-bundled-rule-sample/samples/*';
+        $themePluginsPath = BcUtil::getPluginPath($theme) . 'plugins' . DS;
+        $pluginPath = $themePluginsPath . $pluginName . DS;
+        (new BcFolder($pluginPath . 'src'))->create();
+        (new BcFolder($pluginPath . 'config'))->create();
+        file_put_contents(
+            $pluginPath . 'src' . DS . $pluginName . 'Plugin.php',
+            "<?php\nnamespace {$pluginName};\nclass {$pluginName}Plugin extends \\BaserCore\\BcPlugin {}\n"
+        );
+        $permission = ['permission' => ['BundledRuleSampleAdmin' => [
+            'title' => 'テーマ付属プラグインのルール',
+            'plugin' => $pluginName,
+            'type' => 'Admin',
+            'items' => ['Index' => ['title' => '一覧', 'url' => $url, 'method' => 'GET', 'auth' => true]]
+        ]]];
+        file_put_contents($pluginPath . 'config' . DS . 'permission.php', '<?php return ' . var_export($permission, true) . ';');
+        $pathsBackup = Configure::read('App.paths.plugins');
+        $rules = fn() => PermissionFactory::find()->where(['url' => $url])->all()->toList();
+
+        try {
+            // 初回は権限定義のとおりに、ユーザーグループごとのルールを作る
+            $this->ThemesService->installThemesPlugins($theme);
+            $count = count($rules());
+            $this->assertGreaterThan(0, $count);
+
+            // 管理者がルールを拒否に変え、テーマの変更でプラグインが無効になった状態
+            $this->getTableLocator()->get('BaserCore.Permissions')->updateAll(['auth' => false], ['url' => $url]);
+            $this->getTableLocator()->get('BaserCore.Plugins')->updateAll(['status' => false], ['name' => $pluginName]);
+
+            // 2回目はプラグインを有効に戻すだけで、ルールは増えず、変更した設定も残る
+            $this->ThemesService->installThemesPlugins($theme);
+            $this->assertCount($count, $rules());
+            foreach($rules() as $rule) $this->assertFalse($rule->auth);
+            $this->assertTrue($this->getTableLocator()->get('BaserCore.Plugins')->findByName($pluginName)->first()->status);
+        } finally {
+            Plugin::getCollection()->remove($pluginName);
             (new BcFolder($themePluginsPath))->delete();
             Configure::write('App.paths.plugins', $pathsBackup);
         }

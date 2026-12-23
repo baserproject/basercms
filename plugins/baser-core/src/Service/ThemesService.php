@@ -303,7 +303,10 @@ class ThemesService implements ThemesServiceInterface
         // テーマ梱包のプラグインをインストール
         // 利用者が選択していないため、権限定義のないプラグインにはフルアクセスを作らない（管理ユーザーのみ利用）
         foreach($plugins as $plugin) {
+            $registered = TableRegistry::getTableLocator()->get('BaserCore.Plugins')->exists(['name' => $plugin]);
             $pluginsService->install($plugin, false);
+            // 登録済みのプラグインはアクセスルールを作り直さない（ルールの重複と、変更済みの設定の上書きを防ぐ）
+            if ($registered) continue;
             $permissionGroupsService->buildByPlugin($plugin, false);
         }
     }
