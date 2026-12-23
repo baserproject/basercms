@@ -242,7 +242,7 @@
         <td class="col-input bca-form-table__input">
           <?php echo $this->BcAdminForm->control('ssl_on', ['type' => 'checkbox', 'label' => __d('baser_core', '利用する')]) ?>
           <i class="bca-icon--question-circle bca-help"></i>
-          <div class="bca-helptext"><?php echo __d('baser_core', '管理者ページでSSLを利用する場合は、事前にSSLの申込、設定が必要です。また、SSL通信で利用するURLをシステム設定で指定している必要があります。') ?></div>
+          <div class="bca-helptext"><?php echo __d('baser_core', '管理者ページでSSLを利用する場合は、事前にSSLの申込、設定が必要です。また、SSL通信で利用するURLをシステム設定で指定している必要があります。') ?><br><?php echo __d('baser_core', 'リバースプロキシやCDNでSSLを終端している場合は、.envのTRUST_PROXYをtrueにしてください。設定しないと、httpsへの転送が繰り返されます。') ?></div>
           <?php echo $this->BcAdminForm->error('ssl_on',
             __d('baser_core', 'SSL通信を利用するには、{0} で、事前にSSL通信用のWebサイトURLを指定してください。',
             $this->BcBaser->getLink(

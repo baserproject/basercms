@@ -164,6 +164,59 @@ class BcContentsRouteTest extends BcTestCase
         $this->assertEquals($expects, $result);
     }
 
+    /**
+     * Router::parse
+     *
+     * ログインしていないときにプレビューのURLを開いても、ルーティングでは止めない
+     * （preview・status は AppController::restrictNonPublicAccess() で外し、公開データとして扱う）
+     */
+    public function testParse_previewNotLoggedIn()
+    {
+        $this->loadFixtureScenario(ContentBcContentsRouteScenario::class);
+        $this->loadFixtureScenario(SiteBcContentsRouteScenario::class);
+        foreach (['/?preview=default', '/?force=1'] as $url) {
+            $result = Router::parseRequest($this->getRequest($url));
+            $this->assertSame('Pages', $result['controller'], $url);
+        }
+    }
+
+    /**
+     * Router::parse
+     *
+     * 同じリクエストの中では、コンテンツが見つからなかった URL を検索し直さない
+     * （プラグインごとの BcContentsRoute が、同じ検索をルートの数だけ繰り返さない）
+     * 別のリクエストでは検索し直す
+     */
+    public function testParse_notFoundUrlIsNotSearchedAgainInSameRequest()
+    {
+        $this->loadFixtureScenario(ContentBcContentsRouteScenario::class);
+        $this->loadFixtureScenario(SiteBcContentsRouteScenario::class);
+        $request = $this->getRequest('/added-later');
+        Router::setRequest($request);
+        $this->assertNull((new BcContentsRoute('/*', [], []))->parse('/added-later', 'GET'));
+
+        // 見つからなかったあとにコンテンツを足しても、同じリクエストでは検索し直さない
+        ContentFactory::make([
+            'name' => 'added-later',
+            'plugin' => 'BaserCore',
+            'type' => 'Page',
+            'entity_id' => 99,
+            'url' => '/added-later',
+            'site_id' => 1,
+            'parent_id' => 1,
+            'status' => 1,
+            'self_status' => 1,
+            'deleted_date' => null,
+        ])->persist();
+        $this->assertNull((new BcContentsRoute('/{controller}/index', [], []))->parse('/added-later', 'GET'));
+
+        // 別のリクエストでは検索し直す
+        Router::setRequest($this->getRequest('/added-later'));
+        $result = (new BcContentsRoute('/*', [], []))->parse('/added-later', 'GET');
+        $this->assertSame('Pages', $result['controller']);
+        $this->assertSame(99, $result['entityId']);
+    }
+
     public static function routerParseDataProvider()
     {
         return [

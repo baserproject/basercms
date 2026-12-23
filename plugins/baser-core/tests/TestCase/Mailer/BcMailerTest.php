@@ -43,7 +43,7 @@ class BcMailerTest extends BcTestCase
         SiteConfigFactory::make(['name' => 'smtp_host', 'value' => '3306'])->persist();
         SiteConfigFactory::make(['name' => 'smtp_user', 'value' => 'gmail.com'])->persist();
         SiteConfigFactory::make(['name' => 'smtp_password', 'value' => '123456'])->persist();
-        SiteFactory::make(['id' => '1', 'theme' => 'BcFront', 'status' => true])->persist();
+        SiteFactory::make(['id' => '1', 'theme' => 'BcFront', 'status' => true, 'title' => 'テストサイト'])->persist();
         ContentFactory::make(['id' => 1, 'plugin' => 'BcMail', 'type' => 'MailContent', 'entity_id' => 1, 'url' => '/contact/', 'site_id' => 1, 'lft' => 1, 'rght' => 2])->persist();
         Router::setRequest($this->getRequest('/contact/'));
         $this->BcMailer = new BcMailer();
@@ -65,7 +65,12 @@ class BcMailerTest extends BcTestCase
     public function test__construct()
     {
         $this->assertEquals('BcFront', $this->BcMailer->viewBuilder()->getTheme());
-        $this->assertEquals(['basertest@example.com' => 'basertest@example.com'], $this->BcMailer->getFrom());
+        // 差出人の名前は、現在のサイトのタイトル
+        $this->assertEquals(['basertest@example.com' => 'テストサイト'], $this->BcMailer->getFrom());
+        // formal_name があればそちらを使う（4系から移したサイト）
+        SiteConfigFactory::make(['name' => 'formal_name', 'value' => '正式名称'])->persist();
+        $this->getService(SiteConfigsServiceInterface::class)->clearCache();
+        $this->assertEquals(['basertest@example.com' => '正式名称'], (new BcMailer())->getFrom());
     }
 
     /**

@@ -147,7 +147,7 @@ class ThemesController extends BcAdminAppController
             $service->delete($theme);
             $this->BcMessage->setInfo(__d('baser_core', 'テーマ「{0}」を削除しました。', $theme));
         } catch (BcException $e) {
-            $this->BcMessage->setError(__d('baser_core', 'テーマフォルダのアクセス権限を見直してください。') . $e->getMessage());
+            $this->BcMessage->setError($e->getMessage());
         }
         $this->redirect(['action' => 'index']);
     }

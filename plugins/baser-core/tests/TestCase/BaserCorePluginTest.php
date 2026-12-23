@@ -32,6 +32,7 @@ use Cake\Http\Middleware\CsrfProtectionMiddleware;
 use Cake\Http\MiddlewareQueue;
 use Cake\Routing\Middleware\RoutingMiddleware;
 use Cake\Routing\Router;
+use Cake\Utility\Security;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
 use BaserCore\Command\ComposerCommand;
 use BaserCore\Command\CreateReleaseCommand;
@@ -218,6 +219,22 @@ return [];
             $this->assertNotEmpty($service->identifiers()->get($identifiers));
         }
     }
+    /**
+     * test setupJwtAuth
+     *
+     * JWT の検証は、Jwt.algorithm の方式で行う（HS256 のときはソルトを鍵にする）
+     */
+    public function test_setupJwtAuth_algorithm(): void
+    {
+        foreach (['RS256', 'HS256'] as $algorithm) {
+            Configure::write('Jwt.algorithm', $algorithm);
+            $service = $this->Plugin->getAuthenticationService($this->getRequest()->withParam('prefix', 'Api/Admin'));
+            $this->assertSame($algorithm, $service->authenticators()->get('Jwt')->getConfig('algorithm'));
+        }
+        $this->assertSame(Security::getSalt(), $service->authenticators()->get('Jwt')->getConfig('secretKey'));
+        Configure::write('Jwt.algorithm', 'RS256');
+    }
+
     public static function getAuthenticationServiceDataProvider()
     {
         return [

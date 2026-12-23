@@ -700,6 +700,8 @@ class BcValidation extends Validation
             if (!$node->hasAttributes()) continue;
             foreach ($node->attributes as $attr) {
                 $name = strtolower($attr->name);
+                // BurgerEditor が出力する空の id（id=""）は HTMLPurifier が削除するが無害なため、比較の対象にしない
+                if ($name === 'id' && trim($attr->value) === '') continue;
                 $attributes[$name] = true;
                 if (in_array($name, $uriAttributes, true)
                     && preg_match('/^\s*([a-z0-9.+\-]+)\s*:/i', $attr->value, $m)) {
