@@ -247,6 +247,20 @@ $this->BcBaser->js('BcBlog.admin/blog_posts/form.bundle', false, [
         ]) ?>
       </td>
     </tr>
+    <?php if ($blogContent->pinned_post_enabled): ?>
+    <tr>
+      <th class="col-head bca-form-table__label">
+        <?php echo $this->BcAdminForm->label('pinned', __d('baser_core', '先頭固定')) ?>
+      </th>
+      <td class="col-input bca-form-table__input">
+        <?php echo $this->BcAdminForm->control('pinned', [
+          'type' => 'checkbox',
+          'label' => __d('baser_core', 'この記事を一覧の先頭に固定する')
+        ]) ?>
+        <?php echo $this->BcAdminForm->error('pinned') ?>
+      </td>
+    </tr>
+    <?php endif ?>
     <tr>
       <th
         class="col-head bca-form-table__label">

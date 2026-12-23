@@ -59,7 +59,8 @@ class BlogContentsTool extends BaseMcpTool
                         'eyeCatchSizeMobileThumbWidth' => ['type' => 'number', 'description' => 'アイキャッチサムネイル幅（モバイル）（省略時はシステムデフォルト値）'],
                         'eyeCatchSizeMobileThumbHeight' => ['type' => 'number', 'description' => 'アイキャッチサムネイル高さ（モバイル）（省略時はシステムデフォルト値）'],
                         'useContent' => ['type' => 'boolean', 'description' => '概要入力欄を使用するか（省略時はfalse）'],
-                        'widgetArea' => ['type' => 'number', 'description' => 'ウィジェットエリアID（省略時はシステムデフォルト値）']
+                        'widgetArea' => ['type' => 'number', 'description' => 'ウィジェットエリアID（省略時はシステムデフォルト値）'],
+                        'pinnedPostEnabled' => ['type' => 'boolean', 'description' => '記事の先頭固定を利用するか（省略時はfalse）']
                     ],
                     'required' => ['name', 'title']
                 ]
@@ -99,7 +100,8 @@ class BlogContentsTool extends BaseMcpTool
                         'eyeCatchSizeMobileThumbWidth' => ['type' => 'number', 'description' => 'アイキャッチサムネイル幅（モバイル）'],
                         'eyeCatchSizeMobileThumbHeight' => ['type' => 'number', 'description' => 'アイキャッチサムネイル高さ（モバイル）'],
                         'useContent' => ['type' => 'boolean', 'description' => '概要入力欄を使用するか'],
-                        'widgetArea' => ['type' => 'number', 'description' => 'ウィジェットエリアID']
+                        'widgetArea' => ['type' => 'number', 'description' => 'ウィジェットエリアID'],
+                        'pinnedPostEnabled' => ['type' => 'boolean', 'description' => '記事の先頭固定を利用するか']
                     ],
                     'required' => ['id']
                 ]
@@ -207,7 +209,8 @@ class BlogContentsTool extends BaseMcpTool
         ?int $eyeCatchSizeMobileThumbHeight = null,
         ?bool $useContent = false,
         ?int $widgetArea = null,
-        ?int $loginUserId = null
+        ?int $loginUserId = null,
+        ?bool $pinnedPostEnabled = false
     ): array
     {
         // 認証済みの操作者はリクエストのコンテキストから解決する
@@ -217,7 +220,7 @@ class BlogContentsTool extends BaseMcpTool
             $publishBegin, $publishEnd, $excludeSearch, $excludeMenu, $blankLink, $template, $listCount,
             $listDirection, $feedCount, $commentUse, $commentApprove, $tagUse, $eyeCatchSizeThumbWidth,
             $eyeCatchSizeThumbHeight, $eyeCatchSizeMobileThumbWidth, $eyeCatchSizeMobileThumbHeight,
-            $useContent, $widgetArea, $loginUserId
+            $useContent, $widgetArea, $pinnedPostEnabled, $loginUserId
         ) {
             $blogContentsService = $this->getService(BlogContentsServiceInterface::class);
 
@@ -256,7 +259,8 @@ class BlogContentsTool extends BaseMcpTool
                 'eye_catch_size_mobile_thumb_width' => $eyeCatchSizeMobileThumbWidth ?? Configure::read('BcBlog.eye_catch_size_mobile_thumb_width'),
                 'eye_catch_size_mobile_thumb_height' => $eyeCatchSizeMobileThumbHeight ?? Configure::read('BcBlog.eye_catch_size_mobile_thumb_height'),
                 'use_content' => $useContent,
-                'widget_area' => $widgetArea
+                'widget_area' => $widgetArea,
+                'pinned_post_enabled' => $pinnedPostEnabled
             ];
 
             // Contentデータを含めた統合データ構造
@@ -310,7 +314,8 @@ class BlogContentsTool extends BaseMcpTool
         ?int $eyeCatchSizeMobileThumbHeight = null,
         ?bool $useContent = null,
         ?int $widgetArea = null,
-        ?int $loginUserId = null
+        ?int $loginUserId = null,
+        ?bool $pinnedPostEnabled = null
     ): array
     {
         // 認証済みの操作者はリクエストのコンテキストから解決する
@@ -320,7 +325,7 @@ class BlogContentsTool extends BaseMcpTool
             $publishBegin, $publishEnd, $excludeSearch, $excludeMenu, $blankLink, $template, $listCount,
             $listDirection, $feedCount, $commentUse, $commentApprove, $tagUse, $eyeCatchSizeThumbWidth,
             $eyeCatchSizeThumbHeight, $eyeCatchSizeMobileThumbWidth, $eyeCatchSizeMobileThumbHeight,
-            $useContent, $widgetArea, $loginUserId
+            $useContent, $widgetArea, $pinnedPostEnabled, $loginUserId
         ) {
             if (empty($id)) return $this->createErrorResponse('IDは必須です');
 
@@ -346,6 +351,7 @@ class BlogContentsTool extends BaseMcpTool
             if ($eyeCatchSizeMobileThumbHeight !== null) $data['eye_catch_size_mobile_thumb_height'] = $eyeCatchSizeMobileThumbHeight;
             if ($useContent !== null) $data['use_content'] = $useContent;
             if ($widgetArea !== null) $data['widget_area'] = $widgetArea;
+            if ($pinnedPostEnabled !== null) $data['pinned_post_enabled'] = $pinnedPostEnabled;
 
             // Contentエンティティの更新データも含める（もし関連するContentフィールドが変更される場合）
             $contentData = [];

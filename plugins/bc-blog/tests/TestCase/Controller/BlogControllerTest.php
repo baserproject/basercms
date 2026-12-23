@@ -175,6 +175,149 @@ class BlogControllerTest extends BcTestCase
     }
 
     /**
+     * 先頭固定テスト用のデータを準備する
+     *
+     * @param bool $pinnedPostEnabled
+     * @param int $listCount
+     * @param array $posts 記事の配列（id, posted, pinned）
+     */
+    private function setupPinnedData(bool $pinnedPostEnabled, int $listCount, array $posts): void
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        ContentFactory::make([
+            'id' => 1,
+            'url' => '/news/',
+            'name' => 'news',
+            'site_id' => 1,
+            'status' => true,
+            'entity_id' => 1,
+            'plugin' => 'BcBlog',
+            'type' => 'BlogContent',
+            'lft' => '1',
+            'rght' => '2',
+            'layout_template' => 'default',
+        ])->persist();
+        BlogContentFactory::make([
+            'id' => 1,
+            'list_direction' => 'DESC',
+            'list_count' => $listCount,
+            'feed_count' => 10,
+            'template' => 'default',
+            'pinned_post_enabled' => $pinnedPostEnabled,
+        ])->persist();
+        BlogCategoryFactory::make([
+            'id' => 1,
+            'blog_content_id' => 1,
+            'no' => 1,
+            'name' => 'release',
+            'title' => 'release',
+            'status' => 1,
+            'lft' => 1,
+            'rght' => 2,
+        ])->persist();
+        foreach ($posts as $post) {
+            BlogPostFactory::make([
+                'id' => $post['id'],
+                'blog_content_id' => 1,
+                'blog_category_id' => 1,
+                'no' => $post['id'],
+                'user_id' => 1,
+                'name' => 'post' . $post['id'],
+                'title' => 'post' . $post['id'],
+                'posted' => $post['posted'],
+                'pinned' => $post['pinned'],
+                'status' => true,
+            ])->persist();
+        }
+    }
+
+    /**
+     * test index - 先頭固定
+     */
+    public function test_index_usePinned()
+    {
+        $posts = [
+            ['id' => 1, 'posted' => '2023-03-02 00:00:00', 'pinned' => false],
+            ['id' => 2, 'posted' => '2023-03-01 00:00:00', 'pinned' => true],
+        ];
+        $this->setupPinnedData(true, 10, $posts);
+        $this->get('/news/');
+        $this->assertResponseOk();
+        $this->assertEquals([2, 1], array_column($this->_controller->viewBuilder()->getVar('posts')->toArray(), 'id'));
+
+        // RSS
+        $this->get('/news/index.rss');
+        $this->assertResponseOk();
+        $this->assertEquals([2, 1], array_column($this->_controller->viewBuilder()->getVar('posts')->toArray(), 'id'));
+
+        // 機能が無効の場合は固定しない
+        $this->getTableLocator()->get('BcBlog.BlogContents')->updateAll(['pinned_post_enabled' => false], ['id' => 1]);
+        $this->get('/news/');
+        $this->assertEquals([1, 2], array_column($this->_controller->viewBuilder()->getVar('posts')->toArray(), 'id'));
+    }
+
+    /**
+     * test index - 先頭固定（2ページ目）
+     */
+    public function test_index_usePinned_page2()
+    {
+        $posts = [
+            ['id' => 1, 'posted' => '2023-03-01 00:00:00', 'pinned' => true],
+            ['id' => 2, 'posted' => '2023-03-02 00:00:00', 'pinned' => false],
+            ['id' => 3, 'posted' => '2023-03-03 00:00:00', 'pinned' => false],
+            ['id' => 4, 'posted' => '2023-03-04 00:00:00', 'pinned' => false],
+        ];
+        $this->setupPinnedData(true, 2, $posts);
+        $this->get('/news/');
+        $this->assertResponseOk();
+        $page1 = array_column($this->_controller->viewBuilder()->getVar('posts')->toArray(), 'id');
+        $this->assertEquals([1, 4], $page1);
+        $this->get('/news/?page=2');
+        $this->assertResponseOk();
+        $page2 = array_column($this->_controller->viewBuilder()->getVar('posts')->toArray(), 'id');
+        $this->assertEquals([3, 2], $page2);
+        $all = array_merge($page1, $page2);
+        sort($all);
+        $this->assertEquals([1, 2, 3, 4], $all);
+    }
+
+    /**
+     * test archives - 先頭固定（category / author / tag / date の各分岐）
+     *
+     * @dataProvider archivesUsePinnedDataProvider
+     */
+    public function test_archives_usePinned(string $url)
+    {
+        $posts = [
+            ['id' => 1, 'posted' => '2023-03-02 00:00:00', 'pinned' => false],
+            ['id' => 2, 'posted' => '2023-03-01 00:00:00', 'pinned' => true],
+        ];
+        $this->setupPinnedData(true, 10, $posts);
+        // tag 分岐用: 両記事に共通のタグを付ける
+        BlogTagFactory::make(['id' => 1, 'name' => 'tag1'])->persist();
+        BlogPostBlogTagFactory::make(['id' => 1, 'blog_post_id' => 1, 'blog_tag_id' => 1])->persist();
+        BlogPostBlogTagFactory::make(['id' => 2, 'blog_post_id' => 2, 'blog_tag_id' => 1])->persist();
+
+        $this->get($url);
+        $this->assertResponseOk();
+        $this->assertEquals([2, 1], array_column($this->_controller->viewBuilder()->getVar('posts')->toArray(), 'id'));
+        // クエリで上書きできない
+        $this->get($url . '?usePinned=0');
+        $this->assertResponseOk();
+        $this->assertEquals([2, 1], array_column($this->_controller->viewBuilder()->getVar('posts')->toArray(), 'id'));
+    }
+
+    public static function archivesUsePinnedDataProvider(): array
+    {
+        return [
+            'category' => ['/news/archives/category/release'],
+            'author' => ['/news/archives/author/1'],
+            'tag' => ['/news/archives/tag/tag1'],
+            'date' => ['/news/archives/date/2023/3'],
+        ];
+    }
+
+    /**
      * test archives
      */
     public function test_archives()

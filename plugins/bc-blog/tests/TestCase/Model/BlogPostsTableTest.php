@@ -613,6 +613,7 @@ class BlogPostsTableTest extends BcTestCase
             'name' => 'release',
             'title' => 'プレスリリース',
             'status' => 1,
+            'pinned' => true,
         ])->persist();
 
         //コピーメソッドを呼ぶ
@@ -621,6 +622,11 @@ class BlogPostsTableTest extends BcTestCase
         $this->assertEquals($result->name, 'release_copy');
         $this->assertEquals($result->title, 'プレスリリース_copy');
         $this->assertFalse($result->status);
+        $this->assertFalse($result->pinned);
+
+        //元の記事は pinned のまま
+        $original = $this->BlogPostsTable->get(1);
+        $this->assertTrue((bool)$original->pinned);
     }
 
     /**

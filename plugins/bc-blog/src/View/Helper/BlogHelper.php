@@ -1727,6 +1727,7 @@ class BlogHelper extends Helper
      *  - `page` : ページ数を指定（初期値 : null）
      *  - `sort` : 並び替えの基準となるフィールドを指定（初期値 : null）
      *  - `autoSetCurrentBlog` : $contentsName を指定していない場合、現在のコンテンツより自動でブログを指定する（初期値：true）
+     *  - `pinned` : true を指定すると、固定記事（固定記事機能が有効なブログのもの）を先頭に表示する。「記事の先頭固定」設定が有効なブログの記事のみ固定記事として扱う。`direction` が `RANDOM` の場合は無効（初期値 : false）
      *  - `data` : エレメントに渡したい変数（初期値 : array）
      *  - `return` : 出力結果を echo せずに返す場合に true を指定（初期値 : false）
      * @return void|string
@@ -1804,8 +1805,15 @@ class BlogHelper extends Helper
         $options = array_merge([
             'preview' => false,
             'page' => 1,
-            'limit' => $num
+            'limit' => $num,
+            'pinned' => false,
         ], $options);
+
+        // pinned は usePinned に詰め替える（usePinned が直接渡された場合はそちらを優先）
+        if (!isset($options['usePinned'])) {
+            $options['usePinned'] = (bool)$options['pinned'];
+        }
+        unset($options['pinned']);
 
         if ($options['preview'] === false) {
             $options['status'] = 'publish';
