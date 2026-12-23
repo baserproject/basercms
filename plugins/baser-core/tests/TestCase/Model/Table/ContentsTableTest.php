@@ -31,6 +31,7 @@ use BaserCore\Test\Scenario\SmallSetContentsScenario;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
 use ReflectionClass;
 use Cake\I18n\FrozenTime;
+use Cake\ORM\Exception\PersistenceFailedException;
 use Cake\Routing\Router;
 use Cake\Validation\Validator;
 use BaserCore\Model\Entity\Content;
@@ -229,28 +230,88 @@ class ContentsTableTest extends BcTestCase
 
     /**
      * サイト設定にて、エイリアスを利用してメインサイトと自動連携するオプションを利用時に、
-     * 関連するサブサイトで、関連コンテンツを作成する際、同階層に重複名称のコンテンツがないか確認する
+     * 関連するサブサイトで、関連コンテンツを作成する際、URL が重複するコンテンツがないか確認する
      *
      *    - 新規の際は、存在するだけでエラー
-     *    - 編集の際は、main_site_content_id が自身のIDでない、alias_id が自身のIDでない場合エラー
-     *
-     * @dataProvider duplicateRelatedSiteContentDataProvider
+     *    - 編集の際は、名前か親フォルダを変えるときだけ確認し、
+     *      alias_id と main_site_content_id のどちらも自身のIDでない場合エラー
+     *    - フォルダ同士はそのまま連携するため、エラーとしない
      */
-    public function testDuplicateRelatedSiteContent($data, $expected)
+    public function testDuplicateRelatedSiteContent()
     {
-        $this->markTestIncomplete('こちらのテストはまだ未確認です');
-        $this->Content->set(['Content' => $data]);
-        $this->assertEquals($expected, $this->Content->duplicateRelatedSiteContent(['name' => $data['name']]));
+        [$siteId, $siteRootId] = $this->setUpRelatedSubSiteWithTrash();
+        // メインサイトの /foo/ と /linked は、サブサイトにも /s/foo/ とエイリアス /s/linked ができる
+        $folderId = $this->createContentInNewRequest('ContentFolder', 'foo', 1, 1);
+        $linkedId = $this->createContentInNewRequest('Page', 'linked', 1, 1);
+        // サブサイト独自のページ /s/own・/s/foo/own を作る
+        $this->createContentInNewRequest('Page', 'own', $siteRootId, $siteId);
+        $this->newRequest();
+        $subFolder = $this->getTableLocator()->get('BaserCore.Contents')->find()
+            ->where(['site_id' => $siteId, 'main_site_content_id' => $folderId])
+            ->firstOrFail();
+        $this->createContentInNewRequest('Page', 'own', $subFolder->id, $siteId);
+        // メインサイトの /moved と、サブサイト独自のページ /s/foo/moved を作る
+        $this->createContentInNewRequest('Page', 'moved', $subFolder->id, $siteId);
+        $this->createContentInNewRequest('Page', 'moved', 1, 1);
+
+        $this->newRequest();
+        $contentsTable = $this->getTableLocator()->get('BaserCore.Contents');
+        $check = function(string $name, array $data) use ($contentsTable) {
+            $data += ['name' => $name, 'site_id' => 1, 'parent_id' => 1, 'plugin' => 'BaserCore', 'type' => 'Page'];
+            return $contentsTable->duplicateRelatedSiteContent($name, ['data' => $data]);
+        };
+        // 新規
+        $this->assertTrue($check('hoge', []));
+        $this->assertFalse($check('own', []));
+        $this->assertFalse($check('linked', []));
+        $this->assertFalse($check('own', ['parent_id' => $folderId]));
+        // 編集（自身と連携しているコンテンツはエラーとしない）
+        $this->assertTrue($check('linked', ['id' => $linkedId]));
+        $this->assertFalse($check('own', ['id' => $linkedId]));
+        // 編集（親フォルダだけを変える場合）
+        $movedId = $contentsTable->find()->where(['site_id' => 1, 'name' => 'moved'])->firstOrFail()->id;
+        $this->assertTrue($check('moved', ['id' => $movedId]));
+        $this->assertFalse($check('moved', ['id' => $movedId, 'parent_id' => $folderId]));
+        // 編集（名前だけを更新する場合は、保存済みの値で確認する）
+        $this->assertFalse($contentsTable->duplicateRelatedSiteContent('own', ['data' => ['id' => $linkedId, 'name' => 'own']]));
+        // フォルダ同士は連携するため、エラーとしない
+        $this->assertTrue($check('foo', ['type' => 'ContentFolder']));
+        // URL の末尾の / が異なる場合は、連携時に作成・更新が見送られるため、エラーとしない
+        $this->assertTrue($check('own', ['type' => 'ContentFolder']));
+        // メインサイトでない場合はエラーとしない
+        $this->assertTrue($check('own', ['site_id' => $siteId, 'parent_id' => $siteRootId]));
+
+        // 自動連携していないサイトや、非公開のサイトは確認しない
+        $sitesTable = $this->getTableLocator()->get('BaserCore.Sites');
+        $sitesTable->updateAll(['status' => false], ['id' => $siteId]);
+        $this->assertTrue($check('own', []));
+        $sitesTable->updateAll(['status' => true, 'relate_main_site' => false], ['id' => $siteId]);
+        $this->assertTrue($check('own', []));
     }
 
-    public static function duplicateRelatedSiteContentDataProvider()
+    /**
+     * 連携しているサブサイトに同じ URL のページがある場合、メインサイトのページのスラッグを変えられず、
+     * サブサイトのページもメインサイトに連携されない
+     */
+    public function testDuplicateRelatedSiteContent_onUpdate()
     {
-        return [
-            [['id' => null, 'name' => 'hoge', 'parent_id' => 5, 'site_id' => 1], true],        // 新規・存在しない
-            [['id' => null, 'name' => 'index', 'parent_id' => 1, 'site_id' => 1], false],        // 新規・存在する（alias_id / main_site_content_id あり）
-            [['id' => 4, 'name' => 'index', 'parent_id' => 1, 'site_id' => 1], true],        // 既存・存在する（alias_id / main_site_content_id あり）
-            [['id' => null, 'name' => null, 'parent_id' => null, 'site_id' => 6], true],    // メインサイトでない場合はエラーとしない
-        ];
+        [$siteId, $siteRootId] = $this->setUpRelatedSubSiteWithTrash();
+        $subPageId = $this->createContentInNewRequest('Page', 'own', $siteRootId, $siteId);
+        $pageId = $this->createContentInNewRequest('Page', 'about', 1, 1);
+
+        try {
+            $this->updateContentInNewRequest($pageId, ['name' => 'own']);
+            $this->fail('入力エラーになりませんでした。');
+        } catch (PersistenceFailedException $e) {
+            $this->assertArrayHasKey('duplicateRelatedSiteContent', $e->getEntity()->getError('name'));
+        }
+
+        $this->newRequest();
+        $contentsTable = $this->getTableLocator()->get('BaserCore.Contents');
+        $this->assertEquals('/about', $contentsTable->get($pageId)->url);
+        $subPage = $contentsTable->get($subPageId);
+        $this->assertEquals('/s/own', $subPage->url);
+        $this->assertNull($subPage->main_site_content_id);
     }
 
     /**
