@@ -74,6 +74,9 @@ class McpServerTest extends BcTestCase
         $this->assertContains('addCustomField', $names);
         $this->assertContains('addCustomEntry', $names);
         $this->assertContains('addCustomLink', $names);
+        // BcMail
+        $this->assertContains('addMailContent', $names);
+        $this->assertContains('addMailField', $names);
         // BaserCore（固定ページ）
         $this->assertContains('getPages', $names);
         $this->assertContains('getPage', $names);
@@ -199,7 +202,7 @@ class McpServerTest extends BcTestCase
     {
         $response = $this->listTools();
 
-        $this->assertCount(51, $response['result']['tools']);
+        $this->assertCount(61, $response['result']['tools']);
     }
 
 }

@@ -8,6 +8,7 @@ baserCMS用のMCP（Model Context Protocol）サーバープラグインです�
 - 固定ページの作成、取得、編集、削除
 - ブログ関連データの作成、取得、編集、削除
 - カスタムコンテンツ関連データの作成、取得、編集、削除
+- メールフォームと入力項目の作成、取得、編集、削除
 - サーバー情報の取得
 - HTTP トランスポートサポート
 
@@ -275,6 +276,14 @@ NODE_TLS_REJECT_UNAUTHORIZED=0 \
 - `getCustomTables` / `getCustomTable` / `addCustomTable` / `editCustomTable` / `deleteCustomTable`: カスタムテーブル
 - `getCustomLinks` / `getCustomLink` / `addCustomLink` / `editCustomLink` / `deleteCustomLink`: カスタムリンク
 
+### メールフォーム関連
+
+- `getMailContents` / `getMailContent` / `addMailContent` / `editMailContent` / `deleteMailContent`: メールフォーム
+- `getMailFields` / `getMailField` / `addMailField` / `editMailField` / `deleteMailField`: メールフォームの入力項目
+
+`addMailContent` は、`fields` に入力項目を渡すと、フォームと入力項目をまとめて作成します。
+受信メールの閲覧には対応していません。
+
 ### システム情報
 
 - `serverInfo`: サーバー情報を取得
@@ -292,6 +301,12 @@ NODE_TLS_REJECT_UNAUTHORIZED=0 \
 ```
 カスタムコンテンツを使って、「家具紹介」のコンテンツを作って
 「家具紹介」に「カジュアルデスク」というタイトルでエントリーを追加して
+```
+
+### メールフォームの追加
+
+```
+「お問い合わせ」というフォームを作って。項目はお名前、メールアドレス、お問い合わせ内容で、すべて必須にして
 ```
 
 ## 権限について
