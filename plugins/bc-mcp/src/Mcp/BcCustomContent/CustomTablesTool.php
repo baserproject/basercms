@@ -8,6 +8,7 @@ use BcCustomContent\Service\CustomFieldsServiceInterface;
 use BcCustomContent\Service\CustomTablesService;
 use BcCustomContent\Service\CustomTablesServiceInterface;
 use BcMcp\Mcp\BaseMcpTool;
+use Cake\ORM\TableRegistry;
 
 /**
  * カスタムテーブルツールクラス
@@ -62,12 +63,12 @@ class CustomTablesTool extends BaseMcpTool
                         'title' => ['type' => 'string', 'description' => 'テーブルタイトル'],
                         'name' => ['type' => 'string', 'description' => 'テーブル名（英数小文字、アンダースコアのみ）'],
                         'type' => ['type' => 'number', 'enum' => [1, 2], 'description' => 'テーブルタイプ（1:コンテンツ, 2:マスタ）'],
-                        'displayField' => ['type' => 'string', 'description' => '表示フィールド（type がコンテンツの場合に指定要、title / name / 関連付いたカスタムリンクの name から選択、初期値は title）'],
-                        'hasChild' => ['type' => 'boolean', 'description' => '子テーブルを持つかどうか（false:持たない, true:持つ）（type がマスタの場合に指定が可能。初期値は0）'],
+                        'displayField' => ['type' => 'string', 'description' => '表示フィールド（type がコンテンツの場合に指定要、title / name / 関連付いたカスタムリンクの name から選択）'],
+                        'hasChild' => ['type' => 'boolean', 'description' => '子テーブルを持つかどうか（false:持たない, true:持つ）（type がマスタの場合に指定が可能）'],
                         'customFieldNames' => [
                             'type' => 'array',
                             'items' => ['type' => 'string'],
-                            'description' => '関連付けるカスタムフィールドの名前配列'
+                            'description' => '関連付けるカスタムフィールドの名前配列。指定した内容に置き換える（省略時と空の配列は変更なし）。含まれないフィールドは関連付けが外れ、エントリーに入力済みの値も削除されるため、残すフィールドも全て指定すること'
                         ]
                     ],
                     'required' => ['id']
@@ -151,7 +152,7 @@ class CustomTablesTool extends BaseMcpTool
         ?string $name = null,
         ?int $type = 1,
         ?string $displayField = 'title',
-        ?int $hasChild = 0,
+        int|bool|null $hasChild = 0,
         ?array $customFieldNames = [],
         ?int $loginUserId = null
     ): array
@@ -266,12 +267,12 @@ class CustomTablesTool extends BaseMcpTool
      */
     public function editCustomTable(
         int $id,
-        string $title,
+        ?string $title = null,
         ?string $name = null,
-        ?int $type = 1,
-        ?string $displayField = 'title',
-        ?int $hasChild = 0,
-        ?array $customFieldNames = [],
+        ?int $type = null,
+        ?string $displayField = null,
+        int|bool|null $hasChild = null,
+        ?array $customFieldNames = null,
         ?int $loginUserId = null
     ): array
     {
@@ -280,7 +281,7 @@ class CustomTablesTool extends BaseMcpTool
         ) {
             /** @var CustomTablesService $customTablesService */
             $customTablesService = $this->getService(CustomTablesServiceInterface::class);
-            $entity = $customTablesService->get($id);
+            $entity = $customTablesService->get($id, ['contain' => ['CustomLinks']]);
 
             if (!$entity) return $this->createErrorResponse('指定されたIDのカスタムテーブルが見つかりません');
 
@@ -288,21 +289,13 @@ class CustomTablesTool extends BaseMcpTool
             if ($title !== null) $data['title'] = $title;
             if ($name !== null) $data['name'] = $name;
             if ($type !== null) $data['type'] = $type;
-            if ($displayField !== null) $data['displayField'] = $displayField;
-            if ($hasChild !== null) $data['hasChild'] = $hasChild;
+            if ($displayField !== null) $data['display_field'] = $displayField;
+            if ($hasChild !== null) $data['has_child'] = $hasChild;
+
+            // 関連フィールドを渡さないと全て削除され、エントリーに入力済みの値も失われるため、必ず渡す
+            $data['custom_links'] = $this->createEditCustomLinks($id, $customFieldNames);
 
             $result = $customTablesService->update($entity, $data);
-
-            // カスタムフィールドとの関連付けを更新
-            if ($result && !empty($customFieldNames)) {
-                // カスタムフィールドとの関連付け
-                $customLinks = $this->createCustomLinks($customFieldNames);
-                if ($customLinks) {
-                    $customTable = $result->toArray();
-                    $customTable['custom_links'] = $customLinks;
-                    $result = $customTablesService->update($result, $customTable);
-                }
-            }
 
             if ($result) {
                 return $this->createSuccessResponse(
@@ -346,6 +339,64 @@ class CustomTablesTool extends BaseMcpTool
                 return $this->createErrorResponse('カスタムテーブルの削除に失敗しました');
             }
         });
+    }
+
+    /**
+     * 編集時に保存するカスタムリンクの配列を作成
+     *
+     * フィールド名の指定がない場合は、現在のカスタムリンクを全て残す。
+     * 指定がある場合は、指定されたフィールドのものだけを残し、関連付いていないフィールドを追加する。
+     *
+     * @param int $tableId
+     * @param array|null $customFieldNames
+     * @return array
+     * @throws \Exception
+     */
+    private function createEditCustomLinks(int $tableId, ?array $customFieldNames): array
+    {
+        $customLinks = TableRegistry::getTableLocator()->get('BcCustomContent.CustomLinks')->find()
+            ->where(['CustomLinks.custom_table_id' => $tableId])
+            ->orderBy(['CustomLinks.lft' => 'ASC'])
+            ->all()
+            ->indexBy('id')
+            ->toArray();
+        $newLinks = [];
+
+        if ($customFieldNames) {
+            $customFieldNames = array_unique($customFieldNames);
+            $newLinks = array_column($this->createCustomLinks($customFieldNames), null, 'custom_field_id');
+            $notFound = array_diff($customFieldNames, array_column($newLinks, 'name'));
+            if ($notFound) {
+                throw new \Exception(sprintf(
+                    'カスタムフィールド「%s」が見つかりません。先に addCustomField で追加してください。',
+                    implode('」「', $notFound)
+                ));
+            }
+            $keepIds = [];
+            foreach($customLinks as $customLink) {
+                if (!isset($newLinks[$customLink->custom_field_id])) continue;
+                // 親のグループを外すと子も削除されるため、親も残す
+                for($link = $customLink; $link; $link = $customLinks[$link->parent_id] ?? null) {
+                    $keepIds[$link->id] = true;
+                }
+            }
+            $customLinks = array_intersect_key($customLinks, $keepIds);
+            $newLinks = array_diff_key($newLinks, array_flip(array_column($customLinks, 'custom_field_id')));
+        }
+
+        // sort は同じ階層での並び順。渡さないと並び順が変わる
+        $sorts = [];
+        $data = [];
+        foreach($customLinks as $customLink) {
+            $parentId = (int)$customLink->parent_id;
+            $sorts[$parentId] = ($sorts[$parentId] ?? 0) + 1;
+            $data[] = ['id' => $customLink->id, 'no' => $customLink->no, 'sort' => $sorts[$parentId]];
+        }
+        foreach($newLinks as $newLink) {
+            $sorts[0] = ($sorts[0] ?? 0) + 1;
+            $data[] = $newLink + ['sort' => $sorts[0]];
+        }
+        return $data;
     }
 
 }
