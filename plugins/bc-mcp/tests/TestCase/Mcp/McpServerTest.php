@@ -136,6 +136,27 @@ class McpServerTest extends BcTestCase
     }
 
     /**
+     * test 編集ツールの inputSchema に初期値が宣言されていない
+     *
+     * 接続するアプリが初期値を補って送ると、利用者が指定していない項目まで
+     * 初期値で上書きされてしまう
+     */
+    public function testEditToolsHaveNoDefaultInSchema()
+    {
+        $response = $this->listTools();
+
+        $defaults = [];
+        foreach($response['result']['tools'] as $tool) {
+            if (!str_starts_with($tool['name'], 'edit')) continue;
+            foreach($tool['inputSchema']['properties'] ?? [] as $property => $schema) {
+                if (array_key_exists('default', $schema)) $defaults[] = $tool['name'] . '.' . $property;
+            }
+        }
+
+        $this->assertSame([], $defaults, '編集ツールの inputSchema に初期値が宣言されています');
+    }
+
+    /**
      * test serverInfo が提供するトランスポートは HTTP のみ
      *
      * 認証と権限を通らない stdio 経路は提供しない

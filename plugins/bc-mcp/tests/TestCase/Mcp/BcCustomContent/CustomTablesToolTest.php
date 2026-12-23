@@ -17,6 +17,7 @@ use BcCustomContent\Service\CustomEntriesServiceInterface;
 use BcCustomContent\Service\CustomTablesServiceInterface;
 use BcCustomContent\Test\Factory\CustomFieldFactory;
 use BcCustomContent\Test\Scenario\CustomTablesScenario;
+use Cake\ORM\TableRegistry;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
 use BcMcp\Mcp\BcCustomContent\CustomTablesTool;
 
@@ -113,6 +114,61 @@ class CustomTablesToolTest extends BcTestCase
         $this->assertArrayHasKey('title', $result);
         $this->assertEquals('updated_table', $result['name']);
         $this->assertEquals('更新されたテーブル', $result['title']);
+    }
+
+    /**
+     * test editCustomTable 指定していない種別と関連フィールドを変更しない
+     */
+    public function testEditCustomTableKeepsUnspecifiedValues()
+    {
+        CustomFieldFactory::make(['name' => 'field1', 'title' => 'フィールド1', 'type' => 'BcCcText'])->persist();
+        CustomFieldFactory::make(['name' => 'field2', 'title' => 'フィールド2', 'type' => 'BcCcText'])->persist();
+        CustomFieldFactory::make(['name' => 'group1', 'title' => 'グループ1', 'type' => 'group'])->persist();
+        $table = $this->CustomTablesTool->addCustomTable(
+            name: 'keep_table',
+            title: '編集前',
+            type: 2,
+            customFieldNames: ['field1', 'group1', 'field2']
+        );
+        $customLinks = TableRegistry::getTableLocator()->get('BcCustomContent.CustomLinks');
+        $getLinks = fn() => $customLinks->find()
+            ->select(['id', 'no', 'name', 'title', 'parent_id', 'lft', 'rght', 'status'])
+            ->where(['custom_table_id' => $table['id']])
+            ->orderBy(['lft' => 'ASC'])
+            ->disableHydration()
+            ->toArray();
+        // field1 をグループの配下に移し、入れ子の関連フィールドも確認できるようにする
+        $child = $customLinks->find()->where(['custom_table_id' => $table['id'], 'name' => 'field1'])->first();
+        $group = $customLinks->find()->where(['custom_table_id' => $table['id'], 'name' => 'group1'])->first();
+        $child->parent_id = $group->id;
+        $customLinks->saveOrFail($child);
+        $before = $getLinks();
+        $this->assertCount(3, $before);
+        $this->assertEquals($group->id, array_column($before, 'parent_id', 'name')['field1']);
+
+        // 関連フィールドが作り直されると、登録済みの値が失われる
+        $entriesService = $this->getService(CustomEntriesServiceInterface::class);
+        $entriesService->setup($table['id']);
+        $connection = $entriesService->CustomEntries->getConnection();
+        $entryTable = $entriesService->CustomEntries->getTable();
+        $connection->insert($entryTable, ['custom_table_id' => $table['id'], 'title' => 'エントリー', 'field1' => '値1', 'field2' => '値2']);
+        $getEntry = fn() => $connection->execute("SELECT field1, field2 FROM {$entryTable}")->fetch('assoc');
+
+        $result = $this->CustomTablesTool->editCustomTable(id: $table['id'], title: '編集後');
+
+        $this->assertEquals('編集後', $result['title'] ?? null, json_encode($result, JSON_UNESCAPED_UNICODE));
+        $this->assertEquals(2, $result['type']);
+        $this->assertEquals($before, $getLinks());
+        $this->assertEquals(['field1' => '値1', 'field2' => '値2'], $getEntry());
+
+        // タイトルを省略しても編集できる
+        $result = $this->CustomTablesTool->editCustomTable(id: $table['id'], type: 1);
+        $this->assertEquals('編集後', $result['title'] ?? null, json_encode($result, JSON_UNESCAPED_UNICODE));
+        $this->assertEquals(1, $result['type']);
+        $this->assertEquals($before, $getLinks());
+        $this->assertEquals(['field1' => '値1', 'field2' => '値2'], $getEntry());
+
+        $this->CustomTablesTool->deleteCustomTable($table['id']);
     }
 
     /**

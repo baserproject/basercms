@@ -8,6 +8,7 @@ use BcCustomContent\Service\CustomFieldsServiceInterface;
 use BcCustomContent\Service\CustomTablesService;
 use BcCustomContent\Service\CustomTablesServiceInterface;
 use BcMcp\Mcp\BaseMcpTool;
+use Cake\ORM\TableRegistry;
 
 /**
  * カスタムテーブルツールクラス
@@ -62,8 +63,8 @@ class CustomTablesTool extends BaseMcpTool
                         'title' => ['type' => 'string', 'description' => 'テーブルタイトル'],
                         'name' => ['type' => 'string', 'description' => 'テーブル名（英数小文字、アンダースコアのみ）'],
                         'type' => ['type' => 'number', 'enum' => [1, 2], 'description' => 'テーブルタイプ（1:コンテンツ, 2:マスタ）'],
-                        'displayField' => ['type' => 'string', 'description' => '表示フィールド（type がコンテンツの場合に指定要、title / name / 関連付いたカスタムリンクの name から選択、初期値は title）'],
-                        'hasChild' => ['type' => 'boolean', 'description' => '子テーブルを持つかどうか（false:持たない, true:持つ）（type がマスタの場合に指定が可能。初期値は0）'],
+                        'displayField' => ['type' => 'string', 'description' => '表示フィールド（type がコンテンツの場合に指定要、title / name / 関連付いたカスタムリンクの name から選択）'],
+                        'hasChild' => ['type' => 'boolean', 'description' => '子テーブルを持つかどうか（false:持たない, true:持つ）（type がマスタの場合に指定が可能）'],
                         'customFieldNames' => [
                             'type' => 'array',
                             'items' => ['type' => 'string'],
@@ -227,6 +228,32 @@ class CustomTablesTool extends BaseMcpTool
     }
 
     /**
+     * 現在の関連フィールドを、カスタムテーブルの更新にそのまま渡せる形で取得
+     *
+     * no と sort は、渡さないと採番や並び順が変わってしまうため含める
+     *
+     * @param int $customTableId
+     * @return array
+     */
+    private function getCurrentCustomLinks(int $customTableId): array
+    {
+        $links = TableRegistry::getTableLocator()->get('BcCustomContent.CustomLinks')->find()
+            ->select(['id', 'no', 'parent_id'])
+            ->where(['CustomLinks.custom_table_id' => $customTableId])
+            ->orderBy(['CustomLinks.lft' => 'ASC'])
+            ->all();
+        $customLinks = [];
+        $sorts = [];
+        foreach($links as $link) {
+            // 並び順は同じ階層の中での順番
+            $parentId = (int)$link->parent_id;
+            $sorts[$parentId] = ($sorts[$parentId] ?? 0) + 1;
+            $customLinks[] = ['id' => $link->id, 'no' => $link->no, 'sort' => $sorts[$parentId]];
+        }
+        return $customLinks;
+    }
+
+    /**
      * カスタムテーブル一覧を取得
      */
     public function getCustomTables($type = null): array
@@ -266,12 +293,12 @@ class CustomTablesTool extends BaseMcpTool
      */
     public function editCustomTable(
         int $id,
-        string $title,
+        ?string $title = null,
         ?string $name = null,
-        ?int $type = 1,
-        ?string $displayField = 'title',
-        ?int $hasChild = 0,
-        ?array $customFieldNames = [],
+        ?int $type = null,
+        ?string $displayField = null,
+        ?int $hasChild = null,
+        ?array $customFieldNames = null,
         ?int $loginUserId = null
     ): array
     {
@@ -280,7 +307,8 @@ class CustomTablesTool extends BaseMcpTool
         ) {
             /** @var CustomTablesService $customTablesService */
             $customTablesService = $this->getService(CustomTablesServiceInterface::class);
-            $entity = $customTablesService->get($id);
+            // 関連フィールドを引き継ぐ場合は、読み込んでおかないと新規扱いになる
+            $entity = $customTablesService->get($id, ($customFieldNames === null)? ['contain' => ['CustomLinks']] : []);
 
             if (!$entity) return $this->createErrorResponse('指定されたIDのカスタムテーブルが見つかりません');
 
@@ -290,6 +318,9 @@ class CustomTablesTool extends BaseMcpTool
             if ($type !== null) $data['type'] = $type;
             if ($displayField !== null) $data['displayField'] = $displayField;
             if ($hasChild !== null) $data['hasChild'] = $hasChild;
+
+            // 関連フィールドを渡さないと全て削除されるため、指定がない場合は現在のものを引き継ぐ
+            if ($customFieldNames === null) $data['custom_links'] = $this->getCurrentCustomLinks($id);
 
             $result = $customTablesService->update($entity, $data);
 
