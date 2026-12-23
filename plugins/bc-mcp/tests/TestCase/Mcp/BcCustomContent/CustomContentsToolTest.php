@@ -277,4 +277,46 @@ class CustomContentsToolTest extends BcTestCase
         $this->assertStringStartsWith('2026-12-31', (string)$content['self_publish_end']);
     }
 
+    /**
+     * test editCustomContent は公開状態などを指定しなければ変更しない
+     */
+    public function testEditCustomContentKeepsFlags()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $this->loadFixtureScenario(RootContentScenario::class, 1, 1, null, null, '/');
+        TableRegistry::getTableLocator()->get('BaserCore.Contents')->recover();
+        $added = $this->CustomContentsTool->addCustomContent(
+            name: 'flags-content',
+            title: '公開状態テスト',
+            customTableId: 1,
+            status: true,
+            excludeSearch: true,
+            excludeMenu: true,
+            blankLink: true
+        );
+        $this->assertArrayHasKey('id', $added, json_encode($added, JSON_UNESCAPED_UNICODE));
+        $columns = ['self_status', 'status', 'exclude_search', 'exclude_menu', 'blank_link'];
+        $expected = array_fill_keys($columns, true);
+        $getFlags = function() use ($added, $columns) {
+            $content = $this->CustomContentsTool->getCustomContent($added['id'])['content'];
+            return array_map('boolval', array_intersect_key($content, array_flip($columns)));
+        };
+        $this->assertEquals($expected, $getFlags());
+
+        // タイトルだけの編集では変わらない
+        $result = $this->CustomContentsTool->editCustomContent(id: $added['id'], title: '更新後のタイトル');
+        $this->assertArrayHasKey('id', $result, json_encode($result, JSON_UNESCAPED_UNICODE));
+        $this->assertEquals($expected, $getFlags());
+
+        // false を明示した場合は変更される
+        $this->CustomContentsTool->editCustomContent(
+            id: $added['id'],
+            status: false,
+            excludeSearch: false,
+            excludeMenu: false,
+            blankLink: false
+        );
+        $this->assertEquals(array_fill_keys($columns, false), $getFlags());
+    }
+
 }
