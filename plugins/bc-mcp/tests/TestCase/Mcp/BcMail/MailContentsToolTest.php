@@ -233,6 +233,7 @@ class MailContentsToolTest extends BcTestCase
             '受信データの管理列' => [['fieldName' => 'created'] + $base, '利用できません'],
             '選択肢がない' => [['type' => 'radio'] + $base, '選択リストを入力してください'],
             '選択肢の区切り文字' => [['type' => 'radio', 'source' => ['A|B']] + $base, '「|」と改行は使えません'],
+            '選択肢が空白だけ' => [['type' => 'radio', 'source' => ['A', '　']] + $base, '空白だけの選択肢'],
             'スクリプト' => [['attention' => '<script>alert(1)</script>'] + $base, 'スクリプトの入力は許可されていません'],
         ];
     }
@@ -337,6 +338,22 @@ class MailContentsToolTest extends BcTestCase
         $added = $this->callOk('addMailContent', ['title' => 'フォーム', 'acceptBegin' => '2026-06-01 00:00:00']);
         $message = $this->callNg('editMailContent', ['id' => $added['id'], 'acceptEnd' => '2026-01-01 00:00:00']);
         $this->assertStringContainsString('公開終了日は、公開開始日より新しい日付', $message);
+    }
+
+    /**
+     * test editMailContent は公開終了日時だけの変更でも前後関係を確認する
+     */
+    public function testEditMailContentChecksPublishPeriod()
+    {
+        $added = $this->callOk('addMailContent', ['title' => 'フォーム', 'publishBegin' => '2026-06-01 00:00:00']);
+        $this->callNg('editMailContent', ['id' => $added['id'], 'publishEnd' => '2026-01-01 00:00:00']);
+        $saved = $this->callOk('getMailContent', ['id' => $added['id']]);
+        $this->assertNull($saved['content']['self_publish_end']);
+
+        // 正しい終了日時なら、開始日時を保ったまま保存できる
+        $result = $this->callOk('editMailContent', ['id' => $added['id'], 'publishEnd' => '2026-12-31 00:00:00']);
+        $this->assertEquals($added['content']['self_publish_begin'], $result['content']['self_publish_begin']);
+        $this->assertStringStartsWith('2026-12-31', $result['content']['self_publish_end']);
     }
 
     /**

@@ -488,6 +488,13 @@ class MailContentsTool extends BaseMcpTool
         return $this->executeWithErrorHandling(function() use ($id, $args, $loginUserId) {
             $target = $this->getEntity($id);
             $postData = $this->toPostData($args);
+            // 終了日時の前後関係の確認には、開始日時も必要になる
+            if ($args['publishBegin'] !== null || $args['publishEnd'] !== null) {
+                foreach(['self_publish_begin', 'self_publish_end'] as $column) {
+                    $postData['content'][$column] = $postData['content'][$column]
+                        ?? $target->content->{$column}?->format('Y-m-d H:i:s');
+                }
+            }
             if ($postData['content']) {
                 $postData['content']['id'] = $target->content->id;
             } else {
@@ -497,7 +504,7 @@ class MailContentsTool extends BaseMcpTool
             // 指定がなければ現在の値と一緒に渡し、送信先が消えないようにする。
             $postData['sender_1'] = $args['sender1'] ?? $target->sender_1;
             $postData['sender_1_select'] = '1';
-            // 受付終了日時の前後関係の確認には、開始日時も必要になる
+            // 受付期間も同様に、指定のない側を現在の値で補う
             if ($args['acceptBegin'] !== null || $args['acceptEnd'] !== null) {
                 foreach(['publish_begin', 'publish_end'] as $column) {
                     $postData[$column] = $postData[$column] ?? $target->{$column}?->format('Y-m-d H:i:s');

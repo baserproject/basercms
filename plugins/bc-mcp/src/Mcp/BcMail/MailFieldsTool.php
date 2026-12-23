@@ -507,16 +507,31 @@ class MailFieldsTool extends BaseMcpTool
     {
         /** @var \BcMail\Service\MailFieldsService $mailFieldsService */
         $mailFieldsService = $this->getService(MailFieldsServiceInterface::class);
-        // もともとある列には受信データが入っている可能性があるため、今回追加した列だけを対象にする
-        $existed = $this->messageColumnExists($mailContentId, $field['fieldName']);
+        // 同じ項目が同時に追加されると、失敗した側の後始末が、成功した側の列を削除しうる。
+        // 列の確認から後始末までを、フォームごとに1つずつ実行する。
+        $lock = fopen(TMP . 'bc_mcp_mail_field_' . $mailContentId . '.lock', 'c');
+        if ($lock) flock($lock, LOCK_EX);
         try {
-            return $mailFieldsService->create($this->toCreateData($mailContentId, $field));
-        } catch (\Throwable $e) {
-            if (!$existed && $this->messageColumnExists($mailContentId, $field['fieldName'])) {
-                $this->getService(MailMessagesServiceInterface::class)
-                    ->deleteMessageField($mailContentId, $field['fieldName']);
+            // もともとある列には受信データが入っている可能性があるため、今回追加した列だけを対象にする
+            $existed = $this->messageColumnExists($mailContentId, $field['fieldName']);
+            try {
+                return $mailFieldsService->create($this->toCreateData($mailContentId, $field));
+            } catch (\Throwable $e) {
+                // 管理画面など、ロックを使わない経路から追加された項目の列は残す
+                if (!$existed
+                    && !$this->fieldExists($mailContentId, $field['fieldName'])
+                    && $this->messageColumnExists($mailContentId, $field['fieldName'])
+                ) {
+                    $this->getService(MailMessagesServiceInterface::class)
+                        ->deleteMessageField($mailContentId, $field['fieldName']);
+                }
+                throw $e;
             }
-            throw $e;
+        } finally {
+            if ($lock) {
+                flock($lock, LOCK_UN);
+                fclose($lock);
+            }
         }
     }
 
@@ -600,6 +615,11 @@ class MailFieldsTool extends BaseMcpTool
         }
         // 保存時に「|」と改行で選択肢が分割されるため、1つの選択肢として保存できない
         foreach($field['source'] ?? [] as $item) {
+            // 保存時に空白（全角を含む）が取り除かれ、選択肢がない状態になる
+            if (preg_match('/^\s*$/u', (string)$item)) {
+                $errors[] = '空白だけの選択肢（source）は指定できません。';
+                break;
+            }
             if (preg_match('/[|\r\n]/', (string)$item)) {
                 $errors[] = '選択肢（source）に「|」と改行は使えません。';
                 break;
@@ -680,10 +700,23 @@ class MailFieldsTool extends BaseMcpTool
      * @param string $fieldName フィールド名
      * @return bool
      */
-    private function messageColumnExists(int $mailContentId, string $fieldName): bool
+    protected function messageColumnExists(int $mailContentId, string $fieldName): bool
     {
         return $this->getService(BcDatabaseServiceInterface::class)
             ->columnExists('mail_message_' . $mailContentId, $fieldName);
+    }
+
+    /**
+     * 入力項目が登録されているかどうかを確認する
+     *
+     * @param int $mailContentId メールフォームID
+     * @param string $fieldName フィールド名
+     * @return bool
+     */
+    private function fieldExists(int $mailContentId, string $fieldName): bool
+    {
+        return TableRegistry::getTableLocator()->get('BcMail.MailFields')
+            ->exists(['mail_content_id' => $mailContentId, 'field_name' => $fieldName]);
     }
 
 }

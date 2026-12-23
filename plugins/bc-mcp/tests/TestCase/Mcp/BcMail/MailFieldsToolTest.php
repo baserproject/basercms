@@ -16,6 +16,7 @@ use BaserCore\Test\Factory\UserGroupFactory;
 use BaserCore\Test\Scenario\InitAppScenario;
 use BaserCore\Test\Scenario\RootContentScenario;
 use BaserCore\TestSuite\BcTestCase;
+use BcMail\Service\MailFieldsServiceInterface;
 use BcMail\Service\MailMessagesServiceInterface;
 use BcMcp\Mcp\McpContext;
 use BcMcp\Mcp\BcMail\MailFieldsTool;
@@ -23,6 +24,7 @@ use BcMcp\Mcp\PermissionManager;
 use BcMcp\Test\TestSuite\McpTestTrait;
 use Cake\Core\Plugin;
 use Cake\Datasource\ConnectionManager;
+use Cake\ORM\Exception\PersistenceFailedException;
 use Cake\ORM\TableRegistry;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
 
@@ -165,6 +167,41 @@ class MailFieldsToolTest extends BcTestCase
         $this->callNg('addMailField', ['fieldName' => 'item', 'type' => 'unknown'] + $base);
         $this->callNg('addMailField', ['fieldName' => 'item', 'mailContentId' => 9999] + $base);
         $this->assertEquals($columns, $this->getMessageColumns($form['id']));
+    }
+
+    /**
+     * test 同じ項目が別の処理で先に追加されても、その列を削除しない
+     */
+    public function testAddMailFieldKeepsColumnAddedByOthers()
+    {
+        $form = $this->callOk('addMailContent', ['title' => 'フォーム']);
+        // 列の有無を確認したあとに、別の処理が同じ項目を追加した状態を再現する
+        $tool = new class extends MailFieldsTool {
+            public $onLocked;
+            protected function messageColumnExists(int $mailContentId, string $fieldName): bool
+            {
+                $exists = parent::messageColumnExists($mailContentId, $fieldName);
+                if ($this->onLocked) {
+                    $onLocked = $this->onLocked;
+                    $this->onLocked = null;
+                    $onLocked();
+                }
+                return $exists;
+            }
+        };
+        $field = ['name' => 'メール', 'fieldName' => 'email', 'type' => 'email'];
+        $tool->onLocked = function() use ($form, $field) {
+            $this->getService(MailFieldsServiceInterface::class)->create([
+                'mail_content_id' => $form['id'], 'name' => $field['name'], 'field_name' => $field['fieldName'], 'type' => $field['type'],
+            ]);
+        };
+        try {
+            $tool->createField($form['id'], $field);
+            $this->fail('重複する項目を追加できてしまいました');
+        } catch (PersistenceFailedException) {
+        }
+        $this->assertContains('email', $this->getMessageColumns($form['id']));
+        $this->assertCount(1, $this->callOk('getMailFields', ['mailContentId' => $form['id']])['data']);
     }
 
     /**
