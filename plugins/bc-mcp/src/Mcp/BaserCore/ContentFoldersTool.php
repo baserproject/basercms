@@ -20,6 +20,8 @@ use BaserCore\Service\UsersServiceInterface;
 use BaserCore\Utility\BcUtil;
 use BcMcp\Mcp\BaseMcpTool;
 use Cake\Core\Configure;
+use Cake\Core\Plugin;
+use Cake\Database\Driver\Sqlite;
 use Cake\Datasource\EntityInterface;
 use Cake\ORM\TableRegistry;
 use Cake\Utility\Hash;
@@ -425,6 +427,10 @@ class ContentFoldersTool extends BaseMcpTool
             /** @var \BaserCore\Service\ContentFoldersService $contentFoldersService */
             $contentFoldersService = $this->getService(ContentFoldersServiceInterface::class);
             $contentFoldersService->update($target, $postData);
+            // URL と公開状態は中のコンテンツにも及ぶため、検索インデックスも合わせて更新する
+            if (isset($postData['content'])) {
+                $this->updateChildrenSearchIndexes($target);
+            }
             $contentFolder = $this->getEntity($id);
             return $this->createSuccessResponse(
                 $contentFolder->toArray(),
@@ -439,7 +445,7 @@ class ContentFoldersTool extends BaseMcpTool
      * コンテンツフォルダをゴミ箱へ移す
      *
      * ContentFoldersService::delete() はゴミ箱に残らず中のコンテンツの扱いも
-     * 定まらないため、管理画面と同じ ContentsService::deleteRecursive() を使う。
+     * 定まらないため、管理画面と同じ ContentsService::delete() を1件ずつ使う。
      *
      * @param int $id コンテンツフォルダID
      * @param bool|null $includeChildren 中のコンテンツもすべてゴミ箱へ移すかどうか
@@ -456,33 +462,28 @@ class ContentFoldersTool extends BaseMcpTool
             if ($content->site_root) {
                 return $this->createErrorResponse('サイトルートのフォルダは削除できません。');
             }
-            $children = $this->getChildren($contentFolder);
-            if ($children && !$includeChildren) {
-                return $this->createErrorResponse($this->getChildrenMessage($children));
-            }
-            // 中のコンテンツの削除は、フォルダの削除とは別のアクセスルールで守られている。
-            // まとめて削除することで制限を回避できないよう、1件ずつ確認する。
-            if ($children && !$this->canDeleteContents(array_column($children, 'id'), $loginUserId)) {
-                return $this->createErrorResponse('フォルダの中に、削除する権限のないコンテンツがあります。何も削除していません。');
-            }
-
-            $ids = array_merge([$content->id], array_column($children, 'id'));
             $contentsTable = TableRegistry::getTableLocator()->get('BaserCore.Contents');
-            $contentsTable->getConnection()->transactional(function() use ($content, $ids, $contentsTable) {
-                /** @var \BaserCore\Service\ContentsService $contentsService */
-                $contentsService = $this->getService(ContentsServiceInterface::class);
-                $contentsService->deleteRecursive($content->id);
-                // deleteRecursive() は途中の失敗を返さないため、残っていないことを確かめる
-                if ($contentsTable->find()->where(['Contents.id IN' => $ids])->count()) {
-                    throw new BcException('コンテンツフォルダの削除に失敗しました。何も削除していません。');
+            return $contentsTable->getConnection()->transactional(function() use ($id, $content, $includeChildren, $loginUserId) {
+                // 確認していないコンテンツが途中で加わらないよう、中身の取得から削除までフォルダをロックする
+                $this->lockContent($content->id);
+                $contentFolder = $this->getEntity($id);
+                $children = $this->getChildren($contentFolder);
+                if ($children && !$includeChildren) {
+                    return $this->createErrorResponse($this->getChildrenMessage($children));
                 }
+                // 中のコンテンツの削除は、フォルダの削除とは別のアクセスルールで守られている。
+                // まとめて削除することで制限を回避できないよう、1件ずつ確認する。
+                if ($children && !$this->canDeleteContents(array_column($children, 'id'), $loginUserId)) {
+                    return $this->createErrorResponse('フォルダの中に、削除する権限のないコンテンツがあります。何も削除していません。');
+                }
+                $this->deleteContents(array_merge([$contentFolder->content], $children));
+                return $this->createSuccessResponse(
+                    ['id' => $id, 'title' => $content->title, 'deleted_children_count' => count($children)],
+                    [],
+                    sprintf('コンテンツフォルダ「%s」と中のコンテンツ %d 件を削除しました。', $content->title, count($children)),
+                    $loginUserId
+                );
             });
-            return $this->createSuccessResponse(
-                ['id' => $id, 'title' => $content->title, 'deleted_children_count' => count($children)],
-                [],
-                sprintf('コンテンツフォルダ「%s」と中のコンテンツ %d 件を削除しました。', $content->title, count($children)),
-                $loginUserId
-            );
         });
     }
 
@@ -617,6 +618,100 @@ class ContentFoldersTool extends BaseMcpTool
             $postData['content']['self_status'] = (bool)$postData['content']['self_status'];
         }
         return $postData;
+    }
+
+    /**
+     * コンテンツをロックする
+     *
+     * フォルダの中への追加や移動は、TreeBehavior がフォルダの rght を更新するため、
+     * フォルダの行をロックすると、トランザクションが終わるまで待たされる。
+     *
+     * @param int $contentId コンテンツID
+     * @return void
+     */
+    private function lockContent(int $contentId): void
+    {
+        $contentsTable = TableRegistry::getTableLocator()->get('BaserCore.Contents');
+        // SQLite は行のロックに対応していない
+        if ($contentsTable->getConnection()->getDriver() instanceof Sqlite) return;
+        $contentsTable->find()
+            ->select(['Contents.id'])
+            ->where(['Contents.id' => $contentId])
+            ->epilog('FOR UPDATE')
+            ->all()
+            ->toList();
+    }
+
+    /**
+     * 渡されたコンテンツだけをゴミ箱へ移す
+     *
+     * @param array<\Cake\Datasource\EntityInterface> $contents 親から順に並んだコンテンツ
+     * @return void
+     * @throws \BaserCore\Error\BcException
+     */
+    private function deleteContents(array $contents): void
+    {
+        /** @var \BaserCore\Service\ContentsService $contentsService */
+        $contentsService = $this->getService(ContentsServiceInterface::class);
+        // 参照元を削除するとエイリアスも消えるため、エイリアスを先に削除する。
+        // 残りは、親を先に削除すると階層が壊れるため、子から順に削除する。
+        $aliases = array_filter($contents, fn($content) => $content->alias_id);
+        $others = array_filter($contents, fn($content) => !$content->alias_id);
+        foreach(array_merge($aliases, array_reverse($others)) as $content) {
+            if (!$contentsService->delete($content->id)) {
+                throw new BcException('コンテンツフォルダの削除に失敗しました。何も削除していません。');
+            }
+        }
+    }
+
+    /**
+     * 中のコンテンツの検索インデックスを、現在の公開状態とURLに合わせて作り直す
+     *
+     * コンテンツ自体は保存せず、検索インデックスだけを更新する。
+     *
+     * @param \Cake\Datasource\EntityInterface $contentFolder コンテンツフォルダ
+     * @return void
+     */
+    private function updateChildrenSearchIndexes(EntityInterface $contentFolder): void
+    {
+        if (!Plugin::isLoaded('BcSearchIndex')) return;
+        foreach($this->getChildren($contentFolder) as $child) {
+            // エイリアスは検索インデックスを持たない
+            if ($child->alias_id || !Plugin::isLoaded($child->plugin)) continue;
+            $table = TableRegistry::getTableLocator()->get($child->plugin . '.' . Inflector::pluralize($child->type));
+            if (!$table->hasBehavior('BcSearchIndexManager')) continue;
+            $entity = $table->get($child->entity_id, contain: ['Contents']);
+            if ($entity->content->exclude_search) {
+                $table->deleteSearchIndex($entity->id);
+            } else {
+                $table->saveSearchIndex($table->createSearchIndex($entity));
+            }
+            // コンテンツに属するデータの検索インデックスも更新する
+            if ($child->type === 'CustomContent') {
+                $this->updateCustomEntriesSearchIndexes($entity);
+            } elseif (method_exists($table, 'createRelatedSearchIndexes')) {
+                $table->createRelatedSearchIndexes($entity);
+            }
+        }
+    }
+
+    /**
+     * カスタムエントリーの検索インデックスを作り直す
+     *
+     * CustomContentsTable::createRelatedSearchIndexes() はエントリー自体を保存し直し、
+     * 更新日時などが変わるため使わない。
+     *
+     * @param \Cake\Datasource\EntityInterface $customContent カスタムコンテンツ
+     * @return void
+     */
+    private function updateCustomEntriesSearchIndexes(EntityInterface $customContent): void
+    {
+        if (!$customContent->custom_table_id) return;
+        $customEntriesTable = TableRegistry::getTableLocator()->get('BcCustomContent.CustomEntries');
+        $customEntriesTable->setUp($customContent->custom_table_id);
+        foreach($customEntriesTable->find()->all() as $entry) {
+            $customEntriesTable->saveSearchIndex($customEntriesTable->createSearchIndex($entry));
+        }
     }
 
 }

@@ -11,6 +11,8 @@ declare(strict_types=1);
 
 namespace BcMcp\Test\TestCase\Mcp\BaserCore;
 
+use BaserCore\Service\BcDatabaseServiceInterface;
+use BaserCore\Service\ContentsServiceInterface;
 use BaserCore\Test\Factory\PermissionFactory;
 use BaserCore\Test\Factory\SiteFactory;
 use BaserCore\Test\Factory\UserFactory;
@@ -22,6 +24,10 @@ use BaserCore\TestSuite\BcTestCase;
 use BcMcp\Mcp\McpContext;
 use BcMcp\Mcp\PermissionManager;
 use BcMcp\Test\TestSuite\McpTestTrait;
+use Cake\Database\Connection;
+use Cake\Database\Driver\Mysql;
+use Cake\Database\ValueBinder;
+use Cake\Datasource\ConnectionManager;
 use Cake\Event\EventManager;
 use Cake\ORM\TableRegistry;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
@@ -472,6 +478,121 @@ class ContentFoldersToolTest extends BcTestCase
         $this->assertTrue($manager->checkPermission('addContentFolder', [2], []));
         $this->assertFalse($manager->checkPermission('editContentFolder', [2], ['id' => 1]));
         $this->assertFalse($manager->checkPermission('deleteContentFolder', [2], ['id' => 1]));
+    }
+
+    /**
+     * test editContentFolder の変更が、中のコンテンツの検索インデックスにも及ぶ
+     */
+    public function testEditContentFolderUpdatesSearchIndexes()
+    {
+        $tree = $this->addTree();
+        $private = $this->callOk('addPage', [
+            'title' => '準備中', 'name' => 'draft', 'status' => 0, 'parentId' => $tree['company']['content']['id'],
+        ]);
+        $table = TableRegistry::getTableLocator()->get('BcSearchIndex.SearchIndexes');
+        $find = fn($entity) => $table->find()->where(['content_id' => $entity['content']['id']])->first();
+        $this->assertTrue($find($tree['job'])->status);
+
+        $this->callOk('editContentFolder', ['id' => $tree['company']['id'], 'status' => 0]);
+        $this->assertFalse($find($tree['job'])->status);
+        $this->assertFalse($find($tree['about'])->status);
+
+        $this->callOk('editContentFolder', ['id' => $tree['company']['id'], 'status' => 1, 'name' => 'corporate']);
+        $this->assertTrue($find($tree['job'])->status);
+        $this->assertEquals('/corporate/recruit/job', $find($tree['job'])->url);
+        // 中のコンテンツ自身が非公開なら、フォルダを公開しても検索されない
+        $this->assertFalse((bool)$find($private)?->status);
+        $this->assertFalse($this->findContent($private['content']['id'])->status);
+
+        $this->callOk('editContentFolder', ['id' => $tree['company']['id'], 'publishEnd' => '2020-01-01 00:00:00']);
+        $this->assertStringStartsWith('2020-01-01', $find($tree['job'])->publish_end->format('Y-m-d H:i:s'));
+    }
+
+    /**
+     * test editContentFolder の変更が、ブログ記事とカスタムエントリーの検索インデックスにも及ぶ
+     */
+    public function testEditContentFolderUpdatesRelatedSearchIndexes()
+    {
+        foreach(['blog_contents', 'blog_posts', 'custom_tables', 'custom_contents', 'custom_links'] as $table) $this->truncateTable($table);
+        $folder = $this->callOk('addContentFolder', ['title' => '情報', 'name' => 'info', 'status' => 1]);
+        $parentId = $folder['content']['id'];
+        $this->callOk('addBlogContent', ['title' => 'ブログ', 'name' => 'blog', 'status' => true, 'parentId' => $parentId]);
+        $this->callOk('addBlogPost', ['title' => '記事', 'detail' => '本文', 'blogContent' => 'blog', 'status' => 1]);
+        $table = $this->callOk('addCustomTable', ['title' => '製品', 'name' => 'product']);
+        try {
+            $this->callOk('addCustomContent', [
+                'title' => '製品', 'name' => 'product', 'customTableId' => $table['id'], 'status' => true, 'parentId' => $parentId,
+            ]);
+            $entry = $this->callOk('addCustomEntry', ['title' => '製品A', 'name' => 'a', 'customTableId' => $table['id'], 'status' => true]);
+            $find = fn($title) => TableRegistry::getTableLocator()->get('BcSearchIndex.SearchIndexes')->find()->where(['title' => $title])->first();
+            $this->assertTrue($find('記事')->status);
+            $this->assertTrue($find('製品A')->status);
+
+            $this->callOk('editContentFolder', ['id' => $folder['id'], 'name' => 'data', 'status' => 0]);
+            foreach(['記事' => '/data/blog/archives/1', '製品A' => '/data/product/view/a'] as $title => $url) {
+                $this->assertFalse($find($title)->status, $title);
+                $this->assertEquals($url, $find($title)->url);
+            }
+            $after = $this->callOk('getCustomEntry', ['customTableId' => $table['id'], 'id' => $entry['id']]);
+            $this->assertEquals($entry['modified'], $after['modified']);
+        } finally {
+            $this->getService(BcDatabaseServiceInterface::class)->dropTable('custom_entry_' . $table['id'] . '_product');
+        }
+    }
+
+    /**
+     * test 参照元より前にエイリアスが並んでいても、中身ごと削除できる
+     */
+    public function testDeleteContentFolderWithAlias()
+    {
+        $tree = $this->addTree();
+        $contentsTable = TableRegistry::getTableLocator()->get('BaserCore.Contents');
+        $alias = $this->getService(ContentsServiceInterface::class)->alias([
+            'title' => 'エイリアス', 'name' => 'alias', 'plugin' => 'BaserCore', 'type' => 'Page', 'site_id' => 1,
+            'parent_id' => $tree['company']['content']['id'], 'alias_id' => $tree['job']['content']['id'],
+            'entity_id' => $tree['job']['id'], 'self_status' => true, 'author_id' => 1,
+        ]);
+        $contentsTable->moveUp($contentsTable->get($alias->id), true);
+        $this->assertLessThan($this->findContent($tree['job']['content']['id'])->lft, $this->findContent($alias->id)->lft);
+
+        $result = $this->callOk('deleteContentFolder', ['id' => $tree['company']['id'], 'includeChildren' => true]);
+        $this->assertEquals(4, $result['deleted_children_count']);
+        $this->assertNull($this->findContent($alias->id, true));
+        foreach($tree as $entity) {
+            $this->assertNotNull($this->findContent($entity['content']['id'], true)->deleted_date);
+        }
+    }
+
+    /**
+     * test 中身の確認から削除までの間、ほかの処理がフォルダの中にコンテンツを追加できない
+     */
+    public function testDeleteContentFolderLocksFolder()
+    {
+        $folder = $this->callOk('addContentFolder', ['title' => '会社案内']);
+        $connection = ConnectionManager::get('test');
+        if (!$connection->getDriver() instanceof Mysql) $this->markTestSkipped('MySQL でのみ確認する');
+        $other = new Connection(['name' => 'other'] + $connection->config());
+        $other->execute('SET SESSION innodb_lock_wait_timeout = 1');
+
+        // コンテンツを追加すると、TreeBehavior が親フォルダの rght を更新する。中身の取得時に、それが待たされることを確かめる
+        $locked = null;
+        $listener = function($event, $query) use (&$locked, $other, $folder) {
+            if ($locked !== null || $query->getRepository()->getTable() !== 'contents') return;
+            if (!str_contains((string)$query->clause('where')?->sql(new ValueBinder()), 'lft')) return;
+            try {
+                $other->execute('UPDATE contents SET rght = rght WHERE id = ?', [$folder['content']['id']]);
+                $locked = false;
+            } catch (\Throwable $e) {
+                $locked = str_contains($e->getMessage(), 'Lock wait timeout');
+            }
+        };
+        EventManager::instance()->on('Model.beforeFind', $listener);
+        try {
+            $this->callOk('deleteContentFolder', ['id' => $folder['id']]);
+        } finally {
+            EventManager::instance()->off('Model.beforeFind', $listener);
+        }
+        $this->assertTrue($locked);
     }
 
 }
