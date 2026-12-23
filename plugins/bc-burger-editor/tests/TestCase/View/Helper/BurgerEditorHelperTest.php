@@ -425,15 +425,17 @@ class BurgerEditorHelperTest extends BcTestCase
      * 管理画面のリクエストと View で BurgerEditor ヘルパーを作り直す
      *
      * @param string|null $theme 現在のサイトのテーマ（null の場合は変更しない）
+     * @param string $base サブディレクトリに設置している場合のパス（例: /cms）
      * @return BurgerEditorHelper
      */
-    private function createAdminHelper(?string $theme = null): BurgerEditorHelper
+    private function createAdminHelper(?string $theme = null, string $base = ''): BurgerEditorHelper
     {
         $site = $this->getTableLocator()->get('BaserCore.Sites')->get(1);
         if ($theme !== null) {
             $site->theme = $theme;
         }
-        $request = $this->getRequest('/baser/admin/baser-core/pages/edit/1')->withAttribute('currentSite', $site);
+        $config = $base === '' ? [] : ['base' => $base, 'webroot' => $base . '/'];
+        $request = $this->getRequest('/baser/admin/baser-core/pages/edit/1', [], 'GET', $config)->withAttribute('currentSite', $site);
         Router::setRequest($request);
         $view = new BcAdminAppView($request);
         $view->setPlugin('BaserCore');
@@ -605,6 +607,77 @@ class BurgerEditorHelperTest extends BcTestCase
         $this->createAdminHelper('BcPluginSample');
 
         $this->assertSame(['/bc_burger_editor/css/bge_style.css'], BurgerEditorHelper::getCSSList());
+    }
+
+    /**
+     * test getEditorCSSList
+     *
+     * サブディレクトリに設置している場合は、URL に設置先のパスを付与する
+     * （CKEditor へそのまま渡され、ブラウザが直接取得するため）
+     */
+    public function test_getEditorCSSList_inSubdirectory()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $this->createAdminHelper('BcPluginSample', '/cms');
+
+        $this->assertSame(['/cms/bc_burger_editor/css/bge_style.css'], BurgerEditorHelper::getEditorCSSList());
+    }
+
+    /**
+     * test getBgeConfig
+     *
+     * サブディレクトリに設置している場合は、エディタへ渡す CSS の URL に設置先のパスを付与する
+     */
+    public function test_getBgeConfig_cssListInSubdirectory()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $helper = $this->createAdminHelper('BcPluginSample', '/cms');
+
+        $config = $helper->getBgeConfig();
+        $this->assertSame(['/cms/bc_burger_editor/css/bge_style.css'], $config['utility']['cssList']);
+    }
+
+    /**
+     * test getEditorCSSList
+     *
+     * サブディレクトリに設置している場合は、テーマの CSS の URL にも設置先のパスを付与する
+     */
+    public function test_getEditorCSSList_fromThemeInSubdirectory()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $this->loadPlugins(['BcColumn']);
+        $this->createTmpFile(Plugin::path('BcColumn') . 'webroot' . DS . 'css' . DS . 'ckeditor.css');
+        $this->createAdminHelper('BcColumn', '/cms');
+
+        $this->assertSame(
+            ['/cms/bc_column/css/ckeditor.css', '/cms/bc_column/css/bge_style.css'],
+            BurgerEditorHelper::getEditorCSSList()
+        );
+    }
+
+    /**
+     * test getEditorCSSList
+     *
+     * 編集しているコンテンツが View のリクエストにだけある場合（カスタムエントリーの編集画面）も、
+     * そのコンテンツのサイトのテーマの CSS を、設置先のパスを付けて返す
+     */
+    public function test_getEditorCSSList_withRequestOfSubSiteInSubdirectory()
+    {
+        SiteFactory::make(['id' => 1, 'theme' => 'BcFront'])->persist();
+        SiteFactory::make(['id' => 2, 'name' => 'sub', 'alias' => 'sub', 'theme' => 'BcColumn'])->persist();
+        $content = ContentFactory::make(['type' => 'CustomContent', 'plugin' => 'BcCustomContent', 'entity_id' => 5, 'site_id' => 2])->persist();
+        $this->loadPlugins(['BcFront', 'BcColumn']);
+        $site = $this->getTableLocator()->get('BaserCore.Sites')->get(1);
+        $url = '/baser/admin/bc-custom-content/custom_entries/edit/3/1';
+        $config = ['base' => '/cms', 'webroot' => '/cms/'];
+        // Router のリクエストには currentContent が無く、View が持つリクエストにだけ設定されている状態にする
+        Router::setRequest($this->getRequest($url, [], 'GET', $config)->withAttribute('currentSite', $site));
+        $request = $this->getRequest($url, [], 'GET', $config)
+            ->withAttribute('currentSite', $site)
+            ->withAttribute('currentContent', $content);
+
+        $this->assertSame(['/cms/bc_front/css/bge_style.css'], BurgerEditorHelper::getEditorCSSList());
+        $this->assertSame(['/cms/bc_column/css/bge_style.css'], BurgerEditorHelper::getEditorCSSList($request));
     }
 
     /**

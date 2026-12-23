@@ -174,12 +174,32 @@ class BurgerEditorHelper extends Helper
 
         $this->bgeConfig['utility'] = [
             "googleMapsApiKey" => BurgerEditorUtil::getGoogleMapApiKey(),
-            "cssList" => self::getCSSList($this->getView()->getRequest()),
+            "cssList" => self::getEditorCSSList($this->getView()->getRequest()),
         ];
 
         $this->bgeConfig['cmsVersion'] = self::getVersionOfSystem();
         $this->bgeConfig['types'] = $this->typeVersionList();
 
+    }
+
+    /**
+     * エディタ（CKEditor）へ渡す CSS の URL 一覧を取得する
+     *
+     * getCSSList() の値は BcBaser::css() にも渡り、そちらでは設置先のパスが自動で付与される。
+     * エディタへ渡す URL はブラウザが直接取得するため、サブディレクトリに設置している場合に
+     * 備えて、サイト内の絶対パス（/ から始まるもの）にだけ設置先のパスを付与する。
+     *
+     * @param ServerRequest|null $request 編集中のコンテンツの判定に使うリクエスト。省略した場合は Router が保持するリクエスト
+     * @return string[]
+     */
+    public static function getEditorCSSList(?ServerRequest $request = null): array
+    {
+        $request = $request ?? Router::getRequest();
+        $webroot = $request ? rtrim((string)$request->getAttribute('webroot'), '/') : '';
+        return array_map(
+            fn($url) => ($webroot !== '' && str_starts_with($url, '/') && !str_starts_with($url, '//')) ? $webroot . $url : $url,
+            self::getCSSList($request)
+        );
     }
 
     /**
