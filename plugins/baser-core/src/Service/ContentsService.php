@@ -657,28 +657,6 @@ class ContentsService implements ContentsServiceInterface
     }
 
     /**
-     * ツリー構造より論理削除する
-     *
-     * @param $id
-     * @return bool
-     * @checked
-     * @noTodo
-     * @unitTest
-     */
-    public function softDeleteFromTree($id)
-    {
-        // TODO ucmitz キャッシュ系が有効化されてからsoftDeleteFromTreeを使用する
-        $this->softDelete(true);
-        $this->Behaviors->unload('BcCache');
-        $this->Behaviors->unload('BcUpload');
-        $result = $this->deleteRecursive($id);
-        $this->Behaviors->load('BcCache');
-        $this->Behaviors->load('BcUpload');
-        $this->delAssockCache();
-        return $result;
-    }
-
-    /**
      * 再帰的に論理削除
      * ※ エイリアスの場合は直接削除
      *

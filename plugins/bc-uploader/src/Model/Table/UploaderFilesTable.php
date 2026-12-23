@@ -95,10 +95,6 @@ class UploaderFilesTable extends AppTable
                 ]
             ]
         ]);
-        // BcUploadBehavior より優先順位をあげる為登録、イベントを登録しなおす
-        // TODO ucmitz 未実装
-//        $this->getEventManager()->detach([$this, 'beforeDelete'], 'Model.beforeDelete');
-//        $this->getEventManager()->attach([$this, 'beforeDelete'], 'Model.beforeDelete', ['priority' => 5]);
     }
 
     /**

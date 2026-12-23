@@ -574,26 +574,6 @@ class BcUtilTest extends BcTestCase
     }
 
     /**
-     * スキーマ情報のパスを取得する
-     */
-    public function testGetSchemaPath()
-    {
-
-        // TODO ucmitz移行時に未実装のため代替措置
-        // >>>
-        $this->markTestIncomplete('このテストは、まだ実装されていません。');
-        // <<<
-
-        // Core
-        $result = BcUtil::getSchemaPath();
-        $this->assertEquals(BASER_CONFIGS . 'Schema', $result, 'Coreのスキーマ情報のパスを正しく取得できません');
-
-        // Blog
-        $result = BcUtil::getSchemaPath('BcBlog');
-        $this->assertEquals(BASER_PLUGINS . 'Blog/Config/Schema', $result, 'プラグインのスキーマ情報のパスを正しく取得できません');
-    }
-
-    /**
      * 初期データのパスを取得する
      *
      * @param string $theme テーマ名
