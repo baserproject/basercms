@@ -234,8 +234,9 @@ class BlogContentsTool extends BaseMcpTool
                 'author_id' => $this->resolveActorId($authorId, $loginUserId),
                 'layout_template' => $layoutTemplate ?? '',
                 'self_status' => (bool)$status,
-                'publish_begin' => $publishBegin,
-                'publish_end' => $publishEnd,
+                // publish_begin / publish_end は、保存時に self_ 側から計算し直される
+                'self_publish_begin' => $publishBegin,
+                'self_publish_end' => $publishEnd,
                 'exclude_search' => $excludeSearch,
                 'exclude_menu' => $excludeMenu,
                 'blank_link' => $blankLink
@@ -357,13 +358,23 @@ class BlogContentsTool extends BaseMcpTool
             if ($authorId !== null) $contentData['author_id'] = $this->resolveActorId((int)$authorId, $loginUserId);
             if ($layoutTemplate !== null) $contentData['layout_template'] = $layoutTemplate;
             if ($status !== null) $contentData['self_status'] = (bool)$status;
-            if ($publishBegin !== null) $contentData['publish_begin'] = $publishBegin;
-            if ($publishEnd !== null) $contentData['publish_end'] = $publishEnd;
+            // 終了日時の前後関係の確認には、開始日時も必要になる。
+            // 片方だけ指定された場合は、もう片方を現在の値で補う
+            if ($publishBegin !== null || $publishEnd !== null) {
+                $contentData['self_publish_begin'] = $publishBegin
+                    ?? $entity->content->self_publish_begin?->format('Y-m-d H:i:s');
+                $contentData['self_publish_end'] = $publishEnd
+                    ?? $entity->content->self_publish_end?->format('Y-m-d H:i:s');
+            }
             if ($excludeSearch !== null) $contentData['exclude_search'] = (bool)$excludeSearch;
             if ($excludeMenu !== null) $contentData['exclude_menu'] = (bool)$excludeMenu;
             if ($blankLink !== null) $contentData['blank_link'] = (bool)$blankLink;
 
-            if (!empty($contentData)) $data['content'] = $contentData;
+            if (!empty($contentData)) {
+                // ID がないと新規扱いとなり、指定のない公開状態や公開期間が初期値に戻る
+                $contentData['id'] = $entity->content->id;
+                $data['content'] = $contentData;
+            }
             $result = $blogContentsService->update($entity, $data);
 
             if ($result) {

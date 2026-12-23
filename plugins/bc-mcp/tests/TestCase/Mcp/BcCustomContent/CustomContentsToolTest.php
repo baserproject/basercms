@@ -12,14 +12,20 @@ declare(strict_types=1);
 
 namespace BcMcp\Test\TestCase\Mcp\BcCustomContent;
 
+use BaserCore\Test\Scenario\InitAppScenario;
+use BaserCore\Test\Scenario\RootContentScenario;
 use BaserCore\TestSuite\BcTestCase;
 use BcMcp\Mcp\BcCustomContent\CustomContentsTool;
+use Cake\ORM\TableRegistry;
+use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
 
 /**
  * CustomContentsToolTest
  */
 class CustomContentsToolTest extends BcTestCase
 {
+    use ScenarioAwareTrait;
+
     /**
      * @var CustomContentsTool
      */
@@ -192,4 +198,83 @@ class CustomContentsToolTest extends BcTestCase
             $this->assertArrayHasKey('content', $result);
         }
     }
+
+    /**
+     * test addCustomContent で公開期間が保存される
+     */
+    public function testAddCustomContentWithPublishPeriod()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $this->loadFixtureScenario(RootContentScenario::class, 1, 1, null, null, '/');
+        TableRegistry::getTableLocator()->get('BaserCore.Contents')->recover();
+        $added = $this->CustomContentsTool->addCustomContent(
+            name: 'period-content',
+            title: '公開期間テスト',
+            customTableId: 1,
+            publishBegin: '2026-06-01 00:00:00',
+            publishEnd: '2026-12-31 00:00:00'
+        );
+        $this->assertArrayHasKey('id', $added, json_encode($added, JSON_UNESCAPED_UNICODE));
+
+        $content = $this->CustomContentsTool->getCustomContent($added['id'])['content'];
+        foreach(['self_publish_begin', 'publish_begin'] as $column) {
+            $this->assertStringStartsWith('2026-06-01', (string)$content[$column], $column);
+        }
+        foreach(['self_publish_end', 'publish_end'] as $column) {
+            $this->assertStringStartsWith('2026-12-31', (string)$content[$column], $column);
+        }
+    }
+
+    /**
+     * test editCustomContent は公開終了日時だけの変更でも前後関係を確認する
+     */
+    public function testEditCustomContentChecksPublishPeriod()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $this->loadFixtureScenario(RootContentScenario::class, 1, 1, null, null, '/');
+        TableRegistry::getTableLocator()->get('BaserCore.Contents')->recover();
+        $added = $this->CustomContentsTool->addCustomContent(
+            name: 'period-content',
+            title: '公開期間テスト',
+            customTableId: 1,
+            publishBegin: '2026-06-01 00:00:00'
+        );
+        $this->assertArrayHasKey('id', $added, json_encode($added, JSON_UNESCAPED_UNICODE));
+        $id = $added['id'];
+
+        // 開始日時より前の終了日時は保存されない
+        $result = $this->CustomContentsTool->editCustomContent(id: $id, publishEnd: '2026-01-01 00:00:00');
+        $this->assertArrayNotHasKey('id', $result);
+        $this->assertNull($this->CustomContentsTool->getCustomContent($id)['content']['self_publish_end']);
+
+        // 正しい終了日時なら、開始日時を保ったまま保存できる
+        $this->CustomContentsTool->editCustomContent(id: $id, publishEnd: '2026-12-31 00:00:00');
+        $content = $this->CustomContentsTool->getCustomContent($id)['content'];
+        $this->assertStringStartsWith('2026-06-01', (string)$content['publish_begin']);
+        $this->assertStringStartsWith('2026-12-31', (string)$content['publish_end']);
+    }
+
+    /**
+     * test editCustomContent は公開期間を指定しなければ公開期間を変更しない
+     */
+    public function testEditCustomContentKeepsPublishPeriod()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $this->loadFixtureScenario(RootContentScenario::class, 1, 1, null, null, '/');
+        TableRegistry::getTableLocator()->get('BaserCore.Contents')->recover();
+        $added = $this->CustomContentsTool->addCustomContent(
+            name: 'period-content',
+            title: '公開期間テスト',
+            customTableId: 1,
+            publishBegin: '2026-06-01 00:00:00',
+            publishEnd: '2026-12-31 00:00:00'
+        );
+        $this->assertArrayHasKey('id', $added, json_encode($added, JSON_UNESCAPED_UNICODE));
+
+        $this->CustomContentsTool->editCustomContent(id: $added['id'], parentId: 1);
+        $content = $this->CustomContentsTool->getCustomContent($added['id'])['content'];
+        $this->assertStringStartsWith('2026-06-01', (string)$content['self_publish_begin']);
+        $this->assertStringStartsWith('2026-12-31', (string)$content['self_publish_end']);
+    }
+
 }

@@ -221,8 +221,9 @@ class CustomContentsTool extends BaseMcpTool
                     'layout_template' => $layoutTemplate ?? '',
                     'exclude_search' => $excludeSearch,
                     'self_status' => $status ?? false,
-                    'publish_begin' => $publishBegin ?? null,
-                    'publish_end' => $publishEnd ?? null,
+                    // publish_begin / publish_end は、保存時に self_ 側から計算し直される
+                    'self_publish_begin' => $publishBegin,
+                    'self_publish_end' => $publishEnd,
                     'exclude_menu' => $excludeMenu ?? false,
                     'blank_link' => $blankLink ?? false
                 ]
@@ -294,8 +295,14 @@ class CustomContentsTool extends BaseMcpTool
             if ($authorId !== null) $data['content']['author_id'] = $this->resolveActorId((int)$authorId, $loginUserId);
             if ($layoutTemplate !== null) $data['content']['layout_template'] = $layoutTemplate;
             if ($status !== null) $data['content']['self_status'] = $status;
-            if ($publishBegin !== null) $data['content']['publish_begin'] = $publishBegin;
-            if ($publishEnd !== null) $data['content']['publish_end'] = $publishEnd;
+            // 終了日時の前後関係の確認には、開始日時も必要になる。
+            // 片方だけ指定された場合は、もう片方を現在の値で補う
+            if ($publishBegin !== null || $publishEnd !== null) {
+                $data['content']['self_publish_begin'] = $publishBegin
+                    ?? $entity->content->self_publish_begin?->format('Y-m-d H:i:s');
+                $data['content']['self_publish_end'] = $publishEnd
+                    ?? $entity->content->self_publish_end?->format('Y-m-d H:i:s');
+            }
             if ($excludeSearch !== null) $data['content']['exclude_search'] = $excludeSearch;
             if ($excludeMenu !== null) $data['content']['exclude_menu'] = $excludeMenu;
             if ($blankLink !== null) $data['content']['blank_link'] = $blankLink;
@@ -305,6 +312,11 @@ class CustomContentsTool extends BaseMcpTool
             if ($listCount !== null) $data['list_count'] = $listCount;
             if ($listOrder !== null) $data['list_order'] = $listOrder;
             if ($listDirection !== null) $data['list_direction'] = $listDirection;
+
+            if (!empty($data['content'])) {
+                // ID がないと新規扱いとなり、指定のない公開期間などが初期値に戻る
+                $data['content']['id'] = $entity->content->id;
+            }
 
             $result = $customContentsService->update($entity, $data);
 
