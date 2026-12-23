@@ -11,12 +11,9 @@ declare(strict_types=1);
 
 namespace BcMcp\Mcp\BaserCore;
 
-use BaserCore\Service\ContentsService;
-use BaserCore\Service\ContentsServiceInterface;
 use BaserCore\Service\PagesService;
 use BaserCore\Service\PagesServiceInterface;
 use BcMcp\Mcp\BaseMcpTool;
-use Cake\ORM\TableRegistry;
 
 /**
  * 固定ページツールクラス
@@ -438,38 +435,6 @@ class PagesTool extends BaseMcpTool
                 $loginUserId
             );
         });
-    }
-
-    /**
-     * メインサイトのIDを取得する
-     *
-     * 固定ページは Content が必須で、Content にはサイトの指定が必須である。
-     * サイトIDが省略された場合の既定値として、ID を決め打ちせずメインサイトを
-     * DB から解決する。
-     *
-     * @return int|null
-     */
-    public function getMainSiteId(): ?int
-    {
-        // getRootMain() は SitesTable が提供する（SitesService には無い）
-        $mainSite = TableRegistry::getTableLocator()->get('BaserCore.Sites')->getRootMain();
-        return $mainSite? $mainSite->id : null;
-    }
-
-    /**
-     * サイトルートのコンテンツIDを取得する
-     *
-     * 親フォルダが指定されなかった場合の配置先として使う。
-     *
-     * @param int $siteId サイトID
-     * @return int|null
-     */
-    public function getSiteRootContentId(int $siteId): ?int
-    {
-        /** @var ContentsService $contentsService */
-        $contentsService = $this->getService(ContentsServiceInterface::class);
-        $siteRoot = $contentsService->getSiteRoot($siteId);
-        return $siteRoot? $siteRoot->id : null;
     }
 
 }

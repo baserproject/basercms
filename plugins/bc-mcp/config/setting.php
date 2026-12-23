@@ -82,6 +82,7 @@ return [
             'BaserCore' => \BcMcp\Mcp\BaserCore\BaserCoreServer::class,
             'BcBlog' => \BcMcp\Mcp\BcBlog\BcBlogServer::class,
             'BcCustomContent' => \BcMcp\Mcp\BcCustomContent\BcCustomContentServer::class,
+            'BcMail' => \BcMcp\Mcp\BcMail\BcMailServer::class,
         ],
         /**
          * 動的クライアント登録の制限
