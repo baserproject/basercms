@@ -68,7 +68,7 @@ class CustomTablesTool extends BaseMcpTool
                         'customFieldNames' => [
                             'type' => 'array',
                             'items' => ['type' => 'string'],
-                            'description' => '関連付けるカスタムフィールドの名前配列'
+                            'description' => '関連付けるカスタムフィールドの名前配列（省略時は変更なし。含めなかったフィールドは、登録済みの値ごと外れる）'
                         ]
                     ],
                     'required' => ['id']
@@ -152,7 +152,7 @@ class CustomTablesTool extends BaseMcpTool
         ?string $name = null,
         ?int $type = 1,
         ?string $displayField = 'title',
-        ?int $hasChild = 0,
+        bool|int|null $hasChild = false,
         ?array $customFieldNames = [],
         ?int $loginUserId = null
     ): array
@@ -167,7 +167,7 @@ class CustomTablesTool extends BaseMcpTool
                 'name' => $name ?? 'table_' . time(),
                 'type' => $type ?? 1,
                 'display_field' => $displayField ?? 'title',
-                'has_child' => $hasChild ?? 0
+                'has_child' => (bool)$hasChild
             ];
 
             $result = $customTablesService->create($data);
@@ -228,27 +228,50 @@ class CustomTablesTool extends BaseMcpTool
     }
 
     /**
-     * 現在の関連フィールドを、カスタムテーブルの更新にそのまま渡せる形で取得
+     * カスタムテーブルの更新に渡す関連フィールドの配列を作成
      *
+     * 既に関連付いているフィールドを新しく作り直すと、登録済みの値や設定が失われるため、
+     * 現在の ID を引き継ぎ、関連付いていないフィールドだけを末尾に追加する。
      * no と sort は、渡さないと採番や並び順が変わってしまうため含める
      *
      * @param int $customTableId
+     * @param array|null $customFieldNames 関連付けるフィールド名。null の場合は現在のものを全て引き継ぐ
      * @return array
      */
-    private function getCurrentCustomLinks(int $customTableId): array
+    private function buildCustomLinks(int $customTableId, ?array $customFieldNames): array
     {
         $links = TableRegistry::getTableLocator()->get('BcCustomContent.CustomLinks')->find()
-            ->select(['id', 'no', 'parent_id'])
+            ->contain(['CustomFields'])
             ->where(['CustomLinks.custom_table_id' => $customTableId])
             ->orderBy(['CustomLinks.lft' => 'ASC'])
-            ->all();
+            ->all()->indexBy('id')->toArray();
+
+        $newNames = [];
+        if ($customFieldNames !== null) {
+            // 関連フィールドの名前は変更できるため、元のフィールドの名前でも照合する
+            $getNames = fn($link) => array_filter([$link->name, $link->custom_field?->name]);
+            $links = array_filter($links, fn($link) => array_intersect($getNames($link), $customFieldNames));
+            $currentNames = array_merge([], ...array_values(array_map($getNames, $links)));
+            $newNames = array_diff(array_unique($customFieldNames), $currentNames);
+        }
+
         $customLinks = [];
         $sorts = [];
         foreach($links as $link) {
+            // 親のグループを外す場合は、一緒に削除されないように最上位へ移す
+            $parentId = isset($links[$link->parent_id])? $link->parent_id : null;
             // 並び順は同じ階層の中での順番
-            $parentId = (int)$link->parent_id;
-            $sorts[$parentId] = ($sorts[$parentId] ?? 0) + 1;
-            $customLinks[] = ['id' => $link->id, 'no' => $link->no, 'sort' => $sorts[$parentId]];
+            $sorts[(int)$parentId] = ($sorts[(int)$parentId] ?? 0) + 1;
+            $customLinks[] = [
+                'id' => $link->id,
+                'no' => $link->no,
+                'parent_id' => $parentId,
+                'sort' => $sorts[(int)$parentId]
+            ];
+        }
+        foreach($this->createCustomLinks($newNames) as $newLink) {
+            $sorts[0] = ($sorts[0] ?? 0) + 1;
+            $customLinks[] = $newLink + ['sort' => $sorts[0]];
         }
         return $customLinks;
     }
@@ -297,7 +320,7 @@ class CustomTablesTool extends BaseMcpTool
         ?string $name = null,
         ?int $type = null,
         ?string $displayField = null,
-        ?int $hasChild = null,
+        bool|int|null $hasChild = null,
         ?array $customFieldNames = null,
         ?int $loginUserId = null
     ): array
@@ -307,8 +330,8 @@ class CustomTablesTool extends BaseMcpTool
         ) {
             /** @var CustomTablesService $customTablesService */
             $customTablesService = $this->getService(CustomTablesServiceInterface::class);
-            // 関連フィールドを引き継ぐ場合は、読み込んでおかないと新規扱いになる
-            $entity = $customTablesService->get($id, ($customFieldNames === null)? ['contain' => ['CustomLinks']] : []);
+            // 関連フィールドを読み込んでおかないと、引き継ぐ際に新規扱いになる
+            $entity = $customTablesService->get($id, ['contain' => ['CustomLinks']]);
 
             if (!$entity) return $this->createErrorResponse('指定されたIDのカスタムテーブルが見つかりません');
 
@@ -316,24 +339,13 @@ class CustomTablesTool extends BaseMcpTool
             if ($title !== null) $data['title'] = $title;
             if ($name !== null) $data['name'] = $name;
             if ($type !== null) $data['type'] = $type;
-            if ($displayField !== null) $data['displayField'] = $displayField;
-            if ($hasChild !== null) $data['hasChild'] = $hasChild;
+            if ($displayField !== null) $data['display_field'] = $displayField;
+            if ($hasChild !== null) $data['has_child'] = (bool)$hasChild;
 
-            // 関連フィールドを渡さないと全て削除されるため、指定がない場合は現在のものを引き継ぐ
-            if ($customFieldNames === null) $data['custom_links'] = $this->getCurrentCustomLinks($id);
+            // 関連フィールドは渡したものだけが残るため、引き継ぐものも含めて渡す
+            $data['custom_links'] = $this->buildCustomLinks($id, $customFieldNames);
 
             $result = $customTablesService->update($entity, $data);
-
-            // カスタムフィールドとの関連付けを更新
-            if ($result && !empty($customFieldNames)) {
-                // カスタムフィールドとの関連付け
-                $customLinks = $this->createCustomLinks($customFieldNames);
-                if ($customLinks) {
-                    $customTable = $result->toArray();
-                    $customTable['custom_links'] = $customLinks;
-                    $result = $customTablesService->update($result, $customTable);
-                }
-            }
 
             if ($result) {
                 return $this->createSuccessResponse(

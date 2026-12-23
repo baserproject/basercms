@@ -20,6 +20,7 @@ use BcCustomContent\Test\Scenario\CustomTablesScenario;
 use Cake\ORM\TableRegistry;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
 use BcMcp\Mcp\BcCustomContent\CustomTablesTool;
+use BcMcp\Test\TestSuite\McpTestTrait;
 
 /**
  * CustomTablesToolTest
@@ -28,6 +29,7 @@ class CustomTablesToolTest extends BcTestCase
 {
 
     use ScenarioAwareTrait;
+    use McpTestTrait;
 
     /**
      * @var CustomTablesTool
@@ -167,6 +169,118 @@ class CustomTablesToolTest extends BcTestCase
         $this->assertEquals(1, $result['type']);
         $this->assertEquals($before, $getLinks());
         $this->assertEquals(['field1' => '値1', 'field2' => '値2'], $getEntry());
+
+        $this->CustomTablesTool->deleteCustomTable($table['id']);
+    }
+
+    /**
+     * test editCustomTable 関連フィールドを指定し直しても、残すフィールドの値は消えない
+     */
+    public function testEditCustomTableKeepsValuesOfRemainingFields()
+    {
+        foreach(['field1', 'field2', 'field3', 'field4'] as $name) {
+            CustomFieldFactory::make(['name' => $name, 'title' => $name, 'type' => 'BcCcText'])->persist();
+        }
+        CustomFieldFactory::make(['name' => 'group1', 'title' => 'group1', 'type' => 'group'])->persist();
+        $table = $this->CustomTablesTool->addCustomTable(
+            name: 'remaining_table',
+            title: 'テーブル',
+            type: 2,
+            customFieldNames: ['field1', 'field2', 'field3', 'group1']
+        );
+        $customLinks = TableRegistry::getTableLocator()->get('BcCustomContent.CustomLinks');
+        $getLinks = fn() => $customLinks->find()
+            ->where(['custom_table_id' => $table['id']])
+            ->orderBy(['lft' => 'ASC'])
+            ->all()->indexBy('name')->toArray();
+        // field1 は設定を変更したうえで、グループの配下に置く
+        $links = $getLinks();
+        $links['field1']->parent_id = $links['group1']->id;
+        $links['field1']->title = '変更した見出し';
+        $links['field1']->required = true;
+        $customLinks->saveOrFail($links['field1']);
+
+        $entriesService = $this->getService(CustomEntriesServiceInterface::class);
+        $entriesService->setup($table['id']);
+        $connection = $entriesService->CustomEntries->getConnection();
+        $entryTable = $entriesService->CustomEntries->getTable();
+        $connection->insert($entryTable, [
+            'custom_table_id' => $table['id'], 'title' => 'エントリー', 'field1' => '値1', 'field2' => '値2', 'field3' => '値3'
+        ]);
+
+        // field3 を外し、field4 を加える
+        $before = $getLinks();
+        $result = $this->CustomTablesTool->editCustomTable(
+            id: $table['id'],
+            customFieldNames: ['field1', 'field2', 'group1', 'field4']
+        );
+        $this->assertArrayHasKey('id', $result, json_encode($result, JSON_UNESCAPED_UNICODE));
+        $after = $getLinks();
+        $order = array_values(array_diff(array_keys($before), ['field3']));
+        $this->assertSame([...$order, 'field4'], array_keys($after));
+        foreach($order as $name) {
+            foreach(['id', 'no', 'title', 'required', 'parent_id'] as $column) {
+                $this->assertEquals($before[$name]->{$column}, $after[$name]->{$column}, $name . '.' . $column);
+            }
+        }
+        $entry = $connection->execute("SELECT * FROM {$entryTable}")->fetch('assoc');
+        $this->assertSame('値1', $entry['field1']);
+        $this->assertSame('値2', $entry['field2']);
+        $this->assertArrayNotHasKey('field3', $entry);
+        $this->assertArrayHasKey('field4', $entry);
+
+        // グループだけを外しても、配下にあったフィールドは残る
+        $result = $this->CustomTablesTool->editCustomTable(
+            id: $table['id'],
+            customFieldNames: ['field1', 'field2', 'field4']
+        );
+        $this->assertArrayHasKey('id', $result, json_encode($result, JSON_UNESCAPED_UNICODE));
+        $after = $getLinks();
+        $this->assertEqualsCanonicalizing(['field1', 'field2', 'field4'], array_keys($after));
+        $this->assertNull($after['field1']->parent_id);
+        $entry = $connection->execute("SELECT * FROM {$entryTable}")->fetch('assoc');
+        $this->assertSame('値1', $entry['field1']);
+        $this->assertSame('値2', $entry['field2']);
+
+        // 空配列を指定すると、すべて外す
+        $this->CustomTablesTool->editCustomTable(id: $table['id'], customFieldNames: []);
+        $this->assertSame([], $getLinks());
+
+        $this->CustomTablesTool->deleteCustomTable($table['id']);
+    }
+
+    /**
+     * test editCustomTable 表示フィールドと子の有無を保存する
+     *
+     * 引数の型の変換も確認するため、MCP の呼び出しと同じ経路で実行する
+     */
+    public function testEditCustomTableSavesDisplayFieldAndHasChild()
+    {
+        [$table, $isError] = $this->callMcpTool('addCustomTable', [
+            'title' => 'マスタ',
+            'name' => 'master_table',
+            'type' => 2,
+            'hasChild' => false
+        ]);
+        $this->assertFalse($isError, json_encode($table, JSON_UNESCAPED_UNICODE));
+        $this->assertFalse($table['has_child']);
+
+        [$result, $isError] = $this->callMcpTool('editCustomTable', [
+            'id' => $table['id'],
+            'displayField' => 'name',
+            'hasChild' => true
+        ]);
+        $this->assertFalse($isError, json_encode($result, JSON_UNESCAPED_UNICODE));
+        $entity = TableRegistry::getTableLocator()->get('BcCustomContent.CustomTables')->get($table['id']);
+        $this->assertSame('name', $entity->display_field);
+        $this->assertTrue($entity->has_child);
+
+        // 指定しない場合は変わらない
+        $this->callMcpTool('editCustomTable', ['id' => $table['id'], 'title' => '変更後']);
+        $entity = TableRegistry::getTableLocator()->get('BcCustomContent.CustomTables')->get($table['id']);
+        $this->assertSame('変更後', $entity->title);
+        $this->assertSame('name', $entity->display_field);
+        $this->assertTrue($entity->has_child);
 
         $this->CustomTablesTool->deleteCustomTable($table['id']);
     }
