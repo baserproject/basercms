@@ -23,6 +23,7 @@ class BcBlogServer
             BlogPostsTool::class,
             BlogCategoriesTool::class,
             BlogTagsTool::class,
+            ImageUploadsTool::class,
         ];
     }
 
