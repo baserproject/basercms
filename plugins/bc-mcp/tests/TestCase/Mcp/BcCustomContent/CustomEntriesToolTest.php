@@ -12,8 +12,13 @@ declare(strict_types=1);
 
 namespace BcMcp\Test\TestCase\Mcp\BcCustomContent;
 
+use BaserCore\Test\Factory\UserFactory;
+use BaserCore\Test\Factory\UserGroupFactory;
+use BaserCore\Test\Factory\UsersUserGroupFactory;
+use BaserCore\Test\Scenario\InitAppScenario;
 use BaserCore\TestSuite\BcTestCase;
 use BaserCore\Utility\BcContainerTrait;
+use BcMcp\Mcp\McpContext;
 use BcCustomContent\Service\CustomEntriesService;
 use BcCustomContent\Service\CustomEntriesServiceInterface;
 use BcCustomContent\Service\CustomTablesService;
@@ -765,4 +770,55 @@ class CustomEntriesToolTest extends BcTestCase
 
         $this->assertSame([], $method->invoke($this->CustomEntriesTool, $customEntriesService));
     }
+
+    /**
+     * Test editCustomEntry method - 管理者以外は、自分を指定しても他人のエントリーの作成者を変更できない
+     *
+     * @return void
+     */
+    public function testEditCustomEntryCannotChangeCreatorByNonAdmin()
+    {
+        $dataBaseService = $this->getService(BcDatabaseServiceInterface::class);
+        $customTablesService = $this->getService(CustomTablesServiceInterface::class);
+        $this->loadFixtureScenario(CustomFieldsScenario::class);
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $this->loadFixtureScenario(CustomContentsScenario::class);
+        UserGroupFactory::make(['id' => 2, 'name' => 'operators', 'title' => 'operators', 'auth_prefix' => 'Admin,Api/Admin'])->persist();
+        UserFactory::make(['id' => 2, 'name' => 'operator', 'email' => 'operator@example.com', 'status' => true])->persist();
+        UsersUserGroupFactory::make(['user_id' => 2, 'user_group_id' => 2])->persist();
+        $customTablesService->create([
+            'type' => 'contact',
+            'name' => 'contact',
+            'title' => 'お問い合わせタイトル',
+            'display_field' => 'title'
+        ]);
+        $this->getRequest('/bc-mcp');
+
+        try {
+            // 管理者が作成したエントリー
+            McpContext::setLoginUserId(1);
+            $entry = $this->CustomEntriesTool->addCustomEntry(
+                customTableId: 1,
+                title: '管理者のエントリー',
+                name: 'admin_entry',
+                status: true
+            );
+            $this->assertEquals(1, $entry['creator_id'], json_encode($entry, JSON_UNESCAPED_UNICODE));
+
+            // 一般ユーザーが作成者に自分を指定して編集しても、作成者は変わらない
+            McpContext::setLoginUserId(2);
+            $result = $this->CustomEntriesTool->editCustomEntry(
+                customTableId: 1,
+                id: $entry['id'],
+                title: '一般ユーザーが編集',
+                creatorId: 2
+            );
+            $this->assertEquals('一般ユーザーが編集', $result['title'], json_encode($result, JSON_UNESCAPED_UNICODE));
+            $this->assertEquals(1, $result['creator_id']);
+        } finally {
+            McpContext::clear();
+            $dataBaseService->dropTable('custom_entry_1_contact');
+        }
+    }
+
 }
