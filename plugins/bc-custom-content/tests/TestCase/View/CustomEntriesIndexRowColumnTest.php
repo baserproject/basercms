@@ -65,6 +65,8 @@ class CustomEntriesIndexRowColumnTest extends BcTestCase
             'tableId' => 1
         ]);
         $this->assertMatchesRegularExpression('/^\s*<td class="bca-table-listup__tbody-td">.*<\/td>\s*$/s', $out);
+        // 画像の URL に付く乱数（キャッシュ対策）は、比較から除く
+        $out = preg_replace('/(\.png)\?\d+"/', '$1"', $out);
         return trim(preg_replace(['/^\s*<td[^>]*>|<\/td>\s*$/', '/\s+/'], ['', ' '], $out));
     }
 
