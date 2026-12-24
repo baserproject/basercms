@@ -98,6 +98,15 @@
    common.css / layout.css / page.css の本文向け指定を [data-bgb] 配下へ移したもの。
    ========================================================================== */
 
+/* ブロックの余白
+   common.css で html の文字サイズを 62.5% にしているため、rem ではなく本文の文字サイズを基準にする
+-------------------- */
+:root {
+    --bge-options-margin-small: 1em;
+    --bge-options-margin-normal: 1.5em;
+    --bge-options-margin-large: 4em;
+}
+
 /* 文字・リンク（common.css）
 -------------------- */
 [data-bgb] a {
