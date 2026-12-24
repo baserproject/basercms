@@ -303,6 +303,33 @@ class CustomTablesToolTest extends BcTestCase
     }
 
     /**
+     * test editCustomTable
+     *
+     * 子を持つグループごと、関連フィールドから外せること
+     */
+    public function testEditCustomTableRemovesGroupWithChildren()
+    {
+        foreach(['group1' => 'group', 'field1' => 'BcCcText', 'field2' => 'BcCcText'] as $name => $type) {
+            CustomFieldFactory::make(['name' => $name, 'title' => $name, 'type' => $type])->persist();
+        }
+        $table = $this->CustomTablesTool->addCustomTable(title: 'テーブル', name: 'group_table', customFieldNames: ['group1', 'field1', 'field2']);
+        try {
+            $customLinks = TableRegistry::getTableLocator()->get('BcCustomContent.CustomLinks');
+            $ids = $this->getLinkIds($table['id']);
+            $child = $customLinks->get($ids['field1']);
+            $child->parent_id = $ids['group1'];
+            $customLinks->saveOrFail($child);
+
+            $result = $this->CustomTablesTool->editCustomTable(id: $table['id'], customFieldNames: ['field2']);
+
+            $this->assertArrayHasKey('id', $result, json_encode($result, JSON_UNESCAPED_UNICODE));
+            $this->assertSame(['field2'], array_keys($this->getLinkIds($table['id'])));
+        } finally {
+            $this->CustomTablesTool->deleteCustomTable($table['id']);
+        }
+    }
+
+    /**
      * test editCustomTable 戻り値に、外したフィールドが残らない
      */
     public function testEditCustomTableReturnsSavedLinks()
