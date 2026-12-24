@@ -14,6 +14,7 @@ namespace BcMcp\Test\TestCase\Mcp;
 use BaserCore\TestSuite\BcTestCase;
 use BcMcp\Mcp\McpServer;
 use BcMcp\Test\TestSuite\McpTestTrait;
+use Cake\Core\Configure;
 
 /**
  * McpServerTest
@@ -230,6 +231,28 @@ class McpServerTest extends BcTestCase
         $response = $this->listTools();
 
         $this->assertCount(66, $response['result']['tools']);
+    }
+
+    /**
+     * test ユーザー管理を有効にしたときのツール
+     *
+     * 初期状態では提供しないため、ツールの共通の決まりを有効にした状態でも確認する
+     */
+    public function testUserManagementTools()
+    {
+        Configure::write('BcMcp.allowUserManagement', true);
+        try {
+            $names = array_column($this->listTools()['result']['tools'], 'name');
+            $this->assertCount(71, $names);
+            foreach(['getUsers', 'getUser', 'getUserGroups', 'addUser', 'editUser'] as $name) {
+                $this->assertContains($name, $names);
+            }
+            $this->testAllToolsDeclareAnnotations();
+            $this->testEditToolsHaveNoDefaultInSchema();
+            $this->testLoginUserIdIsNotExposed();
+        } finally {
+            Configure::write('BcMcp.allowUserManagement', false);
+        }
     }
 
 }

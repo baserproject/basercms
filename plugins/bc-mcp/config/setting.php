@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+use Cake\Core\Configure;
 use Cake\Log\Engine\FileLog;
 
 return [
@@ -84,6 +85,16 @@ return [
             'BcCustomContent' => \BcMcp\Mcp\BcCustomContent\BcCustomContentServer::class,
             'BcMail' => \BcMcp\Mcp\BcMail\BcMailServer::class,
         ],
+        /**
+         * ユーザー管理のツールを提供するかどうか
+         *
+         * ユーザーとユーザーグループの閲覧、無効な状態でのユーザーの追加、名前の変更ができるようになる。
+         * 利用できるのは、システム管理グループのユーザーが許可した連携だけ。
+         * ユーザーの1件取得では、メールアドレスとアカウント名が連携先の AI サービスに渡る。
+         * 初期状態では提供しない。提供する場合は、サイトの config/setting.php で true を設定する。
+         * このファイルはサイトの config/setting.php より後に読み込まれるため、サイトの設定値を優先する。
+         */
+        'allowUserManagement' => Configure::read('BcMcp.allowUserManagement', false),
         /**
          * 動的クライアント登録の制限
          *
