@@ -313,6 +313,7 @@ claude --teleport <session-id>
 | SessionStart フックが動いていない | `/tmp/cloud-up-hook.log` が無ければ発火していない。`/workspace/.claude/settings.json` の有無を確認する（無ければ手順2・3を参照）。なお発火しなくても `cloud-status.sh` で起動できるため作業は止まらない |
 | Setup script やイメージ pull が `403 Forbidden`（`production.cloudfront.docker.com` 等） | 環境の Network access が **Custom + `*.docker.com`**（かつ既定リストのチェックあり）になっているか確認する。手順2を参照 |
 | コンテナ内の HTTPS が `SSL certificate problem: self-signed certificate in certificate chain` | クラウドの通信は agent proxy 経由のため、その CA をコンテナが信頼している必要がある。`cloud-up.sh` が `/root/.ccr/ca-bundle.crt` を `bc-php` に導入する。ログに `No agent proxy CA found` が出ていれば CA のパスが変わっている可能性があるので確認する |
+| `app-install` が `Eメールの形式が不正です。` で失敗する | コンテナから外部の DNS を引けず、管理者メール `foo@example.com` のドメイン確認に失敗している。`cloud-up.sh` が `bc-php` の `/etc/hosts` に `example.com` を登録して補う。手動で `app-install` を実行するときは、先に `docker exec bc-php cat /etc/hosts` で登録を確認する |
 | `composer` が 300 秒で打ち切られる | `cloud-up.sh` は `composer run-script --timeout=3000` で実行している。手動で叩くときも `--timeout` を付ける |
 | `cloud-status.sh` が `TIMEOUT` を返す | `app-install` に時間がかかっている可能性がある。`TIMEOUT=1800 docker/bin/cloud-status.sh` で待ち直す |
 | `cloud-status.sh` の `--- git / PR ---` に `WARNING` が出る | 環境が GitHub リポジトリに接続されていない。**環境の作り直しは不要**で、その場で復旧できる。「[繋がっていなかった場合](#繋がっていなかった場合環境の作り直しは不要)」を参照 |

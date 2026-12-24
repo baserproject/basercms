@@ -212,7 +212,24 @@ else
 fi
 
 #
-# 6. baserCMS のインストール
+# 6. example.com の名前解決
+#    app-install は管理者のメールアドレスに foo@example.com を使い、UsersTable の
+#    バリデーションはドメインが DNS で引けることまで確認する。クラウドでは
+#    コンテナから外部の DNS を引けないことがあり、その場合「Eメールの形式が不正です。」で
+#    インストールが失敗する。引けないときだけ hosts に登録して補う。
+#    192.0.2.1 は文書用に予約されたアドレス（RFC 5737）で、実在のホストには繋がらない。
+#    CakePHP は末尾にドットを付けた名前で問い合わせるため、両方の表記を登録する。
+#
+if docker exec bc-php php -r 'exit(gethostbynamel("example.com.") ? 0 : 1);'; then
+    log "example.com is resolvable."
+else
+    log "example.com is not resolvable. Adding it to /etc/hosts in bc-php."
+    docker exec bc-php sh -c 'echo "192.0.2.1 example.com example.com." >> /etc/hosts' \
+        || log "WARNING: Failed to update /etc/hosts. app-install may fail."
+fi
+
+#
+# 7. baserCMS のインストール
 #    config/install.php が生成済みならインストール済みとみなす。
 #    composer の既定のプロセスタイムアウト（300秒）ではダウンロードが打ち切られるため
 #    --timeout で延長する。
@@ -226,7 +243,7 @@ else
 fi
 
 #
-# 7. ユニットテストの準備
+# 8. ユニットテストの準備
 #    composer run-script test は内部で bin/cake setup test を実行するが、
 #    ファイル単位で流すときは vendor/bin/phpunit を直接呼ぶのが普通で、その場合
 #    未実行だと弾かれる。READY と言われたのにまだ準備が終わっていない状態を
@@ -239,7 +256,7 @@ docker exec bc-php sh -c 'cd /var/www/html && bin/cake setup test' >/dev/null 2>
     || log "WARNING: setup test failed. Run it manually before vendor/bin/phpunit."
 
 #
-# 8. tmp/logs の所有者を www-data に揃える
+# 9. tmp/logs の所有者を www-data に揃える
 #    docker exec は root で走るため、root で bin/cake や composer を叩くと
 #    tmp/cache 配下に root 所有のキャッシュファイルが残る。Web からのアクセスは
 #    www-data で動くため、そのファイルを上書きできず
