@@ -78,6 +78,27 @@ class CustomTablesToolTest extends BcTestCase
     }
 
     /**
+     * test addCustomTable
+     *
+     * 関連フィールドが、指定した順に並ぶこと
+     */
+    public function testAddCustomTableKeepsFieldOrder()
+    {
+        $names = ['field_b', 'field_c', 'field_a'];
+        foreach($names as $name) {
+            CustomFieldFactory::make(['name' => $name, 'title' => $name, 'type' => 'BcCcText'])->persist();
+        }
+
+        $result = $this->CustomTablesTool->addCustomTable(title: 'テーブル', name: 'order_table', customFieldNames: $names);
+        try {
+            $this->assertArrayHasKey('id', $result, json_encode($result, JSON_UNESCAPED_UNICODE));
+            $this->assertSame($names, array_keys($this->getLinkIds($result['id'])));
+        } finally {
+            if (isset($result['id'])) $this->CustomTablesTool->deleteCustomTable($result['id']);
+        }
+    }
+
+    /**
      * test getCustomTables
      */
     public function testGetCustomTables()

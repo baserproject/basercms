@@ -176,6 +176,11 @@ class CustomTablesTool extends BaseMcpTool
                 // カスタムフィールドとの関連付け
                 $customLinks = $this->createCustomLinks($customFieldNames);
                 if ($customLinks) {
+                    // 並び順を渡さないと、指定した順と逆に並んでしまう
+                    $sort = 0;
+                    foreach($customLinks as $key => $customLink) {
+                        $customLinks[$key]['sort'] = ++$sort;
+                    }
                     $customTable = $result->toArray();
                     $customTable['custom_links'] = $customLinks;
                     $result = $customTablesService->update($result, $customTable);
