@@ -17,7 +17,6 @@ use BaserCore\Service\SiteConfigsServiceInterface;
 use BaserCore\Service\SitesServiceInterface;
 use BaserCore\Service\ThemesServiceInterface;
 use BaserCore\Utility\BcSiteConfig;
-use BaserCore\Annotation\Note;
 use BaserCore\Annotation\NoTodo;
 use BaserCore\Annotation\Checked;
 use BaserCore\Annotation\UnitTest;
@@ -111,12 +110,17 @@ class SitesController extends BcAdminAppController
      * サイト情報編集
      *
      * @param SitesAdminServiceInterface $service
+     * @param ThemesServiceInterface $themesService
      * @param int $id
      * @checked
+     * @noTodo
      * @unitTest
-     * @note(value="インストーラーを実装してからテーマの保有するプラグインをインストールする処理を追加する")
      */
-    public function edit(SitesAdminServiceInterface $service, int $id)
+    public function edit(
+        SitesAdminServiceInterface $service,
+        ThemesServiceInterface $themesService,
+        int $id
+    )
     {
         if (!$id) {
             $this->notFound();
@@ -141,12 +145,9 @@ class SitesController extends BcAdminAppController
                     'data' => $site
                 ]);
 
-                // TODO ucmitz 未実装のためコメントアウト
-                /* >>>
-                if (!empty($site->theme) && $beforeSite->theme !== $site->theme) {
-                    $this->BcManager->installThemesPlugins($site->theme);
+                if ($site->theme && $beforeSite->theme !== $site->theme) {
+                    $themesService->installThemesPlugins($site->theme);
                 }
-                <<< */
 
                 $this->BcMessage->setSuccess(__d('baser_core', 'サイト「{0}」を更新しました。', $site->display_name));
                 $this->redirect(['action' => 'edit', $id]);

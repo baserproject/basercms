@@ -48,17 +48,13 @@ class MailformHelper extends BcFreezeHelper
     /**
      * メールフィールドのデータよりコントロールを生成する
      *
-     * @param string $type コントロールタイプ
-     * @param string $fieldName フィールド文字列
-     * @param array $options コントロールソース
-     * @param array $attributes HTML属性
-     * @return string フォームコントロールのHTMLタグ
+     * FormHelper::control()に合わせ、baserCMS 4系からシグネチャを変更している。
+     * コントロールタイプ・コントロールソースは$attributesのtype・optionsで渡す。
+     * baserCMS 4系のシグネチャ：control($type, $fieldName, $options, $attributes = [])
      *
-     * @TODO ucmitz 2022/09/08
-     * FormHelper に control が追加になった事によりシグネチャが変わった
-     * メソッド名を変える必要あり。
-     * 以前のシグネチャは以下のとおり
-     * $type, $fieldName, $options, $attributes = [])
+     * @param string $fieldName フィールド文字列
+     * @param array $attributes HTML属性（type：コントロールタイプ、options：コントロールソース）
+     * @return string フォームコントロールのHTMLタグ
      */
     public function control(string $fieldName, array $attributes = []): string
     {
@@ -138,7 +134,13 @@ class MailformHelper extends BcFreezeHelper
                 } elseif (!$address2) {
                     $address2 = $address1;
                 }
-                $attributes['onKeyUp'] = "AjaxZip3.zip2addr(this,'','{$address1}','{$address2}')";
+                // 選択リストの値を JavaScript の文字列として埋め込むため、引用符などをエスケープする
+                $jsonFlags = JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE;
+                $attributes['onKeyUp'] = sprintf(
+                    "AjaxZip3.zip2addr(this,'',%s,%s)",
+                    json_encode((string)$address1, $jsonFlags),
+                    json_encode((string)$address2, $jsonFlags)
+                );
                 unset($attributes['type']);
                 $out = $this->BcBaser->js('vendor/ajaxzip3', false) .
                     $this->text($fieldName, array_merge($attributes, [

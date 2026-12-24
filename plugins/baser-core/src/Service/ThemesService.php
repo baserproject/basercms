@@ -303,7 +303,12 @@ class ThemesService implements ThemesServiceInterface
         // テーマ梱包のプラグインをインストール
         // 利用者が選択していないため、権限定義のないプラグインにはフルアクセスを作らない（管理ユーザーのみ利用）
         foreach($plugins as $plugin) {
+            $registered = TableRegistry::getTableLocator()->get('BaserCore.Plugins')->findByName($plugin)->first();
+            $hasPermission = TableRegistry::getTableLocator()->get('BaserCore.PermissionGroups')->exists(['plugin' => $plugin]);
             $pluginsService->install($plugin, false);
+            // 登録済みのプラグインはアクセスルールを作り直さない（ルールの重複と、変更済みの設定の上書きを防ぐ）
+            // プラグイン一覧で無効にするとルールも削除されるため、その場合だけは作り直す
+            if ($registered && ($registered->status || $hasPermission)) continue;
             $permissionGroupsService->buildByPlugin($plugin, false);
         }
     }
@@ -483,7 +488,14 @@ class ThemesService implements ThemesServiceInterface
         $this->assertThemeName($theme);
         $path = BcUtil::getPluginPath($theme);
         if (!$path) throw new BcException(__d('baser_core', 'テーマが見つかりません。'));
-        if (!is_writable($path)) throw new BcException($path . ' に書込み権限がありません。');
+        // サイトで使用中のテーマは削除しない
+        $site = TableRegistry::getTableLocator()->get('BaserCore.Sites')->find()
+            ->where(['Sites.theme' => $theme])
+            ->first();
+        if ($site) {
+            throw new BcException(__d('baser_core', 'テーマ「{0}」は、サイト「{1}」で使用中のため削除できません。', $theme, $site->display_name));
+        }
+        if (!is_writable($path)) throw new BcException(__d('baser_core', 'テーマフォルダのアクセス権限を見直してください。') . $path . ' に書込み権限がありません。');
         $folder = new BcFolder($path);
         if (!$folder->delete()) {
             return false;

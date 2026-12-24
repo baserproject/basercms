@@ -8,6 +8,7 @@ use BcBlog\Service\BlogContentsServiceInterface;
 use BcBlog\Service\BlogCategoriesServiceInterface;
 use BaserCore\Service\UsersServiceInterface;
 use BcMcp\Mcp\BaseMcpTool;
+use Cake\ORM\TableRegistry;
 
 /**
  * ブログ記事ツールクラス
@@ -78,6 +79,11 @@ class BlogPostsTool extends BaseMcpTool
                         'publishBegin' => ['type' => 'string', 'format' => 'date-time', 'description' => '公開開始日時（省略時はなし）'],
                         'publishEnd' => ['type' => 'string', 'format' => 'date-time', 'description' => '公開終了日時（省略時はなし）'],
                         'eyeCatch' => ['type' => 'string', 'description' => 'アイキャッチ画像。外部画像URLを直接指定'],
+                        'tags' => [
+                            'type' => 'array',
+                            'items' => ['type' => 'string'],
+                            'description' => 'ブログタグ名の配列（省略時はタグなし）。登録済みのブログタグのみ指定可'
+                        ],
                     ],
                     'required' => ['title', 'detail']
                 ]
@@ -104,6 +110,11 @@ class BlogPostsTool extends BaseMcpTool
                         'publishBegin' => ['type' => 'string', 'format' => 'date-time', 'description' => '公開開始日時'],
                         'publishEnd' => ['type' => 'string', 'format' => 'date-time', 'description' => '公開終了日時'],
                         'eyeCatch' => ['type' => 'string', 'description' => 'アイキャッチ画像。外部画像URLを直接指定'],
+                        'tags' => [
+                            'type' => 'array',
+                            'items' => ['type' => 'string'],
+                            'description' => 'ブログタグ名の配列。登録済みのブログタグのみ指定可。指定した内容に置き換える（省略時は変更なし、空の配列は全て外す）'
+                        ],
                     ],
                     'required' => ['id']
                 ]
@@ -167,7 +178,8 @@ class BlogPostsTool extends BaseMcpTool
         ?string $publishBegin = null,
         ?string $publishEnd = null,
         ?string $eyeCatch = null,
-        ?int $loginUserId = null
+        ?int $loginUserId = null,
+        ?array $tags = null
     ): array
     {
         // 認証済みの操作者はリクエストのコンテキストから解決する
@@ -185,7 +197,8 @@ class BlogPostsTool extends BaseMcpTool
             $publishBegin,
             $publishEnd,
             $eyeCatch,
-            $loginUserId
+            $loginUserId,
+            $tags
         ) {
             // 必須パラメータのチェック
             if (empty($title)) {
@@ -211,6 +224,7 @@ class BlogPostsTool extends BaseMcpTool
                 'publish_begin' => $publishBegin,
                 'publish_end' => $publishEnd,
             ];
+            if ($tags !== null) $data['blog_tags'] = ['_ids' => $this->getBlogTagIds($tags)];
 
             // アイキャッチ画像の処理
             if (!empty($eyeCatch) && $this->isFileUploadable($eyeCatch)) {
@@ -266,7 +280,8 @@ class BlogPostsTool extends BaseMcpTool
         ?string $publishBegin = null,
         ?string $publishEnd = null,
         ?string $eyeCatch = null,
-        ?int $loginUserId = null
+        ?int $loginUserId = null,
+        ?array $tags = null
     ): array
     {
         // 認証済みの操作者はリクエストのコンテキストから解決する
@@ -285,7 +300,8 @@ class BlogPostsTool extends BaseMcpTool
             $publishBegin,
             $publishEnd,
             $eyeCatch,
-            $loginUserId
+            $loginUserId,
+            $tags
         ) {
             // 必須パラメータのチェック
             if (empty($id)) {
@@ -314,6 +330,7 @@ class BlogPostsTool extends BaseMcpTool
             if ($posted !== null) $data['posted'] = $posted;
             if ($publishBegin !== null) $data['publish_begin'] = $publishBegin;
             if ($publishEnd !== null) $data['publish_end'] = $publishEnd;
+            if ($tags !== null) $data['blog_tags'] = ['_ids' => $this->getBlogTagIds($tags)];
 
             // アイキャッチ画像の処理
             if ($eyeCatch !== null) {
@@ -515,6 +532,38 @@ class BlogPostsTool extends BaseMcpTool
         } catch (\Exception $e) {
             return null; // エラー時はnull
         }
+    }
+
+    /**
+     * ブログタグ名からブログタグIDを取得
+     *
+     * 登録されていないブログタグが含まれる場合は例外とする
+     * （ブログタグの追加は権限が別のため、ここでは追加しない）
+     *
+     * @param array $tagNames
+     * @return int[]
+     * @throws \Exception
+     */
+    protected function getBlogTagIds(array $tagNames): array
+    {
+        /** @var \BcBlog\Model\Table\BlogTagsTable $blogTagsTable */
+        $blogTagsTable = TableRegistry::getTableLocator()->get('BcBlog.BlogTags');
+        $ids = $notFound = [];
+        foreach($tagNames as $tagName) {
+            $blogTag = $blogTagsTable->getByName($tagName);
+            if ($blogTag) {
+                $ids[] = $blogTag->id;
+            } else {
+                $notFound[] = $tagName;
+            }
+        }
+        if ($notFound) {
+            throw new \Exception(sprintf(
+                'ブログタグ「%s」が見つかりません。先に addBlogTag で追加してください。',
+                implode('」「', $notFound)
+            ));
+        }
+        return array_values(array_unique($ids));
     }
 
 }

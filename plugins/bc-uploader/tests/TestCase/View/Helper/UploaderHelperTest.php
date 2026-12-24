@@ -66,7 +66,13 @@ class UploaderHelperTest extends BcTestCase
         $rs = $this->UploaderHelper->file($uploaderFile);
         $this->assertEquals('<img src="/files/uploads/test.jpg" alt="Example Image Alt Text">', $rs);
 
-        //extension don't have ['gif', 'jpg', 'png']
+        // 拡張子が jpeg・大文字のときも画像として扱う
+        $uploaderFile = UploaderFileFactory::make(['name' => 'test.jpeg', 'alt' => 'jpeg'])->getEntity();
+        $this->assertEquals('<img src="/files/uploads/test.jpeg" alt="jpeg">', $this->UploaderHelper->file($uploaderFile));
+        $uploaderFile = UploaderFileFactory::make(['name' => 'test.JPEG', 'alt' => 'JPEG'])->getEntity();
+        $this->assertEquals('<img src="/files/uploads/test.JPEG" alt="JPEG">', $this->UploaderHelper->file($uploaderFile));
+
+        //extension don't have ['gif', 'jpg', 'jpeg', 'png']
         $uploaderFile = UploaderFileFactory::make(['name' => 'example.pdf'])->getEntity();
         $rs = $this->UploaderHelper->file($uploaderFile);
         $this->assertEquals('<img src="/bc_uploader/img/icon_upload_file.png" alt="">', $rs);

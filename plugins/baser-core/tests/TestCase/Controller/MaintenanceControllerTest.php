@@ -24,7 +24,7 @@ class MaintenanceControllerTest extends BcTestCase
     public function testIndex()
     {
         $this->get('/maintenance');
-        $this->assertResponseOk();
+        $this->assertResponseCode(503);
 
         $vars = $this->_controller->viewBuilder()->getVars();
         $this->assertEquals('メンテナンス中', $vars['title']);

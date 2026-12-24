@@ -29,6 +29,7 @@ use BaserCore\Utility\BcContainerTrait;
 use BaserCore\Utility\BcFile;
 use BaserCore\Utility\BcFolder;
 use BaserCore\Utility\BcUtil;
+use BaserCore\Error\BcException;
 use Cake\Cache\Cache;
 use Cake\Core\Configure;
 use Cake\Database\Connection;
@@ -68,6 +69,48 @@ class BcDatabaseServiceTest extends BcTestCase
     }
 
     /**
+     * テストを実行している DB の接続情報を、インストーラーから渡される形で取得する
+     *
+     * @return array
+     */
+    private function getTestDbConfig(): array
+    {
+        $config = ConnectionManager::getConfig('test');
+        return [
+            'datasource' => strtolower(str_replace('Cake\\Database\\Driver\\', '', $config['driver'])),
+            'database' => $config['database'],
+            'host' => $config['host'] ?? '',
+            'port' => $config['port'] ?? '',
+            'username' => $config['username'] ?? '',
+            'password' => $config['password'] ?? '',
+            'schema' => $config['schema'] ?? '',
+            'prefix' => '',
+            'encoding' => $config['encoding'] ?? 'utf8'
+        ];
+    }
+
+    /**
+     * テストを実行している DB に対するアダプターのオプションの期待値を取得する
+     *
+     * @return array
+     */
+    private function getExpectedAdapterOptions(): array
+    {
+        $config = ConnectionManager::getConfig('test');
+        $adapters = [Mysql::class => 'mysql', Postgres::class => 'pgsql', Sqlite::class => 'sqlite'];
+        return [
+            'adapter' => $adapters[$config['driver']],
+            'host' => $config['host'] ?? null,
+            'user' => $config['username'] ?? null,
+            'pass' => $config['password'] ?? null,
+            'port' => $config['port'] ?? null,
+            'name' => $config['database'],
+            'charset' => $config['encoding'] ?? null,
+            'unix_socket' => $config['unix_socket'] ?? null,
+        ];
+    }
+
+    /**
      * Tear Down
      *
      * @return void
@@ -82,16 +125,7 @@ class BcDatabaseServiceTest extends BcTestCase
      */
     public function test__construct()
     {
-        $option = [
-            'adapter' => 'mysql',
-            'host' => 'bc-db',
-            'user' => 'root',
-            'pass' => 'root',
-            'port' => '3306',
-            'name' => 'test_basercms',
-            'charset' => 'utf8mb4',
-            'unix_socket' => null,
-        ];
+        $option = $this->getExpectedAdapterOptions();
         $adapter = $this->BcDatabaseService->_adapter->getAdapter();
         $this->assertEquals($option, $adapter->getOptions());
     }
@@ -102,16 +136,7 @@ class BcDatabaseServiceTest extends BcTestCase
     public function test_initAdapter()
     {
         //期待値
-        $option = [
-            'adapter' => 'mysql',
-            'host' => 'bc-db',
-            'user' => 'root',
-            'pass' => 'root',
-            'port' => '3306',
-            'name' => 'test_basercms',
-            'charset' => 'utf8mb4',
-            'unix_socket' => null,
-        ];
+        $option = $this->getExpectedAdapterOptions();
         //対象メソッドを呼ぶ
         $this->execPrivateMethod($this->BcDatabaseService, 'initAdapter', []);
         //戻る値を確認
@@ -189,6 +214,34 @@ class BcDatabaseServiceTest extends BcTestCase
 
         // テストテーブルを削除
         $this->BcDatabaseService->dropTable($table);
+    }
+
+    /**
+     * Test removeColumn
+     * スキーマから作成したテーブル（バックアップの復元と同じ作り方）の最後の列を削除できること
+     */
+    public function test_removeColumn_lastColumnOfSchemaTable()
+    {
+        $table = 'table_test_remove_last';
+        $schema = new BcSchema($table, [
+            'id' => ['type' => 'integer', 'autoIncrement' => true],
+            'first_column' => ['type' => 'text'],
+            'last_column' => ['type' => 'text'],
+        ]);
+        $schema->addConstraint('primary', ['type' => 'primary', 'columns' => ['id']]);
+        $schema->create();
+
+        try {
+            $this->assertTrue($this->BcDatabaseService->removeColumn($table, 'last_column'));
+            $this->assertFalse($this->BcDatabaseService->columnExists($table, 'last_column'));
+            $this->assertTrue($this->BcDatabaseService->columnExists($table, 'first_column'));
+
+            // 同じ名前の列をもう一度追加できること
+            $this->assertTrue($this->BcDatabaseService->addColumn($table, 'last_column', 'text'));
+            $this->assertTrue($this->BcDatabaseService->columnExists($table, 'last_column'));
+        } finally {
+            $this->BcDatabaseService->dropTable($table);
+        }
     }
 
     /**
@@ -1078,13 +1131,16 @@ class UserActionsFqnSchema extends \\BaserCore\\Database\\Schema\\BcSchema
      */
     public function test_getDataSource()
     {
+        $database = ConnectionManager::getConfig('test')['database'];
+        $this->assertStringContainsString('test_basercms', $database);
+
         $conn = $this->BcDatabaseService->getDataSource();
         $config = $this->getPrivateProperty($conn, "_config");
-        $this->assertEquals('test_basercms', $config['database'], 'データソースが取得できること');
+        $this->assertEquals($database, $config['database'], 'データソースが取得できること');
 
         $conn = $this->BcDatabaseService->getDataSource('test');
         $config = $this->getPrivateProperty($conn, "_config");
-        $this->assertEquals('test_basercms', $config['database'], 'データソースが取得できること');
+        $this->assertEquals($database, $config['database'], 'データソースが取得できること');
 
         $conn = $this->BcDatabaseService->getDataSource('test_debug_kit');
         $config = $this->getPrivateProperty($conn, "_config");
@@ -1202,18 +1258,8 @@ class UserActionsFqnSchema extends \\BaserCore\\Database\\Schema\\BcSchema
      */
     public function test_checkDbConnection()
     {
-        // 接続情報を設定 MYSQL
-        $config = [
-            "datasource" => "MySQL",
-            "database" => "test_basercms",
-            "host" => "bc-db",
-            "port" => "3306",
-            "username" => "root",
-            "password" => "root",
-            "schema" => "",
-            "prefix" => "",
-            "encoding" => "utf8"
-        ];
+        // 接続情報を設定（テストを実行している DB）
+        $config = $this->getTestDbConfig();
         //接続できる場合、エラを返さない
         $this->BcDatabaseService->checkDbConnection($config);
 
@@ -1230,27 +1276,31 @@ class UserActionsFqnSchema extends \\BaserCore\\Database\\Schema\\BcSchema
     public function test_testConnectDb()
     {
         $this->loadPlugins(['BcInstaller']);
-        // 接続情報を設定 MYSQL
-        $config = [
-            "datasource" => "MySQL",
-            "database" => "test_basercms",
-            "host" => "bc-db",
-            "port" => "3306",
-            "username" => "root",
-            "password" => "root",
-            "schema" => "",
-            "prefix" => "",
-            "encoding" => "utf8"
-        ];
+        // 接続情報を設定（テストを実行している DB）
+        $config = $this->getTestDbConfig();
         //接続できる場合、エラを返さない
         $this->BcDatabaseService->testConnectDb($config);
 
         // 接続できない場合、エラーを返す
-        $config['host'] = 'test';
-        $this->expectException("PDOException");
-        $this->expectExceptionMessage('データベースへの接続でエラーが発生しました。データベース設定を見直してください。
+        switch ($config['datasource']) {
+            case 'mysql':
+                $config['host'] = 'test';
+                $this->expectException("PDOException");
+                $this->expectExceptionMessage('データベースへの接続でエラーが発生しました。データベース設定を見直してください。
 サーバー上に指定されたデータベースが存在しない可能性が高いです。
 SQLSTATE[HY000] [2002] php_network_getaddresses: getaddrinfo for test failed: ');
+                break;
+            case 'postgres':
+                $config['host'] = 'test';
+                $this->expectException("PDOException");
+                $this->expectExceptionMessage('could not translate host name "test" to address');
+                break;
+            case 'sqlite':
+                $config['database'] = TMP . 'not_exists' . DS . 'test.db';
+                $this->expectException(BcException::class);
+                $this->expectExceptionMessage('データベースへの接続でエラーが発生しました。データベース設定を見直してください。');
+                break;
+        }
 
         $this->BcDatabaseService->testConnectDb($config);
     }
@@ -1420,5 +1470,20 @@ SQLSTATE[HY000] [2002] php_network_getaddresses: getaddrinfo for test failed: ')
     {
         // デフォルトdriver：MYSQL
         $this->assertTrue($this->BcDatabaseService->updateSequence());
+    }
+
+    /**
+     * test updateSequence
+     * id の無いテーブルがあってもエラーにならないこと
+     */
+    public function testUpdateSequence_tableWithoutId()
+    {
+        $table = 'table_test_without_id';
+        $this->BcDatabaseService->getDataSource()->execute("CREATE TABLE $table (code VARCHAR(20) PRIMARY KEY)");
+        try {
+            $this->assertTrue($this->BcDatabaseService->updateSequence());
+        } finally {
+            $this->BcDatabaseService->dropTable($table);
+        }
     }
 }

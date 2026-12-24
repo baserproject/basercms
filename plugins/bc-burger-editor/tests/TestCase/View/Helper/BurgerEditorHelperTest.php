@@ -46,6 +46,17 @@ class BurgerEditorHelperTest extends BcTestCase
     private array $tmpFiles = [];
 
     /**
+     * テスト中に一時的に作成したフォルダ（外部プラグインの代わり）
+     * @var string[]
+     */
+    private array $tmpDirs = [];
+
+    /**
+     * 1ピクセルの PNG 画像（base64）
+     */
+    private const PNG_1PX = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+    /**
      * setUp
      */
     public function setUp(): void
@@ -68,6 +79,19 @@ class BurgerEditorHelperTest extends BcTestCase
                 unlink($file);
             }
         }
+        foreach ($this->tmpDirs as $dir) {
+            if (!is_dir($dir)) {
+                continue;
+            }
+            $items = new \RecursiveIteratorIterator(
+                new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+                \RecursiveIteratorIterator::CHILD_FIRST
+            );
+            foreach ($items as $item) {
+                $item->isDir() ? rmdir($item->getPathname()) : unlink($item->getPathname());
+            }
+            rmdir($dir);
+        }
         unset($this->BurgerEditor);
         parent::tearDown();
     }
@@ -89,6 +113,21 @@ class BurgerEditorHelperTest extends BcTestCase
         // Addon のタイプが列挙される
         $this->assertArrayHasKey('image', $result['types']);
         $this->assertArrayHasKey('version', $result['types']['image']);
+    }
+
+    /**
+     * test getBgeConfig
+     *
+     * エディタテンプレートの URL は、プラグインが有効なときだけ渡す
+     */
+    public function test_getBgeConfig_editorTemplates()
+    {
+        $result = $this->BurgerEditor->getBgeConfig();
+        $this->assertNull($result['api']['editorTemplates']);
+
+        $this->loadPlugins(['BcEditorTemplate' => ['routes' => true]]);
+        $result = (new BurgerEditorHelper(new View()))->getBgeConfig();
+        $this->assertSame('/baser/admin/bc-editor-template/editor_templates/js', $result['api']['editorTemplates']);
     }
 
     /**
@@ -199,6 +238,74 @@ class BurgerEditorHelperTest extends BcTestCase
         $this->assertStringContainsString('data-bge-block="image2"', $result);
         // panel.svg はインラインで埋め込まれる
         $this->assertStringContainsString('<svg', $result);
+    }
+
+    /**
+     * test panelArea
+     *
+     * パネルの画像に panel.png を使う外部プラグインのブロックも、パネルとして出力できる
+     * （panel.svg と同じく、画像は URL で参照せず、HTML へ埋め込む）
+     */
+    public function test_panelArea_withPngPanel()
+    {
+        $dir = TMP . 'bge_test_addon_' . uniqid() . DS;
+        $blockDir = $dir . 'BurgerAddon' . DS . 'block' . DS;
+        mkdir($blockDir . 'my-png-block', 0777, true);
+        $this->tmpDirs[] = $dir;
+        file_put_contents($blockDir . 'my-png-block' . DS . 'index.php', '<p>my-png-block</p>');
+        file_put_contents($blockDir . 'my-png-block' . DS . 'panel.png', base64_decode(self::PNG_1PX));
+        file_put_contents($blockDir . 'category.php', "<?php \$bgCategory = ['外部カテゴリ' => ['my-png-block' => '外部PNGブロック']];");
+        $this->loadPlugins([
+            'BcBurgerEditor' => ['routes' => true],
+            'BgeTestAddon' => ['path' => $dir, 'bootstrap' => false, 'routes' => false],
+        ]);
+        Configure::write('Bge.enableAddonPlugin', ['BgeTestAddon']);
+
+        ob_start();
+        $this->BurgerEditor->defaultBlock([BurgerEditorUtil::getBlockPath('my-png-block')]);
+        ob_end_clean();
+
+        ob_start();
+        $this->BurgerEditor->panelArea();
+        $result = ob_get_clean();
+
+        $this->assertStringContainsString('<li data-bge-block="my-png-block">', $result);
+        $this->assertStringContainsString('外部PNGブロック', $result);
+        // PNG は URL で参照せず、data URI として埋め込まれる（配置場所・ベース URL・コントローラーの影響を受けない）
+        $this->assertStringContainsString("background-image: url('data:image/png;base64," . self::PNG_1PX . "');", $result);
+        $this->assertStringNotContainsString('/panel/my-png-block.png', $result);
+    }
+
+    /**
+     * test panelArea
+     *
+     * panel.png が読み込めない（ファイルではない）場合は、画像を埋め込まず、「画像無し」を出力する
+     */
+    public function test_panelArea_withUnreadablePngPanel()
+    {
+        $dir = TMP . 'bge_test_addon_' . uniqid() . DS;
+        $blockDir = $dir . 'BurgerAddon' . DS . 'block' . DS;
+        // panel.png という名前のフォルダを作る
+        mkdir($blockDir . 'my-png-block' . DS . 'panel.png', 0777, true);
+        $this->tmpDirs[] = $dir;
+        file_put_contents($blockDir . 'my-png-block' . DS . 'index.php', '<p>my-png-block</p>');
+        file_put_contents($blockDir . 'category.php', "<?php \$bgCategory = ['外部カテゴリ' => ['my-png-block' => '外部PNGブロック']];");
+        $this->loadPlugins([
+            'BcBurgerEditor' => ['routes' => true],
+            'BgeTestAddon' => ['path' => $dir, 'bootstrap' => false, 'routes' => false],
+        ]);
+        Configure::write('Bge.enableAddonPlugin', ['BgeTestAddon']);
+
+        ob_start();
+        $this->BurgerEditor->defaultBlock([BurgerEditorUtil::getBlockPath('my-png-block')]);
+        ob_end_clean();
+
+        ob_start();
+        $this->BurgerEditor->panelArea();
+        $result = ob_get_clean();
+
+        $this->assertStringContainsString('外部PNGブロック（画像無し）', $result);
+        $this->assertStringNotContainsString('data:image/png', $result);
     }
 
     /**
@@ -318,15 +425,17 @@ class BurgerEditorHelperTest extends BcTestCase
      * 管理画面のリクエストと View で BurgerEditor ヘルパーを作り直す
      *
      * @param string|null $theme 現在のサイトのテーマ（null の場合は変更しない）
+     * @param string $base サブディレクトリに設置している場合のパス（例: /cms）
      * @return BurgerEditorHelper
      */
-    private function createAdminHelper(?string $theme = null): BurgerEditorHelper
+    private function createAdminHelper(?string $theme = null, string $base = ''): BurgerEditorHelper
     {
         $site = $this->getTableLocator()->get('BaserCore.Sites')->get(1);
         if ($theme !== null) {
             $site->theme = $theme;
         }
-        $request = $this->getRequest('/baser/admin/baser-core/pages/edit/1')->withAttribute('currentSite', $site);
+        $config = $base === '' ? [] : ['base' => $base, 'webroot' => $base . '/'];
+        $request = $this->getRequest('/baser/admin/baser-core/pages/edit/1', [], 'GET', $config)->withAttribute('currentSite', $site);
         Router::setRequest($request);
         $view = new BcAdminAppView($request);
         $view->setPlugin('BaserCore');
@@ -388,6 +497,19 @@ class BurgerEditorHelperTest extends BcTestCase
         $this->assertNotFalse($ckeditorPos);
         $this->assertGreaterThan($ckeditorPos, $adapterPos);
         $this->assertGreaterThan($adapterPos, $burgerEditorPos);
+        // BurgerEditor 3.6.0 から、初期化・CSRF トークン・保存・プレビューは、ホストが行う。
+        // baserCMS 側の組み込み用の JS は、npm パッケージからコピーされる burger_editor.js より後に読み込む
+        $hostPos = strpos($echoed, 'bc_burger_editor/js/admin/bc_burger_editor.js');
+        $this->assertNotFalse($hostPos);
+        $this->assertGreaterThan($burgerEditorPos, $hostPos);
+        // プレビューのモードを記録する入力欄は、name を持たず（フォームの送信対象にならず）、本稿から始まる
+        $this->assertSame(1, substr_count($result, 'id="ContentPreviewMode"'));
+        $this->assertStringContainsString('<input type="hidden" id="ContentPreviewMode" value="publish">', $result);
+        // 同じ画面で editor() をもう一度呼んでも、入力欄は重複しない
+        ob_start();
+        $second = $helper->editor('detail');
+        ob_end_clean();
+        $this->assertStringNotContainsString('id="ContentPreviewMode"', $second);
         $this->assertStringNotContainsString('bc_burger_editor/js/admin/burger_editor.js', $view->fetch('script'));
     }
 
@@ -498,6 +620,77 @@ class BurgerEditorHelperTest extends BcTestCase
         $this->createAdminHelper('BcPluginSample');
 
         $this->assertSame(['/bc_burger_editor/css/bge_style.css'], BurgerEditorHelper::getCSSList());
+    }
+
+    /**
+     * test getEditorCSSList
+     *
+     * サブディレクトリに設置している場合は、URL に設置先のパスを付与する
+     * （CKEditor へそのまま渡され、ブラウザが直接取得するため）
+     */
+    public function test_getEditorCSSList_inSubdirectory()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $this->createAdminHelper('BcPluginSample', '/cms');
+
+        $this->assertSame(['/cms/bc_burger_editor/css/bge_style.css'], BurgerEditorHelper::getEditorCSSList());
+    }
+
+    /**
+     * test getBgeConfig
+     *
+     * サブディレクトリに設置している場合は、エディタへ渡す CSS の URL に設置先のパスを付与する
+     */
+    public function test_getBgeConfig_cssListInSubdirectory()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $helper = $this->createAdminHelper('BcPluginSample', '/cms');
+
+        $config = $helper->getBgeConfig();
+        $this->assertSame(['/cms/bc_burger_editor/css/bge_style.css'], $config['utility']['cssList']);
+    }
+
+    /**
+     * test getEditorCSSList
+     *
+     * サブディレクトリに設置している場合は、テーマの CSS の URL にも設置先のパスを付与する
+     */
+    public function test_getEditorCSSList_fromThemeInSubdirectory()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $this->loadPlugins(['BcColumn']);
+        $this->createTmpFile(Plugin::path('BcColumn') . 'webroot' . DS . 'css' . DS . 'ckeditor.css');
+        $this->createAdminHelper('BcColumn', '/cms');
+
+        $this->assertSame(
+            ['/cms/bc_column/css/ckeditor.css', '/cms/bc_column/css/bge_style.css'],
+            BurgerEditorHelper::getEditorCSSList()
+        );
+    }
+
+    /**
+     * test getEditorCSSList
+     *
+     * 編集しているコンテンツが View のリクエストにだけある場合（カスタムエントリーの編集画面）も、
+     * そのコンテンツのサイトのテーマの CSS を、設置先のパスを付けて返す
+     */
+    public function test_getEditorCSSList_withRequestOfSubSiteInSubdirectory()
+    {
+        SiteFactory::make(['id' => 1, 'theme' => 'BcFront'])->persist();
+        SiteFactory::make(['id' => 2, 'name' => 'sub', 'alias' => 'sub', 'theme' => 'BcColumn'])->persist();
+        $content = ContentFactory::make(['type' => 'CustomContent', 'plugin' => 'BcCustomContent', 'entity_id' => 5, 'site_id' => 2])->persist();
+        $this->loadPlugins(['BcFront', 'BcColumn']);
+        $site = $this->getTableLocator()->get('BaserCore.Sites')->get(1);
+        $url = '/baser/admin/bc-custom-content/custom_entries/edit/3/1';
+        $config = ['base' => '/cms', 'webroot' => '/cms/'];
+        // Router のリクエストには currentContent が無く、View が持つリクエストにだけ設定されている状態にする
+        Router::setRequest($this->getRequest($url, [], 'GET', $config)->withAttribute('currentSite', $site));
+        $request = $this->getRequest($url, [], 'GET', $config)
+            ->withAttribute('currentSite', $site)
+            ->withAttribute('currentContent', $content);
+
+        $this->assertSame(['/cms/bc_front/css/bge_style.css'], BurgerEditorHelper::getEditorCSSList());
+        $this->assertSame(['/cms/bc_column/css/bge_style.css'], BurgerEditorHelper::getEditorCSSList($request));
     }
 
     /**

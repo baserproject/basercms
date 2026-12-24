@@ -163,13 +163,6 @@ export default {
                         $("#Waiting").hide();
                         $.bcToken.key = null;
                         favoriteForm.$emit("formSubmitted");
-
-                        // TODO ucmitz
-                        // if (XMLHttpRequest.responseText) {
-                        //     alert(bcI18n.favoriteAlertMessage2 + '\n\n' + XMLHttpRequest.responseText);
-                        // } else {
-                        //     alert(bcI18n.favoriteAlertMessage2 + '\n\n' + XMLHttpRequest.statusText);
-                        // }
                     });
             }, {useUpdate: false, hideLoader: false});
         }

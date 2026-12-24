@@ -4,7 +4,7 @@ BgE.registerTypeModule('Gallery', {
 		// 削除ボタンクリック時イベント
 		removeRow: (e, editorDialog) => {
 			if (
-				editorDialog.$el.find('[data-bge-class="MultiFieldSelection"] tr').length === 1
+				$(editorDialog.el).find('[data-bge-class="MultiFieldSelection"] tr').length === 1
 			) {
 				alert('全て削除する場合はブロック要素を削除してください');
 				return false;

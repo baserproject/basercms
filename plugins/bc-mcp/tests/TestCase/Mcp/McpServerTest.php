@@ -74,12 +74,21 @@ class McpServerTest extends BcTestCase
         $this->assertContains('addCustomField', $names);
         $this->assertContains('addCustomEntry', $names);
         $this->assertContains('addCustomLink', $names);
+        // BcMail
+        $this->assertContains('addMailContent', $names);
+        $this->assertContains('addMailField', $names);
         // BaserCore（固定ページ）
         $this->assertContains('getPages', $names);
         $this->assertContains('getPage', $names);
         $this->assertContains('addPage', $names);
         $this->assertContains('editPage', $names);
         $this->assertContains('deletePage', $names);
+        // BaserCore（コンテンツフォルダ）
+        $this->assertContains('getContentFolders', $names);
+        $this->assertContains('getContentFolder', $names);
+        $this->assertContains('addContentFolder', $names);
+        $this->assertContains('editContentFolder', $names);
+        $this->assertContains('deleteContentFolder', $names);
         // BaserCore
         $this->assertContains('serverInfo', $names);
     }
@@ -124,6 +133,27 @@ class McpServerTest extends BcTestCase
                 "ツール {$tool['name']} の inputSchema に loginUserId が公開されています"
             );
         }
+    }
+
+    /**
+     * test 編集ツールの inputSchema に初期値が宣言されていない
+     *
+     * 接続するアプリが初期値を補って送ると、利用者が指定していない項目まで
+     * 初期値で上書きされてしまう
+     */
+    public function testEditToolsHaveNoDefaultInSchema()
+    {
+        $response = $this->listTools();
+
+        $defaults = [];
+        foreach($response['result']['tools'] as $tool) {
+            if (!str_starts_with($tool['name'], 'edit')) continue;
+            foreach($tool['inputSchema']['properties'] ?? [] as $property => $schema) {
+                if (array_key_exists('default', $schema)) $defaults[] = $tool['name'] . '.' . $property;
+            }
+        }
+
+        $this->assertSame([], $defaults, '編集ツールの inputSchema に初期値が宣言されています');
     }
 
     /**
@@ -199,7 +229,7 @@ class McpServerTest extends BcTestCase
     {
         $response = $this->listTools();
 
-        $this->assertCount(51, $response['result']['tools']);
+        $this->assertCount(66, $response['result']['tools']);
     }
 
 }

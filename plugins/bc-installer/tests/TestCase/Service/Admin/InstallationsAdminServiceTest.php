@@ -502,6 +502,9 @@ class InstallationsAdminServiceTest extends BcTestCase
             'status' => true
         ])->persist();
 
+        // PostgreSQL では id を指定したデータの登録でシーケンスが進まないため、合わせておく
+        $this->getService(BcDatabaseServiceInterface::class)->updateSequence();
+
         //準備
         $request = $this->loginAdmin($this->getRequest());
         $request = $request->withParsedBody([

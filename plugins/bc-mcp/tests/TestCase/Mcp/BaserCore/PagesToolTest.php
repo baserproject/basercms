@@ -239,6 +239,66 @@ class PagesToolTest extends BcTestCase
     }
 
     /**
+     * test addPage で公開期間が保存される
+     *
+     * publish_begin / publish_end は、保存時に self_publish_begin / self_publish_end と
+     * 親フォルダの公開期間から計算し直される
+     */
+    public function testAddPageWithPublishPeriod()
+    {
+        [$added] = $this->callMcpTool('addPage', [
+            'title' => '公開期間テスト',
+            'name' => 'publish-period',
+            'publishBegin' => '2026-06-01 00:00:00',
+            'publishEnd' => '2026-12-31 00:00:00',
+        ]);
+        $this->assertArrayHasKey('id', $added, json_encode($added, JSON_UNESCAPED_UNICODE));
+
+        [$saved] = $this->callMcpTool('getPage', ['id' => $added['id']]);
+        foreach(['self_publish_begin', 'publish_begin'] as $column) {
+            $this->assertStringStartsWith('2026-06-01', (string)$saved['content'][$column], $column);
+        }
+        foreach(['self_publish_end', 'publish_end'] as $column) {
+            $this->assertStringStartsWith('2026-12-31', (string)$saved['content'][$column], $column);
+        }
+    }
+
+    /**
+     * test editPage は公開終了日時だけの変更でも前後関係を確認する
+     */
+    public function testEditPageChecksPublishPeriod()
+    {
+        [$added] = $this->callMcpTool('addPage', [
+            'title' => '公開期間テスト',
+            'name' => 'publish-period',
+            'publishBegin' => '2026-06-01 00:00:00',
+        ]);
+        $getContent = fn() => $this->callMcpTool('getPage', ['id' => $added['id']])[0]['content'];
+
+        // 開始日時より前の終了日時は保存されない
+        [$result] = $this->callMcpTool('editPage', ['id' => $added['id'], 'publishEnd' => '2026-01-01 00:00:00']);
+        $this->assertArrayNotHasKey('id', $result);
+        $this->assertNull($getContent()['self_publish_end']);
+
+        // 正しい終了日時なら、開始日時を保ったまま保存できる
+        $this->callMcpTool('editPage', ['id' => $added['id'], 'publishEnd' => '2026-12-31 00:00:00']);
+        $content = $getContent();
+        $this->assertStringStartsWith('2026-06-01', (string)$content['publish_begin']);
+        $this->assertStringStartsWith('2026-12-31', (string)$content['publish_end']);
+
+        // 終了日時より後の開始日時も保存されない
+        [$result] = $this->callMcpTool('editPage', ['id' => $added['id'], 'publishBegin' => '2027-01-01 00:00:00']);
+        $this->assertArrayNotHasKey('id', $result);
+
+        // 公開期間を指定しない編集では変更されない
+        $this->callMcpTool('editPage', ['id' => $added['id'], 'title' => '変更後']);
+        $content = $getContent();
+        $this->assertEquals('変更後', $content['title']);
+        $this->assertStringStartsWith('2026-06-01', (string)$content['self_publish_begin']);
+        $this->assertStringStartsWith('2026-12-31', (string)$content['self_publish_end']);
+    }
+
+    /**
      * test 権限チェック用のURL
      */
     public function testGetPermissionUrl()

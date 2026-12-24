@@ -344,7 +344,11 @@ class CustomLinksService implements CustomLinksServiceInterface
      */
     public function deleteFields(int $tableId, array $customLinks)
     {
-        $entities = $this->CustomLinks->find()->where(['custom_table_id' => $tableId])->all();
+        // 親を先に削除すると、子も TreeBehavior により削除されて取得できなくなるため、子から順に処理する
+        $entities = $this->CustomLinks->find()
+            ->where(['custom_table_id' => $tableId])
+            ->orderBy(['CustomLinks.lft' => 'DESC'])
+            ->all();
         $existsIds = Hash::extract($customLinks, '{n}.id');
         foreach($entities as $entity) {
             if(!in_array($entity->id, $existsIds)) {

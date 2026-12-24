@@ -62,6 +62,13 @@ class BurgerEditorHelper extends Helper
     private $loadingStyle = true;
 
     /**
+     * プレビューのモードを記録する入力欄（#ContentPreviewMode）を出力済みか
+     *
+     * @var bool
+     */
+    private $previewModeOutput = false;
+
+    /**
      * コンストラクタ
      *
      * @return void
@@ -167,16 +174,39 @@ class BurgerEditorHelper extends Helper
             "fileList" => Router::url(['prefix' => 'Admin', 'plugin' => 'BcBurgerEditor', 'controller' => 'BurgerEditor', 'action' => 'file_list']),
             "fileUpload" => Router::url(['prefix' => 'Admin', 'plugin' => 'BcBurgerEditor', 'controller' => 'BurgerEditor', 'action' => 'file_upload']),
             "fileDelete" => Router::url(['prefix' => 'Admin', 'plugin' => 'BcBurgerEditor', 'controller' => 'BurgerEditor', 'action' => 'file_delete']),
+            // CKEditor のテンプレート（エディタテンプレートのプラグインが有効なときだけ）
+            "editorTemplates" => Plugin::isLoaded('BcEditorTemplate')?
+                Router::url(['prefix' => 'Admin', 'plugin' => 'BcEditorTemplate', 'controller' => 'editor_templates', 'action' => 'js']) : null,
         ];
 
         $this->bgeConfig['utility'] = [
             "googleMapsApiKey" => BurgerEditorUtil::getGoogleMapApiKey(),
-            "cssList" => self::getCSSList($this->getView()->getRequest()),
+            "cssList" => self::getEditorCSSList($this->getView()->getRequest()),
         ];
 
         $this->bgeConfig['cmsVersion'] = self::getVersionOfSystem();
         $this->bgeConfig['types'] = $this->typeVersionList();
 
+    }
+
+    /**
+     * エディタ（CKEditor）へ渡す CSS の URL 一覧を取得する
+     *
+     * getCSSList() の値は BcBaser::css() にも渡り、そちらでは設置先のパスが自動で付与される。
+     * エディタへ渡す URL はブラウザが直接取得するため、サブディレクトリに設置している場合に
+     * 備えて、サイト内の絶対パス（/ から始まるもの）にだけ設置先のパスを付与する。
+     *
+     * @param ServerRequest|null $request 編集中のコンテンツの判定に使うリクエスト。省略した場合は Router が保持するリクエスト
+     * @return string[]
+     */
+    public static function getEditorCSSList(?ServerRequest $request = null): array
+    {
+        $request = $request ?? Router::getRequest();
+        $webroot = $request ? rtrim((string)$request->getAttribute('webroot'), '/') : '';
+        return array_map(
+            fn($url) => ($webroot !== '' && str_starts_with($url, '/') && !str_starts_with($url, '//')) ? $webroot . $url : $url,
+            self::getCSSList($request)
+        );
     }
 
     /**
@@ -423,10 +453,16 @@ class BurgerEditorHelper extends Helper
                         echo '<div>' . $imgSrc . '</div>';
                         echo '<figcaption>' . $this->escapeBlockLabel($block) . '</figcaption>';
                         echo '</figure>' . "\n";
-                    } elseif (file_exists($blockPath . 'panel.png')) {
-                        $imgSrc = $this->assetUrl(['admin' => false, 'controller' => 'burger_editor', 'action' => 'panel', $blockName . '.png']);
+                    } elseif (is_file($blockPath . 'panel.png')
+                        && is_readable($blockPath . 'panel.png')
+                        && ($pngData = file_get_contents($blockPath . 'panel.png')) !== false
+                    ) {
+                        // panel.svg と同じく、URL で参照せず HTML へ埋め込む。
+                        // URL で参照すると、ブロックを置いたプラグインのフォルダと公開側の URL の対応や、
+                        // 画像ごとにコントローラーを経由する処理が必要になるため
+                        $imgSrc = 'data:image/png;base64,' . base64_encode($pngData);
                         echo '<figure>';
-                        echo '<div style="background-image: url(' . $imgSrc . ');" role="image"></div>';
+                        echo '<div style="background-image: url(\'' . $imgSrc . '\');" role="image"></div>';
                         echo '<figcaption>' . $this->escapeBlockLabel($block) . '</figcaption>';
                         echo '</figure>' . "\n";
                     } else {
@@ -509,6 +545,15 @@ class BurgerEditorHelper extends Helper
         $editorHtml .= json_encode($this->bgeConfig);
         $editorHtml .= '</script>';
 
+        // プレビューのモード（publish / draft）を記録する入力欄
+        // BurgerEditor 3.6.0 から、BurgerEditor は作らないため、ここで出力する。値は bc_burger_editor.js が更新する
+        // name を持たないため、フォームの送信対象にはならない
+        // 1 つの画面に複数のエディタがあっても、id が重複しないよう、1 度だけ出力する
+        if (!$this->previewModeOutput) {
+            $editorHtml .= '<input type="hidden" id="ContentPreviewMode" value="publish">';
+            $this->previewModeOutput = true;
+        }
+
         $editorHtml .= '<div id="ValueArea" class="bge-view-value bge_content bge-contents"></div>';
 
         $editorHtml .= $this->getView()->cell('BcBurgerEditor.BurgerEditor', [
@@ -539,6 +584,9 @@ class BurgerEditorHelper extends Helper
             'vendor/ckeditor/ckeditor',
             'vendor/ckeditor/adapters/jquery',
             'BcBurgerEditor.admin/burger_editor',
+            // burger_editor.js は npm パッケージからコピーされ上書きされるため、
+            // baserCMS 側の組み込み（初期化・CSRF トークン・保存・プレビュー）は後続のこのファイルに記述する
+            'BcBurgerEditor.admin/bc_burger_editor',
         ]);
 
         // ユーザ(サイト制作者)定義CSSの自動読込

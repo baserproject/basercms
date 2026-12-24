@@ -421,18 +421,6 @@ class MailMessagesTableTest extends BcTestCase
     }
 
     /**
-     * find
-     *
-     * @param String $type
-     * @param mixed $query
-     * @return Array
-     */
-    public function testFind()
-    {
-        $this->markTestIncomplete('このテストは、まだ実装されていません。');
-    }
-
-    /**
      *
      * setMailFields test
      *

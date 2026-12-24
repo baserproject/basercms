@@ -686,6 +686,9 @@ class BcDatabaseService implements BcDatabaseServiceInterface
         $result = true;
         foreach ($tables as $table) {
             if (preg_match('/(^|_)phinxlog$/', $table)) continue;
+            // 自動採番の id を持たないテーブルにはシーケンスがない
+            $id = $db->getSchemaCollection()->describe($table)->getColumn('id');
+            if (empty($id['autoIncrement'])) continue;
             $sequence = $this->getSequence($table);
             $sql = 'select setval(:sequence, (select max(id) from ' . $driver->quoteIdentifier($table) . '));';
             if (!$db->execute($sql, ['sequence' => $sequence])) $result = false;

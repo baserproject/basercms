@@ -1882,7 +1882,7 @@ class BcUtil
         }
         $file = new BcFile($newPath);
         $data = $file->read();
-        $file->write(preg_replace('/class\s+.*?Plugin/', 'class ' . $newPlugin . 'Plugin', $data));
+        $file->write(preg_replace('/class\s+\w*Plugin\b/', 'class ' . $newPlugin . 'Plugin', $data));
         return true;
     }
 

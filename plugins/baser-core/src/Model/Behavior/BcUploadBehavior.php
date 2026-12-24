@@ -130,10 +130,12 @@ class BcUploadBehavior extends Behavior
     public function beforeMarshal(EventInterface $event, ArrayObject $data, ArrayObject $options)
     {
         // アップロード用のリクエストデータを変換する
-        $this->BcFileUploader[$this->table()->getAlias()]->setupRequestData($data);
+        // 更新前のエンティティを渡し、保存済みと同じ名前のファイル（上書き）は名前をそろえずに使う
+        $oldEntity = (!empty($data['id']))? $this->getOldEntity($data['id']) : null;
+        $this->BcFileUploader[$this->table()->getAlias()]->setupRequestData($data, $oldEntity);
         $this->BcFileUploader[$this->table()->getAlias()]->setupTmpData($data);
         // PHP 8.5 で null を配列オフセットに使うのは非推奨のため空文字に変換する
-        $this->oldEntity[$this->table()->getAlias()][$data['_bc_upload_id'] ?? ''] = (!empty($data['id']))? $this->getOldEntity($data['id']) : null;
+        $this->oldEntity[$this->table()->getAlias()][$data['_bc_upload_id'] ?? ''] = $oldEntity;
         // ファイルアップロード用のフィールドのエンティティ変換を許可する
         $options['accessibleFields']['_bc_upload_id'] = true;
 

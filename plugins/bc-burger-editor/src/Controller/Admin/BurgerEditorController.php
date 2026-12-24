@@ -100,9 +100,6 @@ class BurgerEditorController extends BcAdminAppController
     public function beforeFilter(EventInterface $event)
     {
         $this->FormProtection->setConfig('validate', false);
-        if ($this->getRequest()->getParam('action') === 'panel') {
-            $this->setRequest($this->getRequest()->withAttribute('requested', true));
-        }
         $result = parent::beforeFilter($event);
         $this->BurgerEditorService->setupSavePath();
         $this->set("addonDir", BurgerEditorUtil::getAddonPath());

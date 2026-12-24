@@ -27,6 +27,7 @@ use Cake\Core\App;
 use Cake\Cache\Cache;
 use Cake\Core\Plugin;
 use Cake\Core\Configure;
+use Cake\Datasource\ConnectionManager;
 use BaserCore\Utility\BcUtil;
 use BaserCore\TestSuite\BcTestCase;
 use Cake\Event\EventManager;
@@ -574,26 +575,6 @@ class BcUtilTest extends BcTestCase
     }
 
     /**
-     * スキーマ情報のパスを取得する
-     */
-    public function testGetSchemaPath()
-    {
-
-        // TODO ucmitz移行時に未実装のため代替措置
-        // >>>
-        $this->markTestIncomplete('このテストは、まだ実装されていません。');
-        // <<<
-
-        // Core
-        $result = BcUtil::getSchemaPath();
-        $this->assertEquals(BASER_CONFIGS . 'Schema', $result, 'Coreのスキーマ情報のパスを正しく取得できません');
-
-        // Blog
-        $result = BcUtil::getSchemaPath('BcBlog');
-        $this->assertEquals(BASER_PLUGINS . 'Blog/Config/Schema', $result, 'プラグインのスキーマ情報のパスを正しく取得できません');
-    }
-
-    /**
      * 初期データのパスを取得する
      *
      * @param string $theme テーマ名
@@ -982,6 +963,39 @@ class BcUtilTest extends BcTestCase
         $this->assertEquals('test theme',$result);
     }
 
+
+    /**
+     * test changePluginClassName
+     *
+     * @param string $fileName 書き換え前のファイル名
+     * @param string $classLine 書き換え前のクラス宣言
+     * @dataProvider changePluginClassNameDataProvider
+     */
+    public function testChangePluginClassName(string $fileName, string $classLine)
+    {
+        $pluginPath = BASER_PLUGINS . 'BcPluginTest2' . DS;
+        (new BcFolder($pluginPath . 'src'))->create();
+        (new BcFile($pluginPath . 'src' . DS . $fileName))->write("<?php\nnamespace BcPluginTest2;\n\n" . $classLine . "\n");
+        try {
+            $this->assertTrue(BcUtil::changePluginClassName('BcPluginTest', 'BcPluginTest2'));
+            $newFile = $pluginPath . 'src' . DS . 'BcPluginTest2Plugin.php';
+            $this->assertFileExists($newFile);
+            $this->assertStringContainsString('class BcPluginTest2Plugin extends ', file_get_contents($newFile));
+            $this->assertStringNotContainsString('PluginTestPlugin', file_get_contents($newFile));
+        } finally {
+            (new BcFolder($pluginPath))->delete();
+        }
+    }
+
+    public static function changePluginClassNameDataProvider()
+    {
+        return [
+            // 名前に「Plugin」を含むプラグイン
+            ['BcPluginTestPlugin.php', 'class BcPluginTestPlugin extends BcPlugin {}'],
+            // ファイル名が Plugin.php の形式
+            ['Plugin.php', 'class Plugin extends BcPlugin {}'],
+        ];
+    }
 
     /**
      * testGetPluginPath
@@ -1722,10 +1736,12 @@ class BcUtilTest extends BcTestCase
     public function test_getCurrentDbConfig()
     {
         $rs = BcUtil::getCurrentDbConfig();
+        $expected = ConnectionManager::getConfig('test');
 
-        $this->assertEquals('bc-db', $rs['host']);
-        $this->assertEquals('3306', $rs['port']);
-        $this->assertEquals('test_basercms', $rs['database']);
+        $this->assertEquals($expected['driver'], $rs['driver']);
+        $this->assertEquals($expected['host'] ?? null, $rs['host'] ?? null);
+        $this->assertEquals($expected['port'] ?? null, $rs['port'] ?? null);
+        $this->assertEquals($expected['database'], $rs['database']);
     }
     /**
      * test getCurrentDb
@@ -1733,10 +1749,12 @@ class BcUtilTest extends BcTestCase
     public function testGetCurrentDb()
     {
         $config = $this->getPrivateProperty(BcUtil::getCurrentDb(), '_config');
+        $expected = ConnectionManager::getConfig('test');
         //戻り値を確認
-        $this->assertEquals('bc-db', $config['host']);
-        $this->assertEquals('3306', $config['port']);
-        $this->assertEquals('test_basercms', $config['database']);
+        $this->assertEquals($expected['driver'], $config['driver']);
+        $this->assertEquals($expected['host'] ?? null, $config['host'] ?? null);
+        $this->assertEquals($expected['port'] ?? null, $config['port'] ?? null);
+        $this->assertEquals($expected['database'], $config['database']);
     }
 
     /**

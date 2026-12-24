@@ -563,32 +563,6 @@ class BlogPostsTable extends BlogAppTable
     }
 
     /**
-     * afterSave
-     *
-     * @param boolean $created
-     * @param array $options
-     * @checked
-     */
-    public function afterSave(EventInterface $event, EntityInterface $entity, ArrayObject $options)
-    {
-        // 検索用テーブルへの登録・削除
-        // ucmitz 未実装
-        // >>>
-//        if ($this->searchIndexSaving && empty($this->data['BlogPost']['exclude_search'])) {
-//            $this->saveSearchIndex($this->createSearchIndex($this->data));
-//        } else {
-//            if (!empty($this->data['BlogPost']['id'])) {
-//                $this->deleteSearchIndex($this->data['BlogPost']['id']);
-//            } elseif (!empty($this->id)) {
-//                $this->deleteSearchIndex($this->id);
-//            } else {
-//                $this->cakeError('Not found pk-value in BlogPost.');
-//            }
-//        }
-        // <<<
-    }
-
-    /**
      * 検索用データを生成する
      *
      * @param array $data
@@ -779,53 +753,6 @@ class BlogPostsTable extends BlogAppTable
         $post = Hash::merge($data, $post);
 
         return $post;
-    }
-
-    /**
-     * Before Find
-     *
-     * @param array $options
-     * @return array
-     * @checked
-     */
-    public function beforeFind(EventInterface $event, Query $query, ArrayObject $options, $primary)
-    {
-        // ================================================================
-        // 日付等全く同じ値のレコードが複数存在する場合の並び替え処理を安定する為、
-        // IDが order に入っていない場合、IDを追加する
-        // PostgreSQLの場合、max min count sum を利用している際に、order を
-        // 指定するとエラーとなってしまうので、追加するのは最小限にする
-        // ================================================================
-        // TODO ucmitz 未実装
-        return;
-        $idRequire = false;
-        if (!empty($options['order']) && isset($options['order'][0]) && $options['order'][0] !== false) {
-            $idRequire = true;
-            if (is_array($options['order'])) {
-                foreach($options['order'] as $key => $value) {
-                    if (strpos($value, ',') !== false) {
-                        $orders = explode(',', $value);
-                        foreach($orders as $order) {
-                            if (strpos($order, 'BlogPost.id') !== false) {
-                                $idRequire = false;
-                            }
-                        }
-                    } else {
-                        if (strpos($key, 'BlogPost.id') !== false) {
-                            $idRequire = false;
-                        }
-                    }
-                }
-            } else {
-                if (strpos('BlogPost.id', $options['sort']) === false) {
-                    $idRequire = false;
-                }
-            }
-        }
-        if ($idRequire) {
-            $options['order']['BlogPost.id'] = 'DESC';
-        }
-        return $options;
     }
 
     /**

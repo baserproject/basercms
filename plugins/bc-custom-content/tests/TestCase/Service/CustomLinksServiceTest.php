@@ -130,7 +130,8 @@ class CustomLinksServiceTest extends BcTestCase
         $rs = $this->CustomLinksService->getIndex(1, ['status' => 'publish'])->toArray();
         //戻る値を確認
         $this->assertCount(2, $rs);
-        $this->assertEquals('この仕事の特徴', $rs[0]['title']);
+        $this->assertEquals('求人分類', $rs[0]['title']);
+        $this->assertEquals('この仕事の特徴', $rs[1]['title']);
         //不要なテーブルを削除
         $dataBaseService->dropTable('custom_entry_1_contact');
     }

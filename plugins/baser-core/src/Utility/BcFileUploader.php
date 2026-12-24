@@ -249,6 +249,32 @@ class BcFileUploader
     }
 
     /**
+     * アップロードされたファイルの名前を Unicode の NFC にそろえる
+     *
+     * macOS から送られたファイル名は、濁点・半濁点が NFD（例：「ハ」＋「゜」）のまま届くことがある。
+     * 本文などから参照する URL は NFC（「パ」）で書かれることが多く、NFC と NFD を別の名前として扱う
+     * Linux のサーバでは、そのままの名前で保存すると参照先が見つからない（404）。
+     * 保存する前に NFC にそろえる
+     *
+     * @param string|null $fileName
+     * @return string|null
+     * @checked
+     * @noTodo
+     * @unitTest
+     */
+    public static function normalizeFileName(?string $fileName): ?string
+    {
+        if ($fileName === null || $fileName === '' || !class_exists(\Normalizer::class)) {
+            return $fileName;
+        }
+        if (\Normalizer::isNormalized($fileName, \Normalizer::FORM_C)) {
+            return $fileName;
+        }
+        $normalized = \Normalizer::normalize($fileName, \Normalizer::FORM_C);
+        return ($normalized === false)? $fileName : $normalized;
+    }
+
+    /**
      * アップロードされたファイルの拡張子を取得する
      *
      * ファイル名に拡張子が含まれる場合はそれを正とし（小文字に統一）、
@@ -272,12 +298,16 @@ class BcFileUploader
     /**
      * リクエストされたデータを処理しやすいようにセットアップする
      * $data は参照渡し
+     *
+     * ファイル名は NFC にそろえる。ただし、更新前のエンティティ（$oldEntity）に保存されている名前と
+     * 同じ名前のファイルが届いた場合（上書き）は、URL が変わらないように、そろえずにそのまま使う
      * @param array|ArrayObject $data
+     * @param EntityInterface|null $oldEntity 更新前のエンティティ
      * @checked
      * @unitTest
      * @noTodo
      */
-    public function setupRequestData($data)
+    public function setupRequestData($data, ?EntityInterface $oldEntity = null)
     {
         $files = [];
         foreach($this->settings['fields'] as $setting) {
@@ -293,8 +323,11 @@ class BcFileUploader
             }
             if (!empty($data[$name]) && (is_array($data[$name]) || $data[$name] instanceof \Laminas\Diactoros\UploadedFile)) {
                 $uploadFile = $data[$name];
+                $clientFileName = $uploadFile->getClientFilename();
+                $storedFileName = ($oldEntity && is_string($oldEntity->{$name}))? basename($oldEntity->{$name}) : '';
                 $file = [
-                    'name' => $uploadFile->getClientFilename(),
+                    'name' => ($clientFileName !== null && $clientFileName === $storedFileName)?
+                        $clientFileName : self::normalizeFileName($clientFileName),
                     'size' => $uploadFile->getSize(),
                     'type' => $uploadFile->getClientMediaType(),
                     'error' => $uploadFile->getError(),

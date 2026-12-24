@@ -652,11 +652,16 @@ class BcValidationTest extends BcTestCase
             // BurgerEditor の画像・画像リンク・トリミング画像・ダウンロードブロックの出力
             ['<div data-bgt="image" data-bgt-ver="2.24.0" class="bgt-container bgt-image-container"><div class="bgt-image" data-bge-popup="1" data-bge-empty="0" data-bge-hr="" data-bge="popup:data-bge-popup, empty:data-bge-empty, hr:data-bge-hr"><a class="bgt-image__link" href="/files/bgeditor/a.png" data-bge="path:href"><figure class="bgt-link__box"><div class="bgt-box__image-container"><img src="/files/bgeditor/a.png" data-bge="path:src, srcset:srcset, alt:alt, width:width, height:height, loading:loading, decoding:decoding" srcset="/files/bgeditor/a.png, /files/bgeditor/a__org.png 2x" alt="" width="800" height="600" loading="lazy" decoding="async"></div><figcaption class="bgt-box__caption" data-bge="caption"></figcaption></figure></a></div></div>', true],
             ['<a class="bgt-image-link__link" href="https://example.com/" target="_blank" rel="noopener noreferrer"><img src="/files/bgeditor/a.png" srcset="" alt="" width="auto" height="auto" loading="eager" decoding="auto"></a>', true],
+            // BurgerEditor の「アップデートする」で新しくした画像ブロックは、loading・decoding を空のまま出力する
+            ['<img src="/files/bgeditor/a.png" data-bge="path:src, srcset:srcset, alt:alt, width:width, height:height, loading:loading, decoding:decoding" srcset="" alt="" width="1280" height="720" loading="" decoding="">', true],
             ['<div class="bgt-box__image" data-bge="path:style(background-image), alt" style="background-image: url(/files/bgeditor/%E7%94%BB%E5%83%8F.png)">代替テキスト</div>', true],
             ['<a class="bgt-download-file__link" href="/files/bgeditor/a.pdf" target="_blank" data-bge="path:href, download:download" download="資料.pdf"><i class="bgt-link__icon bgt-link__icon--before" role="presentation"></i><span class="bgt-link__name" data-bge="name">資料</span></a>', true],
             // CKEditor の表・画像回り込み
             ['<table style="width:100%;border-collapse:collapse" border="1"><tr><td style="width:50%;padding:5px;border-bottom:1px solid #ccc">セル</td></tr></table>', true],
             ['<img src="/a.png" alt="" style="float:right;margin:10px;width:300px;height:200px">', true],
+            // BurgerEditor のブロック設定で ID を空にすると出力される空の id（#4801）
+            ['<div data-bgb="wysiwyg" class="bgb-wysiwyg" id=""><p>本文</p></div>', true],
+            ['<div id="sec1"><p>本文</p></div>', true],
 
             // --- HTML5 の記述でも危険なものは拒否する ---
             ['<section onclick="alert(origin)">a</section>', false],
@@ -665,6 +670,8 @@ class BcValidationTest extends BcTestCase
             ['<div style="background-image:url(javascript:alert(origin))">a</div>', false],
             ['<picture><source srcset="/a.webp 1x, javascript:alert(origin) 2x"><img src="/a.jpg" alt=""></picture>', false],
             ['<img src="/a.jpg" alt="" srcset="jav&#x61;script:alert(origin)">', false],
+            ['<img src="/a.jpg" alt="" loading="javascript:alert(origin)">', false],
+            ['<img src="/a.jpg" alt="" decoding="javascript:alert(origin)">', false],
             // iframe の allow で、カメラ・マイク等の権限を埋め込み先に渡す
             ['<iframe src="https://example.com/" allow="camera; microphone"></iframe>', false],
             ['<iframe src="https://example.com/" allow="autoplay; geolocation"></iframe>', false],
@@ -673,6 +680,8 @@ class BcValidationTest extends BcTestCase
             // 許可外の CSS プロパティは、許可されたプロパティと併記しても拒否する（全面オーバーレイ等）
             ['<a href="https://example.com/" style="color:red;position:fixed;top:0;left:0;width:100%;height:100%;z-index:9999">x</a>', false],
             ['<a href="/" style="color:red;opacity:0">x</a>', false],
+            // 空の id があっても、危険な属性は拒否する
+            ['<div id="" onclick="alert(origin)">a</div>', false],
         ];
     }
 

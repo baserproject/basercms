@@ -42,23 +42,6 @@ class BcHtmlHelperTest extends BcTestCase
     }
 
     /**
-     * タグにラッピングされていないパンくずデータを取得する
-     */
-    public function testGetStripCrumbs()
-    {
-        // TODO ucmitz 暫定措置
-        // >>>
-        $this->markTestIncomplete('このテストは、まだ実装されていません。');
-        // <<<
-
-        $expected = 'abc';
-        $this->BcHtml->_crumbs = [$expected];
-        $crumbs = $this->BcHtml->getCrumbs();
-        $this->assertEquals('<a href="/b" c>a</a>', $crumbs);
-        $this->assertEquals([$expected], $this->BcHtml->getStripCrumbs());
-    }
-
-    /**
      * testSetScript
      * @param string $variable 変数名（グローバル変数）
      * @param string $value 値

@@ -31,6 +31,18 @@ class BcContentsRoute extends Route
 {
 
     /**
+     * コンテンツが見つからなかった URL（リクエストごと）
+     *
+     * プラグインごとに登録される BcContentsRoute（リバースルーティング用）は、
+     * どれも同じ URL でコンテンツを探すため、見つからない URL では同じ検索を
+     * ルートの数だけ繰り返してしまう。同じリクエストの中では、一度見つからなかった
+     * URL を覚えておき、検索を繰り返さない。
+     *
+     * @var \WeakMap|null
+     */
+    protected static ?\WeakMap $notFoundUrls = null;
+
+    /**
      * Parse
      * @param string $url
      * @param string $method
@@ -56,6 +68,12 @@ class BcContentsRoute extends Route
         $publish = true;
         if ((!empty($request->getQuery('preview')) || !empty($request->getQuery('force'))) && BcUtil::loginUser()) {
             $publish = false;
+        }
+
+        self::$notFoundUrls ??= new \WeakMap();
+        $notFoundKey = $method . ' ' . $url . ' ' . (int)$publish;
+        if (isset(self::$notFoundUrls[$request][$notFoundKey])) {
+            return null;
         }
 
         $sameUrl = false;
@@ -99,18 +117,10 @@ class BcContentsRoute extends Route
         }
 
         if (!$content) {
+            $notFound = self::$notFoundUrls[$request] ?? [];
+            $notFound[$notFoundKey] = true;
+            self::$notFoundUrls[$request] = $notFound;
             return null;
-        }
-
-        // 管理画面にログインしていないとき、リダイレクトする設定ならば処理をする
-        $redirect = Configure::read('BcContents.previewRedirect');
-        if ($redirect) {
-            // データが存在してもプレビューで管理システムにログインしていない場合はログイン画面に遷移
-            if ((!empty($request->getQuery['preview']) || !empty($request->getQuery['force'])) && !BcUtil::loginUser()) {
-                $_SESSION['Auth']['redirect'] = $_SERVER['REQUEST_URI'];
-                header('Location: ' . BcUtil::topLevelUrl(false) . BcUtil::baseUrl() . Configure::read('BcPrefixAuth.Admin.alias') . '/users/login');
-                exit();
-            }
         }
 
         if ($content->alias_id && !$contents->isPublishById($content->alias_id)) {

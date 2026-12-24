@@ -25,6 +25,7 @@ use BcInstaller\Service\InstallationsService;
 use BcInstaller\Service\InstallationsServiceInterface;
 use BcSearchIndex\Test\Scenario\Service\SearchIndexesServiceScenario;
 use Cake\Core\Configure;
+use Cake\Datasource\ConnectionManager;
 use Cake\ORM\Exception\PersistenceFailedException;
 use Cake\TestSuite\EmailTrait;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
@@ -196,32 +197,57 @@ class InstallationsServiceTest extends BcTestCase
     }
 
     /**
+     * テストを実行している DB の接続情報を、インストーラーから渡される形で取得する
+     *
+     * @return array
+     */
+    private function getTestDbConfig(): array
+    {
+        $config = ConnectionManager::getConfig('test');
+        return [
+            'datasource' => strtolower(str_replace('Cake\\Database\\Driver\\', '', $config['driver'])),
+            'database' => $config['database'],
+            'host' => $config['host'] ?? '',
+            'port' => $config['port'] ?? '',
+            'username' => $config['username'] ?? '',
+            'password' => $config['password'] ?? '',
+            'schema' => $config['schema'] ?? '',
+            'prefix' => '',
+            'encoding' => $config['encoding'] ?? 'utf8'
+        ];
+    }
+
+    /**
      * test testConnectDb
      */
     public function testTestConnectDb()
     {
         $this->loadPlugins(['BcInstaller']);
-        // 接続情報を設定 MYSQL
-        $config = [
-            "datasource" => "MySQL",
-            "database" => "test_basercms",
-            "host" => "bc-db",
-            "port" => "3306",
-            "username" => "root",
-            "password" => "root",
-            "schema" => "",
-            "prefix" => "",
-            "encoding" => "utf8"
-        ];
+        // 接続情報を設定（テストを実行している DB）
+        $config = $this->getTestDbConfig();
         //接続できる場合、エラを返さない
         $this->Installations->testConnectDb($config);
 
         // 接続できない場合、エラーを返す
-        $config['host'] = 'test';
-        $this->expectException("PDOException");
-        $this->expectExceptionMessage('データベースへの接続でエラーが発生しました。データベース設定を見直してください。
+        switch ($config['datasource']) {
+            case 'mysql':
+                $config['host'] = 'test';
+                $this->expectException("PDOException");
+                $this->expectExceptionMessage('データベースへの接続でエラーが発生しました。データベース設定を見直してください。
 サーバー上に指定されたデータベースが存在しない可能性が高いです。
 SQLSTATE[HY000] [2002] php_network_getaddresses: getaddrinfo for test failed: ');
+                break;
+            case 'postgres':
+                $config['host'] = 'test';
+                $this->expectException("PDOException");
+                $this->expectExceptionMessage('could not translate host name "test" to address');
+                break;
+            case 'sqlite':
+                $config['database'] = TMP . 'not_exists' . DS . 'test.db';
+                $this->expectException(BcException::class);
+                $this->expectExceptionMessage('データベースへの接続でエラーが発生しました。データベース設定を見直してください。');
+                break;
+        }
 
         $this->Installations->testConnectDb($config);
     }

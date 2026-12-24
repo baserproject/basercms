@@ -444,6 +444,35 @@ class CustomEntriesServiceTest extends BcTestCase
     }
 
     /**
+     * test createIndexConditions 公開年で絞り込めること
+     *
+     * 年の取り出し方はデータベースによって違うため、SQLの文字列ではなく取得した結果で確認する
+     */
+    public function test_createIndexConditions_publishedYear()
+    {
+        $this->getService(CustomTablesServiceInterface::class)->create([
+            'id' => 1,
+            'name' => 'recruit_categories',
+            'title' => '求人情報',
+            'type' => '1',
+            'display_field' => 'title',
+            'has_child' => 0
+        ]);
+        $this->CustomEntriesService->setup(1);
+        $this->loadFixtureScenario(CustomEntriesScenario::class);
+
+        // URLから渡される年は文字列になる
+        foreach([['2023', [1]], ['2025', [2, 3]], ['2024', []], ['abc', []], [2023, [1]]] as [$year, $expected]) {
+            $query = $this->CustomEntriesService->CustomEntries->find()->orderBy(['CustomEntries.id']);
+            $result = $this->CustomEntriesService->createIndexConditions($query, ['publishedYear' => $year]);
+            $this->assertEquals($expected, $result->all()->extract('id')->toList(), $year . '年');
+        }
+
+        // 不要なテーブルを削除
+        $this->getService(BcDatabaseServiceInterface::class)->dropTable('custom_entry_1_recruit_categories');
+    }
+
+    /**
      * test createIndexConditions マルチチェックボックス系フィールドでOR検索設定が効くこと
      *
      * @return void
@@ -951,8 +980,19 @@ class CustomEntriesServiceTest extends BcTestCase
         //旧カラム名を戻す
         $this->BcDatabaseService->renameColumn('custom_entry_1_recruit_categories', 'name_test', 'name');
         //異常系実行
-        $this->expectExceptionMessage("The specified column doesn't exist: test");
-        $result = $this->CustomEntriesService->renameField(1, 'test', 'test1');
+        try {
+            $this->CustomEntriesService->renameField(1, 'test', 'test1');
+            $this->fail('存在しないフィールドの名前を変更しても、例外が発生しませんでした。');
+        } catch (\InvalidArgumentException $e) {
+            // 文言は DB ごとに異なる（MySQL・SQLite：doesn't、PostgreSQL：does not）
+            $this->assertMatchesRegularExpression("/The specified column (doesn't|does not) exist: test$/", $e->getMessage());
+        } finally {
+            // SQLite では、失敗すると作業用のテーブルが残り、以降のテストの列の変更が失敗する
+            $this->BcDatabaseService->dropTable('custom_entry_1_recruit_categories');
+            if ($this->BcDatabaseService->tableExists('tmp_custom_entry_1_recruit_categories')) {
+                $this->BcDatabaseService->dropTable('tmp_custom_entry_1_recruit_categories');
+            }
+        }
     }
 
     /**
@@ -991,8 +1031,19 @@ class CustomEntriesServiceTest extends BcTestCase
             $this->assertTrue($this->BcDatabaseService->columnExists($tableName, $column));
         }
         //異常系実行
-        $this->expectExceptionMessage("The specified column doesn't exist: test");
-        $result = $this->CustomEntriesService->renameField(1, 'test', 'test1');
+        try {
+            $this->CustomEntriesService->renameField(1, 'test', 'test1');
+            $this->fail('存在しないフィールドの名前を変更しても、例外が発生しませんでした。');
+        } catch (\InvalidArgumentException $e) {
+            // 文言は DB ごとに異なる（MySQL・SQLite：doesn't、PostgreSQL：does not）
+            $this->assertMatchesRegularExpression("/The specified column (doesn't|does not) exist: test$/", $e->getMessage());
+        } finally {
+            // SQLite では、失敗すると作業用のテーブルが残り、以降のテストの列の変更が失敗する
+            $this->BcDatabaseService->dropTable('custom_entry_1_recruit_categories');
+            if ($this->BcDatabaseService->tableExists('tmp_custom_entry_1_recruit_categories')) {
+                $this->BcDatabaseService->dropTable('tmp_custom_entry_1_recruit_categories');
+            }
+        }
 
     }
 

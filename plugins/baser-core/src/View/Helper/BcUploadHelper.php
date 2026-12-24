@@ -405,6 +405,7 @@ class BcUploadHelper  extends Helper
             $mostSizeUrl = $fileUrl . str_replace('/', '_', $fileName);
         } else {
             $check = false;
+            $inTheme = false;
             $maxSizeExists = false;
             $mostSizeExists = false;
 
@@ -444,30 +445,49 @@ class BcUploadHelper  extends Helper
                     $file = str_replace('/', DS, $subdir) . $imgPrefix . $basename . $imgSuffix . '.' . $ext;
 
                     $fileExists = false;
+                    $filePath = null;
                     if (file_exists($saveDir . $file)) {
                         $fileExists = true;
+                        $filePath = $saveDir . $file;
 					} elseif (file_exists($saveDirInTheme . $file)) {
 						$fileExists = true;
 						$fileUrl = $fileUrlInTheme;
+                        $inTheme = true;
+                        $filePath = $saveDirInTheme . $file;
 					}
 
                     if ($fileExists || $options['force']) {
                         if ($check && !$mostSizeExists) {
-                            $mostSizeUrl = $fileUrl . $subdir . $imgPrefix . $basename . $imgSuffix . '.' . $ext . '?' . rand();
+                            $mostSizeUrl = $fileUrl . $this->encodeFileNameForUrl($subdir . $imgPrefix . $basename . $imgSuffix . '.' . $ext);
+                            $mostSizePath = $filePath;
                             $mostSizeExists = true;
                         } elseif (!$mostSizeExists && !$maxSizeExists) {
-                            $maxSizeUrl = $fileUrl . $subdir . $imgPrefix . $basename . $imgSuffix . '.' . $ext . '?' . rand();
+                            $maxSizeUrl = $fileUrl . $this->encodeFileNameForUrl($subdir . $imgPrefix . $basename . $imgSuffix . '.' . $ext);
+                            $maxSizePath = $filePath;
                             $maxSizeExists = true;
                         }
                     }
                 }
             }
 
+            // 元の画像の保存先（URL がテーマのファイルを指していればテーマ側）
+            $originalPath = ($inTheme? $saveDirInTheme : $saveDir) . str_replace('/', DS, $fileName);
             if (!isset($mostSizeUrl)) {
-                $mostSizeUrl = $fileUrl . $fileName . '?' . rand();
+                $mostSizeUrl = $fileUrl . $this->encodeFileNameForUrl($fileName);
+                $mostSizePath = $originalPath;
             }
             if (!isset($maxSizeUrl)) {
-                $maxSizeUrl = $fileUrl . $fileName . '?' . rand();
+                $maxSizeUrl = $fileUrl . $this->encodeFileNameForUrl($fileName);
+                $maxSizePath = $originalPath;
+            }
+
+            // 画像を差し替えたときだけ URL が変わるよう、乱数ではなくファイルの更新日時を付ける
+            // サイトの Asset.timestamp の設定に関係なく付ける（差し替えた画像が古いまま表示されないように）
+            // 更新日時は URL からではなく、保存先の実際のパスから取る（URL をデコードして webroot の外を探らせないため）
+            // ファイル名に .. を含むときは、保存先の外を指しうるので付けない
+            if (!preg_match('#(^|[/\\\\])\.\.([/\\\\]|$)#', $fileName)) {
+                $mostSizeUrl = $this->addFileTimestamp($mostSizeUrl, $mostSizePath ?? null);
+                $maxSizeUrl = $this->addFileTimestamp($maxSizeUrl, $maxSizePath ?? null);
             }
         }
 
@@ -516,6 +536,48 @@ class BcUploadHelper  extends Helper
             $out = ($event->getResult() === null || $event->getResult() === true)? $event->getData('out') : $event->getResult();
         }
         return $out;
+    }
+
+    /**
+     * ファイル名を URL に使える形にする
+     *
+     * ファイル名に含まれる % を %25 にして、%2e%2e%2f のような符号化された文字列が
+     * ブラウザやサーバで別の文字（../ など）として解釈されないようにする
+     *
+     * @param string $fileName
+     * @return string
+     * @checked
+     * @noTodo
+     * @unitTest
+     */
+    protected function encodeFileNameForUrl(string $fileName): string
+    {
+        return str_replace('%', '%25', $fileName);
+    }
+
+    /**
+     * URL にファイルの更新日時を付ける
+     *
+     * 更新日時は、保存先の実際のパスから取る（URL をデコードしてパスを組み立てることはしない）
+     * ファイルが無いときは付けない
+     *
+     * @param string $url
+     * @param string|null $path 保存先の実際のパス
+     * @return string
+     * @checked
+     * @noTodo
+     * @unitTest
+     */
+    protected function addFileTimestamp(string $url, ?string $path): string
+    {
+        if (!$path || !is_file($path)) {
+            return $url;
+        }
+        $time = filemtime($path);
+        if ($time === false) {
+            return $url;
+        }
+        return $url . '?' . $time;
     }
 
 	/**

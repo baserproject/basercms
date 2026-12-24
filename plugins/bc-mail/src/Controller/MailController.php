@@ -25,6 +25,7 @@ use BcMail\Service\MailMessagesServiceInterface;
 use Cake\Event\EventInterface;
 use Cake\Http\Response;
 use Cake\ORM\Exception\PersistenceFailedException;
+use Cake\Routing\Router;
 use BaserCore\Annotation\UnitTest;
 use BaserCore\Annotation\NoTodo;
 use BaserCore\Annotation\Checked;
@@ -83,27 +84,17 @@ class MailController extends MailFrontAppController
         $mailMessagesService = $this->getService(MailMessagesServiceInterface::class);
         $mailMessagesService->MailMessages->setup($this->request->getParam('entityId'), $this->getRequest()->getData());
 
-        // TODO ucmitz 未確認
-        return;
-        $this->dbDatas['mailContent'] = $this->MailMessage->mailContent;
-        $this->dbDatas['mailFields'] = $this->MailMessage->mailFields;
-        $this->dbDatas['mailConfig'] = $this->MailConfig->find();
-
-        // 2013/03/14 ryuring
-        // baserCMS２系より必須要件をPHP5以上とした為、SecurityComponent を標準で設定する方針に変更
-        if (Configure::read('debug') > 0) {
-            $this->FormProtection->setConfig('validate', false);
-        } else {
-            // PHP4でセキュリティコンポーネントがうまくいかなかったので利用停止
-            // 詳細はコンポーネント設定のコメントを参照
-            $disabledFields = ['MailMessage.mode'];
-            // type="file" を除外
-            foreach($this->MailMessage->mailFields as $field) {
-                if (Hash::get($field, 'MailField.type') === 'file') {
-                    $disabledFields[] = $field['MailField']['field_name'];
-                }
-            }
-            $this->set('unlockedFields', array_merge($this->FormProtection->getConfig('unlockedFields'), $disabledFields));
+        // 「SSL通信を利用する」がオンのときは、https でないアクセスを https の同じURLへ移す
+        // スキームとホスト（Router::fullBaseUrl()）に、サブフォルダ（base）とパスをつなげる。
+        // Router::url()は//で始まる文字列をそのまま返すため使わない
+        // リバースプロキシやCDNでhttpsを終端している場合は、TRUST_PROXYをtrueにしないとループする
+        $mailContent = $this->getService(MailContentsServiceInterface::class)->get((int)$this->request->getParam('entityId'));
+        if ($mailContent->ssl_on && !$this->request->is('https')) {
+            $url = preg_replace('/^http:/', 'https:', rtrim(Router::fullBaseUrl(), '/'))
+                . $this->request->getAttribute('base')
+                . $this->request->getRequestTarget();
+            $event->setResult($this->redirect($url));
+            return;
         }
     }
 

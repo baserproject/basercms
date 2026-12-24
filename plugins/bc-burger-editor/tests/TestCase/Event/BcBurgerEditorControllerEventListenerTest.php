@@ -128,8 +128,11 @@ class BcBurgerEditorControllerEventListenerTest extends BcTestCase
         $controller = $this->runInitialize($url);
 
         $unlocked = $controller->FormProtection->getConfig('unlockedFields');
-        $this->assertContains('data.Page.contents_tmp', $unlocked);
-        $this->assertContains('data.BlogPost.detail_tmp', $unlocked);
+        // エディタのテンプレートが出力する入力要素
+        $this->assertContains('bge-path', $unlocked);
+        // BurgerEditor 3.6.0 から、エディタは JS でフォームに input を追加しないため、固定の項目は持たない
+        $this->assertNotContains('data.Page.contents_tmp', $unlocked);
+        $this->assertNotContains('data.BlogPost.detail_tmp', $unlocked);
         $this->assertNotFalse($controller->FormProtection->getConfig('validate'));
     }
 

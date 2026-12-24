@@ -87,7 +87,7 @@ class CustomContentAdminHelper extends CustomContentAppHelper
      */
     public function label(CustomLink $link, array $options = []): string
     {
-        // TODO ucmitz label をプラグインに移行する
+        // グループ・ループの中のテキストエリアは、ラベルの後で改行する
         if ($link->custom_field->type === 'BcCcTextarea' && $link->parent_id) {
             return $this->BcAdminForm->label($this->getFieldName($link, $options), $link->title, $options) . '<br>';
         } else {

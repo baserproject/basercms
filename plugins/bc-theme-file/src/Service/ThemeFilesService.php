@@ -17,6 +17,7 @@ use BaserCore\Annotation\UnitTest;
 use BaserCore\Error\BcException;
 use BaserCore\Error\BcFormFailedException;
 use BaserCore\Utility\BcFile;
+use BaserCore\Utility\BcFileUploader;
 use BaserCore\Utility\BcFolder;
 use BaserCore\Utility\BcUtil;
 use BaserCore\Vendor\Imageresizer;
@@ -240,6 +241,10 @@ class ThemeFilesService extends BcThemeFileService implements ThemeFilesServiceI
         $Folder->create();
         // アップロードファイル名のトラバーサルも防ぐため basename で正規化し最終書き込み先も検証する
         $name = basename($postData['file']->getClientFilename());
+        // 同じ名前のファイルがすでにある場合（上書き）は、参照している URL が変わらないようにそのままの名前を使う
+        if (!in_array($name, scandir($fullpath), true)) {
+            $name = BcFileUploader::normalizeFileName($name);
+        }
         $target = $fullpath . DS . $name;
         $this->assertWithinThemeDir($target);
         $postData['file']->moveTo($target);

@@ -6,8 +6,10 @@ baserCMS用のMCP（Model Context Protocol）サーバープラグインです�
 ## 機能
 
 - 固定ページの作成、取得、編集、削除
+- コンテンツフォルダの作成、取得、編集、削除
 - ブログ関連データの作成、取得、編集、削除
 - カスタムコンテンツ関連データの作成、取得、編集、削除
+- メールフォームと入力項目の作成、取得、編集、削除
 - サーバー情報の取得
 - HTTP トランスポートサポート
 
@@ -260,6 +262,17 @@ NODE_TLS_REJECT_UNAUTHORIZED=0 \
 - `editPage`: 固定ページを編集
 - `deletePage`: 固定ページを削除
 
+### コンテンツフォルダ関連
+
+- `getContentFolders`: コンテンツフォルダ一覧を取得
+- `getContentFolder`: 単一のコンテンツフォルダを取得
+- `addContentFolder`: コンテンツフォルダを追加
+- `editContentFolder`: コンテンツフォルダを編集
+- `deleteContentFolder`: コンテンツフォルダをゴミ箱へ移動
+
+中にコンテンツがあるフォルダは、`includeChildren` を指定したときだけ、中身ごとゴミ箱へ移動します。
+ゴミ箱から戻すと、1件ずつサイトルートの直下に戻ります。中にあるエイリアスはゴミ箱に入らず、すぐに削除されます。
+
 ### ブログ関連
 
 - `getBlogPosts` / `getBlogPost` / `addBlogPost` / `editBlogPost` / `deleteBlogPost`: ブログ記事
@@ -275,11 +288,25 @@ NODE_TLS_REJECT_UNAUTHORIZED=0 \
 - `getCustomTables` / `getCustomTable` / `addCustomTable` / `editCustomTable` / `deleteCustomTable`: カスタムテーブル
 - `getCustomLinks` / `getCustomLink` / `addCustomLink` / `editCustomLink` / `deleteCustomLink`: カスタムリンク
 
+### メールフォーム関連
+
+- `getMailContents` / `getMailContent` / `addMailContent` / `editMailContent` / `deleteMailContent`: メールフォーム
+- `getMailFields` / `getMailField` / `addMailField` / `editMailField` / `deleteMailField`: メールフォームの入力項目
+
+`addMailContent` は、`fields` に入力項目を渡すと、フォームと入力項目をまとめて作成します。
+受信メールの閲覧には対応していません。
+
 ### システム情報
 
 - `serverInfo`: サーバー情報を取得
 
 ## 使用例
+
+### フォルダと固定ページの追加
+
+```
+「会社案内」というフォルダを作って、その中に「会社概要」と「アクセス」のページを置いて
+```
 
 ### ブログ記事の追加
 
@@ -292,6 +319,12 @@ NODE_TLS_REJECT_UNAUTHORIZED=0 \
 ```
 カスタムコンテンツを使って、「家具紹介」のコンテンツを作って
 「家具紹介」に「カジュアルデスク」というタイトルでエントリーを追加して
+```
+
+### メールフォームの追加
+
+```
+「お問い合わせ」というフォームを作って。項目はお名前、メールアドレス、お問い合わせ内容で、すべて必須にして
 ```
 
 ## 権限について

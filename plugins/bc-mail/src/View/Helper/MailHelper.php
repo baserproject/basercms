@@ -17,7 +17,6 @@ use BaserCore\Utility\BcUtil;
 use BcMail\Model\Entity\MailContent;
 use BcMail\Service\MailContentsServiceInterface;
 use Cake\Core\Configure;
-use Cake\Event\Event;
 use Cake\ORM\TableRegistry;
 use Cake\Routing\Router;
 use Cake\View\Helper;
@@ -390,28 +389,6 @@ class MailHelper extends Helper
         $this->getView()->setRequest($currentRequest);
         Router::setRequest($currentRequest);
         return $result;
-    }
-
-    /**
-     * beforeRender
-     *
-     * @param Event $event
-     * @param string $viewFile
-     * @checked
-     */
-    public function beforeRender(Event $event, string $viewFile)
-    {
-        $request = $this->getView()->getRequest();
-        if ($request->getParam('controller') === 'Mail' && in_array($request->getParam('action'), ['index', 'confirm', 'submit'])) {
-            // メールフォームをショートコードを利用する際、ショートコードの利用先でキャッシュを利用している場合、
-            // セキュリティコンポーネントで発行するトークンが更新されない為、強制的にキャッシュをオフにする
-            // TODO ucmitz 未実装
-            /*if (!empty($request->getParam('requested'))) {
-                Configure::write('Cache.disable', true);
-            }*/
-            // TODO ucmitz 未検証
-            $this->getView()->setRequest($request->withParam('_Token.unlockedFields', $this->getView()->get('unlockedFields')));
-        }
     }
 
     /**
