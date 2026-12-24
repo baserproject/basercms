@@ -68,7 +68,7 @@ class CustomTablesTool extends BaseMcpTool
                         'customFieldNames' => [
                             'type' => 'array',
                             'items' => ['type' => 'string'],
-                            'description' => '関連付けるカスタムフィールドの名前配列。指定した内容に置き換える（省略時と空の配列は変更なし）。含まれないフィールドは関連付けが外れ、エントリーに入力済みの値も削除されるため、残すフィールドも全て指定すること'
+                            'description' => '関連付けるカスタムフィールドの名前配列（省略時は変更なし。含めなかったフィールドは、登録済みの値ごと外れる）'
                         ]
                     ],
                     'required' => ['id']
@@ -152,7 +152,7 @@ class CustomTablesTool extends BaseMcpTool
         ?string $name = null,
         ?int $type = 1,
         ?string $displayField = 'title',
-        int|bool|null $hasChild = 0,
+        bool|int|null $hasChild = false,
         ?array $customFieldNames = [],
         ?int $loginUserId = null
     ): array
@@ -167,7 +167,7 @@ class CustomTablesTool extends BaseMcpTool
                 'name' => $name ?? 'table_' . time(),
                 'type' => $type ?? 1,
                 'display_field' => $displayField ?? 'title',
-                'has_child' => $hasChild ?? 0
+                'has_child' => (bool)$hasChild
             ];
 
             $result = $customTablesService->create($data);
@@ -228,6 +228,66 @@ class CustomTablesTool extends BaseMcpTool
     }
 
     /**
+     * カスタムテーブルの更新に渡す関連フィールドの配列を作成
+     *
+     * 既に関連付いているフィールドを新しく作り直すと、登録済みの値や設定が失われるため、
+     * 現在の ID を引き継ぎ、関連付いていないフィールドだけを末尾に追加する。
+     * no と sort は、渡さないと採番や並び順が変わってしまうため含める
+     *
+     * @param int $customTableId
+     * @param array|null $customFieldNames 関連付けるフィールド名。null の場合は現在のものを全て引き継ぐ
+     * @return array
+     */
+    private function buildCustomLinks(int $customTableId, ?array $customFieldNames): array
+    {
+        $links = TableRegistry::getTableLocator()->get('BcCustomContent.CustomLinks')->find()
+            ->where(['CustomLinks.custom_table_id' => $customTableId])
+            ->orderBy(['CustomLinks.lft' => 'ASC'])
+            ->all()->indexBy('id')->toArray();
+
+        $newNames = [];
+        if ($customFieldNames !== null) {
+            // 関連フィールドの名前は変更できるため、別のフィールドと取り違えないよう ID で照合する。
+            // 該当するフィールドがない名前だけを、変更後の名前とみなす
+            $fieldIds = [];
+            $linkNames = [];
+            foreach(array_unique($customFieldNames) as $name) {
+                $field = $this->getService(CustomFieldsServiceInterface::class)->getIndex(['name' => $name])->first();
+                if ($field) {
+                    $fieldIds[$field->id] = $name;
+                } else {
+                    $linkNames[] = $name;
+                }
+            }
+            $links = array_filter($links, fn($link) =>
+                isset($fieldIds[$link->custom_field_id]) || in_array($link->name, $linkNames, true)
+            );
+            foreach($links as $link) unset($fieldIds[$link->custom_field_id]);
+            $newNames = array_values($fieldIds);
+        }
+
+        $customLinks = [];
+        $sorts = [];
+        foreach($links as $link) {
+            // 親のグループを外す場合は、一緒に削除されないように最上位へ移す
+            $parentId = isset($links[$link->parent_id])? $link->parent_id : null;
+            // 並び順は同じ階層の中での順番
+            $sorts[(int)$parentId] = ($sorts[(int)$parentId] ?? 0) + 1;
+            $customLinks[] = [
+                'id' => $link->id,
+                'no' => $link->no,
+                'parent_id' => $parentId,
+                'sort' => $sorts[(int)$parentId]
+            ];
+        }
+        foreach($this->createCustomLinks($newNames) as $newLink) {
+            $sorts[0] = ($sorts[0] ?? 0) + 1;
+            $customLinks[] = $newLink + ['sort' => $sorts[0]];
+        }
+        return $customLinks;
+    }
+
+    /**
      * カスタムテーブル一覧を取得
      */
     public function getCustomTables($type = null): array
@@ -271,7 +331,7 @@ class CustomTablesTool extends BaseMcpTool
         ?string $name = null,
         ?int $type = null,
         ?string $displayField = null,
-        int|bool|null $hasChild = null,
+        bool|int|null $hasChild = null,
         ?array $customFieldNames = null,
         ?int $loginUserId = null
     ): array
@@ -281,6 +341,7 @@ class CustomTablesTool extends BaseMcpTool
         ) {
             /** @var CustomTablesService $customTablesService */
             $customTablesService = $this->getService(CustomTablesServiceInterface::class);
+            // 関連フィールドを読み込んでおかないと、引き継ぐ際に新規扱いになる
             $entity = $customTablesService->get($id, ['contain' => ['CustomLinks']]);
 
             if (!$entity) return $this->createErrorResponse('指定されたIDのカスタムテーブルが見つかりません');
@@ -290,12 +351,14 @@ class CustomTablesTool extends BaseMcpTool
             if ($name !== null) $data['name'] = $name;
             if ($type !== null) $data['type'] = $type;
             if ($displayField !== null) $data['display_field'] = $displayField;
-            if ($hasChild !== null) $data['has_child'] = $hasChild;
+            if ($hasChild !== null) $data['has_child'] = (bool)$hasChild;
 
-            // 関連フィールドを渡さないと全て削除され、エントリーに入力済みの値も失われるため、必ず渡す
-            $data['custom_links'] = $this->createEditCustomLinks($id, $customFieldNames);
+            // 関連フィールドは渡したものだけが残るため、引き継ぐものも含めて渡す
+            $data['custom_links'] = $this->buildCustomLinks($id, $customFieldNames);
 
             $result = $customTablesService->update($entity, $data);
+            // 外したフィールドがグループの配下に残って見えないよう、保存後の状態を取得し直す
+            if ($result) $result = $customTablesService->get($id, ['contain' => ['CustomLinks']]);
 
             if ($result) {
                 return $this->createSuccessResponse(
@@ -339,64 +402,6 @@ class CustomTablesTool extends BaseMcpTool
                 return $this->createErrorResponse('カスタムテーブルの削除に失敗しました');
             }
         });
-    }
-
-    /**
-     * 編集時に保存するカスタムリンクの配列を作成
-     *
-     * フィールド名の指定がない場合は、現在のカスタムリンクを全て残す。
-     * 指定がある場合は、指定されたフィールドのものだけを残し、関連付いていないフィールドを追加する。
-     *
-     * @param int $tableId
-     * @param array|null $customFieldNames
-     * @return array
-     * @throws \Exception
-     */
-    private function createEditCustomLinks(int $tableId, ?array $customFieldNames): array
-    {
-        $customLinks = TableRegistry::getTableLocator()->get('BcCustomContent.CustomLinks')->find()
-            ->where(['CustomLinks.custom_table_id' => $tableId])
-            ->orderBy(['CustomLinks.lft' => 'ASC'])
-            ->all()
-            ->indexBy('id')
-            ->toArray();
-        $newLinks = [];
-
-        if ($customFieldNames) {
-            $customFieldNames = array_unique($customFieldNames);
-            $newLinks = array_column($this->createCustomLinks($customFieldNames), null, 'custom_field_id');
-            $notFound = array_diff($customFieldNames, array_column($newLinks, 'name'));
-            if ($notFound) {
-                throw new \Exception(sprintf(
-                    'カスタムフィールド「%s」が見つかりません。先に addCustomField で追加してください。',
-                    implode('」「', $notFound)
-                ));
-            }
-            $keepIds = [];
-            foreach($customLinks as $customLink) {
-                if (!isset($newLinks[$customLink->custom_field_id])) continue;
-                // 親のグループを外すと子も削除されるため、親も残す
-                for($link = $customLink; $link; $link = $customLinks[$link->parent_id] ?? null) {
-                    $keepIds[$link->id] = true;
-                }
-            }
-            $customLinks = array_intersect_key($customLinks, $keepIds);
-            $newLinks = array_diff_key($newLinks, array_flip(array_column($customLinks, 'custom_field_id')));
-        }
-
-        // sort は同じ階層での並び順。渡さないと並び順が変わる
-        $sorts = [];
-        $data = [];
-        foreach($customLinks as $customLink) {
-            $parentId = (int)$customLink->parent_id;
-            $sorts[$parentId] = ($sorts[$parentId] ?? 0) + 1;
-            $data[] = ['id' => $customLink->id, 'no' => $customLink->no, 'sort' => $sorts[$parentId]];
-        }
-        foreach($newLinks as $newLink) {
-            $sorts[0] = ($sorts[0] ?? 0) + 1;
-            $data[] = $newLink + ['sort' => $sorts[0]];
-        }
-        return $data;
     }
 
 }
