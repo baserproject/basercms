@@ -4,8 +4,11 @@ declare(strict_types=1);
 namespace BcMcp\Controller\Admin;
 
 use BaserCore\Controller\Admin\BcAdminAppController;
+use BaserCore\Service\UserGroupsServiceInterface;
+use BaserCore\Utility\BcContainerTrait;
 use BcMcp\Mcp\McpRequestHandler;
 use BcMcp\Mcp\NegotiationLogger;
+use Cake\Core\Configure;
 use Cake\Routing\Router;
 use Mcp\Server\Transport\Http\HttpMessage;
 
@@ -17,6 +20,11 @@ use Mcp\Server\Transport\Http\HttpMessage;
  */
 class McpServerManagerController extends BcAdminAppController
 {
+
+    /**
+     * Trait
+     */
+    use BcContainerTrait;
 
     /**
      * 初期化
@@ -44,6 +52,9 @@ class McpServerManagerController extends BcAdminAppController
             // 暗号化キーが無いと OAuth2/MCP は 503 で停止するため、
             // 管理画面で気付けるようにする
             'encryptionKeyMissing' => !env('OAUTH2_ENC_KEY'),
+            // 無効な場合は、どのユーザーグループでもツールを実行できない
+            'adminApiDisabled' => !filter_var(env('USE_CORE_ADMIN_API', false), FILTER_VALIDATE_BOOLEAN),
+            'userGroups' => $this->getUserGroups(),
         ]);
     }
 
@@ -84,6 +95,43 @@ class McpServerManagerController extends BcAdminAppController
         $decoded = json_decode((string)$response->getBody(), true);
 
         return $decoded['result']['tools'] ?? [];
+    }
+
+    /**
+     * ユーザーグループごとに、MCP を利用できるかどうかを取得する
+     *
+     * 連携の許可には管理画面へのログイン、ツールの実行には Admin Web API の利用が必要なため、
+     * 両方の認証プレフィックスを持つグループを利用できるとみなす。
+     *
+     * @return array ユーザーグループの配列。scope は操作できる範囲
+     *  - admin: 全ての操作
+     *  - full: ユーザー管理を除く全ての操作
+     *  - limited: アクセスルールで許可された操作
+     */
+    public function getUserGroups(): array
+    {
+        /** @var \BaserCore\Service\UserGroupsService $userGroupsService */
+        $userGroupsService = $this->getService(UserGroupsServiceInterface::class);
+        $userGroups = $userGroupsService->getIndex(['contain' => [], 'order' => 'id'])->all();
+
+        $result = [];
+        foreach($userGroups as $userGroup) {
+            if ($userGroup->id === (int)Configure::read('BcApp.adminGroupId')) {
+                $scope = 'admin';
+            } elseif ((int)$userGroup->getAuthPrefixSetting('Api/Admin', 'type') === 1) {
+                $scope = 'full';
+            } else {
+                $scope = 'limited';
+            }
+            $result[] = [
+                'id' => $userGroup->id,
+                'title' => $userGroup->title,
+                'available' => $userGroup->isAuthPrefixAvailabled('Admin')
+                    && $userGroup->isAuthPrefixAvailabled('Api/Admin'),
+                'scope' => $scope,
+            ];
+        }
+        return $result;
     }
 
 }

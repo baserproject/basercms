@@ -13,7 +13,14 @@
  * @var array $tools
  * @var array $negotiations
  * @var bool $encryptionKeyMissing
+ * @var bool $adminApiDisabled
+ * @var array $userGroups
  */
+$scopeLabels = [
+  'admin' => '全ての操作',
+  'full' => '全ての操作（ユーザー管理を除く）',
+  'limited' => 'アクセスルールで許可した操作',
+];
 ?>
 
 
@@ -23,6 +30,17 @@
       <p class="error-message">
         暗号化キー（OAUTH2_ENC_KEY）が設定されていないため、MCP サーバーは停止しています。
         <code>config/.env</code> に <code>OAUTH2_ENC_KEY</code> を設定してください。
+      </p>
+    </div>
+  </div>
+<?php endif; ?>
+
+<?php if ($adminApiDisabled): ?>
+  <div class="bca-panel-box">
+    <div class="bca-panel-box__body">
+      <p class="error-message">
+        Admin Web API が無効になっているため、AI エージェントからツールを実行できません。
+        <code>config/.env</code> の <code>USE_CORE_ADMIN_API</code> を <code>true</code> に設定してください。
       </p>
     </div>
   </div>
@@ -106,10 +124,74 @@
   </div>
 </div>
 
+<!-- 利用できるユーザーグループ -->
+<section class="bca-section">
+  <div class="bca-collapse__action">
+    <button type="button" class="bca-collapse__btn" data-bca-collapse="collapse"
+            data-bca-target="#mcpUserGroupsBody" aria-expanded="false"
+            aria-controls="mcpUserGroupsBody">
+      利用できるユーザーグループ&nbsp;&nbsp;
+      <i class="bca-icon--chevron-down bca-collapse__btn-icon"></i>
+    </button>
+  </div>
+  <div class="bca-collapse" id="mcpUserGroupsBody" data-bca-state="">
+
+    <p>AI エージェントは、連携を許可したユーザーの権限で動作します。</p>
+
+    <table class="bca-table-listup">
+      <thead>
+      <tr>
+        <th class="bca-table-listup__thead-th">ユーザーグループ</th>
+        <th class="bca-table-listup__thead-th">MCP の利用</th>
+        <th class="bca-table-listup__thead-th">操作できる範囲</th>
+        <th class="bca-table-listup__thead-th">設定</th>
+      </tr>
+      </thead>
+      <tbody>
+      <?php foreach($userGroups as $userGroup): ?>
+        <tr>
+          <td class="bca-table-listup__tbody-td"><?= h($userGroup['title']) ?></td>
+          <td class="bca-table-listup__tbody-td"><?= $userGroup['available'] ? '利用できる' : '利用できない' ?></td>
+          <td class="bca-table-listup__tbody-td">
+            <?= $userGroup['available'] ? h($scopeLabels[$userGroup['scope']]) : '-' ?>
+          </td>
+          <td class="bca-table-listup__tbody-td">
+            <?php if ($userGroup['scope'] !== 'admin'): ?>
+              <?= $this->Html->link('グループの編集', [
+                'prefix' => 'Admin', 'plugin' => 'BaserCore', 'controller' => 'UserGroups', 'action' => 'edit', $userGroup['id']
+              ]) ?>
+              ／
+              <?= $this->Html->link('アクセスルール', [
+                'prefix' => 'Admin', 'plugin' => 'BaserCore', 'controller' => 'PermissionGroups', 'action' => 'index', $userGroup['id'],
+                '?' => ['list_type' => 'Api/Admin']
+              ]) ?>
+            <?php endif; ?>
+          </td>
+        </tr>
+      <?php endforeach; ?>
+      </tbody>
+    </table>
+
+    <p>
+      設定方法と、接続できないときの確認点は、
+      <a href="https://baserproject.github.io/5/operation/application/ai_agent" target="_blank" rel="noopener">公式ガイドの「AIエージェント連携」</a>
+      を参照してください。
+    </p>
+
+  </div>
+</section>
+
 <!-- 直近の接続状況 -->
-<div class="bca-panel-box">
-  <div class="bca-panel-box__title">直近の接続状況</div>
-  <div class="bca-panel-box__body">
+<section class="bca-section">
+  <div class="bca-collapse__action">
+    <button type="button" class="bca-collapse__btn" data-bca-collapse="collapse"
+            data-bca-target="#mcpNegotiationsBody" aria-expanded="false"
+            aria-controls="mcpNegotiationsBody">
+      直近の接続状況&nbsp;&nbsp;
+      <i class="bca-icon--chevron-down bca-collapse__btn-icon"></i>
+    </button>
+  </div>
+  <div class="bca-collapse" id="mcpNegotiationsBody" data-bca-state="">
 
     <?php if ($negotiations): ?>
       <table class="bca-table-listup">
@@ -145,12 +227,19 @@
     <?php endif; ?>
 
   </div>
-</div>
+</section>
 
 <!-- 利用可能なツール -->
-<div class="bca-panel-box">
-  <div class="bca-panel-box__title">利用可能なツール（<?= count($tools) ?>件）</div>
-  <div class="bca-panel-box__body">
+<section class="bca-section">
+  <div class="bca-collapse__action">
+    <button type="button" class="bca-collapse__btn" data-bca-collapse="collapse"
+            data-bca-target="#mcpToolsBody" aria-expanded="false"
+            aria-controls="mcpToolsBody">
+      利用可能なツール（<?= count($tools) ?>件）&nbsp;&nbsp;
+      <i class="bca-icon--chevron-down bca-collapse__btn-icon"></i>
+    </button>
+  </div>
+  <div class="bca-collapse" id="mcpToolsBody" data-bca-state="">
 
     <?php if ($tools): ?>
       <table class="bca-table-listup">
@@ -174,7 +263,7 @@
     <?php endif; ?>
 
   </div>
-</div>
+</section>
 
 
 <script>
