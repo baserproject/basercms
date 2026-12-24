@@ -252,36 +252,6 @@ abstract class BaseMcpTool
     }
 
     /**
-     * 認証済みの操作者を、本体のログインユーザーとして参照できるようにする
-     *
-     * 本体のサービス等は BcUtil::loginUser() でログインユーザーを判定するが、
-     * MCP の操作者は McpContext にしか無いため、ツールの実行中だけ
-     * 現在のリクエストに認証結果を載せる。これにより、管理者以外に対する
-     * 本体側の制限（作成者の変更不可など）が MCP 経由でも効く。
-     * また、セッションのログイン状態へのフォールバックも起きなくなる。
-     *
-     * @return \Cake\Http\ServerRequest|null 元のリクエスト（差し替えなかった場合は null）
-     */
-    protected function applyLoginUser(): ?ServerRequest
-    {
-        $userId = McpContext::getLoginUserId();
-        $request = Router::getRequest();
-        if (!$userId || !$request) return null;
-        $user = TableRegistry::getTableLocator()->get('BaserCore.Users')
-            ->find()->where(['Users.id' => $userId])->contain(['UserGroups'])->first();
-        if (!$user) return null;
-
-        $authentication = new AuthenticationService();
-        $authentication->authenticators()->set('BcMcp', new McpAuthenticator($user));
-        $authentication->authenticate($request);
-        Router::setRequest($request
-            ->withAttribute('authentication', $authentication)
-            ->withAttribute('identity', $authentication->buildIdentity($user))
-        );
-        return $request;
-    }
-
-    /**
      * 値がファイルアップロード可能な形式かどうかを判定
      *
      * ファイルアップロード可能な形式は data: URI と http(s) URL の2方式のみ
@@ -1004,6 +974,36 @@ abstract class BaseMcpTool
         $contentsService = $this->getService(ContentsServiceInterface::class);
         $siteRoot = $contentsService->getSiteRoot($siteId);
         return $siteRoot? $siteRoot->id : null;
+    }
+
+    /**
+     * 認証済みの操作者を、本体のログインユーザーとして参照できるようにする
+     *
+     * 本体のサービス等は BcUtil::loginUser() でログインユーザーを判定するが、
+     * MCP の操作者は McpContext にしか無いため、ツールの実行中だけ
+     * 現在のリクエストに認証結果を載せる。これにより、管理者以外に対する
+     * 本体側の制限（作成者の変更不可など）が MCP 経由でも効く。
+     * また、セッションのログイン状態へのフォールバックも起きなくなる。
+     *
+     * @return \Cake\Http\ServerRequest|null 元のリクエスト（差し替えなかった場合は null）
+     */
+    protected function applyLoginUser(): ?ServerRequest
+    {
+        $userId = McpContext::getLoginUserId();
+        $request = Router::getRequest();
+        if (!$userId || !$request) return null;
+        $user = TableRegistry::getTableLocator()->get('BaserCore.Users')
+            ->find()->where(['Users.id' => $userId])->contain(['UserGroups'])->first();
+        if (!$user) return null;
+
+        $authentication = new AuthenticationService();
+        $authentication->authenticators()->set('BcMcp', new McpAuthenticator($user));
+        $authentication->authenticate($request);
+        Router::setRequest($request
+            ->withAttribute('authentication', $authentication)
+            ->withAttribute('identity', $authentication->buildIdentity($user))
+        );
+        return $request;
     }
 
 }

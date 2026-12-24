@@ -374,43 +374,6 @@ class BaseMcpToolTest extends BcTestCase
     }
 
     /**
-     * test executeWithErrorHandling - 実行中だけ操作者を本体のログインユーザーとして参照できること
-     */
-    public function testExecuteWithErrorHandlingAppliesLoginUser()
-    {
-        $this->loadFixtureScenario(InitAppScenario::class);
-        $request = $this->getRequest('/bc-mcp');
-        Router::setRequest($request);
-        McpContext::setLoginUserId(1);
-        try {
-            $result = $this->execPrivateMethod($this->BaseMcpTool, 'executeWithErrorHandling', [function() {
-                return [
-                    'loginUserId' => BcUtil::loginUser()?->id,
-                    'isAdmin' => BcUtil::isAdminUser(),
-                ];
-            }]);
-            $this->assertSame(['loginUserId' => 1, 'isAdmin' => true], $result);
-            // 実行後は元のリクエストに戻る
-            $this->assertSame($request, Router::getRequest());
-            $this->assertFalse(BcUtil::loginUser());
-
-            // 例外が発生しても元のリクエストに戻る
-            $this->execPrivateMethod($this->BaseMcpTool, 'executeWithErrorHandling', [function() {
-                throw new \Exception('error');
-            }]);
-            $this->assertSame($request, Router::getRequest());
-        } finally {
-            McpContext::clear();
-        }
-
-        // コンテキストが無い場合はログインユーザーを設定しない
-        $result = $this->execPrivateMethod($this->BaseMcpTool, 'executeWithErrorHandling', [function() {
-            return ['loginUser' => BcUtil::loginUser()];
-        }]);
-        $this->assertSame(['loginUser' => false], $result);
-    }
-
-    /**
      * test resolveActorId - 操作者以外を作成者に指定できるのはシステム管理者のみであること
      */
     public function testResolveActorId()
@@ -537,6 +500,44 @@ class BaseMcpToolTest extends BcTestCase
         $this->assertStringContainsString('ツールの実行中にエラーが発生しました', $result['content']);
         $this->assertArrayNotHasKey('trace', $result);
     }
+
+    /**
+     * test executeWithErrorHandling - 実行中だけ操作者を本体のログインユーザーとして参照できること
+     */
+    public function testExecuteWithErrorHandlingAppliesLoginUser()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $request = $this->getRequest('/bc-mcp');
+        Router::setRequest($request);
+        McpContext::setLoginUserId(1);
+        try {
+            $result = $this->execPrivateMethod($this->BaseMcpTool, 'executeWithErrorHandling', [function() {
+                return [
+                    'loginUserId' => BcUtil::loginUser()?->id,
+                    'isAdmin' => BcUtil::isAdminUser(),
+                ];
+            }]);
+            $this->assertSame(['loginUserId' => 1, 'isAdmin' => true], $result);
+            // 実行後は元のリクエストに戻る
+            $this->assertSame($request, Router::getRequest());
+            $this->assertFalse(BcUtil::loginUser());
+
+            // 例外が発生しても元のリクエストに戻る
+            $this->execPrivateMethod($this->BaseMcpTool, 'executeWithErrorHandling', [function() {
+                throw new \Exception('error');
+            }]);
+            $this->assertSame($request, Router::getRequest());
+        } finally {
+            McpContext::clear();
+        }
+
+        // コンテキストが無い場合はログインユーザーを設定しない
+        $result = $this->execPrivateMethod($this->BaseMcpTool, 'executeWithErrorHandling', [function() {
+            return ['loginUser' => BcUtil::loginUser()];
+        }]);
+        $this->assertSame(['loginUser' => false], $result);
+    }
+
 }
 
 /**
