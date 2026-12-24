@@ -302,11 +302,17 @@ class CustomLinksService implements CustomLinksServiceInterface
         $this->CustomLinks->getConnection()->begin();
         try {
             $entity = $this->CustomLinks->get($id);
+            // グループを削除すると配下の関連フィールドも TreeBehavior により削除されるため、
+            // エントリー用テーブルの列も合わせて削除できるよう、削除前に取得しておく
+            $this->CustomLinks->setTreeScope($entity->custom_table_id);
+            $children = $this->CustomLinks->find('children', for: $id)->all()->toList();
             $result = $this->CustomLinks->delete($entity);
 
             /** @var CustomEntriesService $customEntriesService */
             $customEntriesService = $this->getService(CustomEntriesServiceInterface::class);
-            $customEntriesService->removeField($entity->custom_table_id, $entity->name);
+            foreach([$entity, ...$children] as $link) {
+                $customEntriesService->removeField($link->custom_table_id, $link->name);
+            }
         } catch (\Throwable $e) {
             $this->CustomLinks->getConnection()->rollback();
             throw $e;
@@ -350,10 +356,21 @@ class CustomLinksService implements CustomLinksServiceInterface
             ->orderBy(['CustomLinks.lft' => 'DESC'])
             ->all();
         $existsIds = Hash::extract($customLinks, '{n}.id');
+        $removeIds = array_diff($entities->extract('id')->toList(), $existsIds);
+        if (!$removeIds) return;
+
+        // 残すフィールドの親を削除する場合は、一緒に削除されないよう先に最上位へ移動する
         foreach($entities as $entity) {
-            if(!in_array($entity->id, $existsIds)) {
-                $this->delete($entity->id);
-            }
+            if (in_array($entity->id, $removeIds) || !in_array($entity->parent_id, $removeIds)) continue;
+            $entity = $this->CustomLinks->get($entity->id);
+            $entity->parent_id = null;
+            $this->CustomLinks->saveOrFail($entity);
+        }
+
+        foreach($removeIds as $id) {
+            // グループの削除に伴い、既に削除されている場合がある
+            if (!$this->CustomLinks->exists(['id' => $id])) continue;
+            $this->delete($id);
         }
     }
 

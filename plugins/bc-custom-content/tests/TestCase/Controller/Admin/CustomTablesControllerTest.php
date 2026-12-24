@@ -17,6 +17,7 @@ use BaserCore\TestSuite\BcTestCase;
 use BaserCore\Utility\BcContainerTrait;
 use BcCustomContent\Controller\Admin\CustomTablesController;
 use BcCustomContent\Service\Admin\CustomTablesAdminServiceInterface;
+use BcCustomContent\Service\CustomLinksServiceInterface;
 use BcCustomContent\Service\CustomTablesServiceInterface;
 use BcCustomContent\Test\Factory\CustomFieldFactory;
 use BcCustomContent\Test\Scenario\CustomTablesScenario;
@@ -252,6 +253,42 @@ class CustomTablesControllerTest extends BcTestCase
         $this->assertEquals(1, $query->count());
         //不要なテーブルを削除
         $dataBaseService->dropTable('custom_entry_1_contact');
+    }
+
+    /**
+     * Test edit グループを配下のフィールドごと外して保存できる
+     */
+    public function test_editRemoveGroup()
+    {
+        $this->enableSecurityToken();
+        $this->enableCsrfToken();
+        $dataBaseService = $this->getService(BcDatabaseServiceInterface::class);
+        $customLinksService = $this->getService(CustomLinksServiceInterface::class);
+        CustomFieldFactory::make(['id' => 1, 'name' => 'text', 'title' => 'テキスト', 'type' => 'BcCcText'])->persist();
+        CustomFieldFactory::make(['id' => 2, 'name' => 'group', 'title' => 'グループ', 'type' => 'group'])->persist();
+        $data = ['type' => '1', 'name' => 'group_test', 'title' => 'グループのテスト', 'display_field' => 'title'];
+        $table = $this->getService(CustomTablesServiceInterface::class)->create($data);
+        $link = ['custom_table_id' => $table->id, 'status' => true];
+        $group = $customLinksService->create($link + ['custom_field_id' => 2, 'name' => 'group_field', 'title' => 'グループ']);
+        $customLinksService->create($link + ['custom_field_id' => 1, 'name' => 'child_a', 'title' => '子', 'parent_id' => $group->id]);
+        $other = $customLinksService->create($link + ['custom_field_id' => 1, 'name' => 'other', 'title' => 'その他']);
+        $tableName = 'custom_entry_' . $table->id . '_group_test';
+
+        try {
+            // 管理画面でグループを削除すると、配下のフィールドの入力欄も一緒に送信されなくなる
+            $this->post('/baser/admin/bc-custom-content/custom_tables/edit/' . $table->id, $data + ['custom_links' => [
+                $other->id => ['id' => $other->id, 'name' => 'other', 'custom_field_id' => 1, 'sort' => 1, 'title' => 'その他']
+            ]]);
+            $this->assertResponseCode(302);
+            $this->assertFlashMessage('テーブル「グループのテスト」を更新しました');
+            $this->assertEquals(['other'], $customLinksService->CustomLinks->find()
+                ->where(['custom_table_id' => $table->id])->all()->extract('name')->toList());
+            $this->assertFalse($dataBaseService->columnExists($tableName, 'group_field'));
+            $this->assertFalse($dataBaseService->columnExists($tableName, 'child_a'));
+            $this->assertTrue($dataBaseService->columnExists($tableName, 'other'));
+        } finally {
+            $dataBaseService->dropTable($tableName);
+        }
     }
 
     /**
