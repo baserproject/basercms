@@ -1026,7 +1026,7 @@ class ContentsService implements ContentsServiceInterface
      * 検索インデックスを生成する
      *
      * 対象が ContentFolder の場合は、子の検索インデックスも更新する
-     * 子の検索インデックス更新時には、親の status を引き継ぐ
+     * 親の公開状態は、保存時に子の status へ反映済みのため、子自身の status を利用する
      * @param $id
      * @checked
      * @noTodo
@@ -1059,9 +1059,6 @@ class ContentsService implements ContentsServiceInterface
             if ($content->type === 'ContentFolder' || !$tables[$content->type]->hasBehavior('BcSearchIndexManager')) continue;
             $entity = $tables[$content->type]->get($content->entity_id, contain: 'Contents');
             $entity->setDirty('id', true);
-            if ($currentContent->type === 'ContentFolder') {
-                $entity->content->status = $currentContent->status;
-            }
             if(!$tables[$content->type]->save($entity)) {
                 $this->Contents->getConnection()->rollback();
             }
