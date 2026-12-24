@@ -280,6 +280,7 @@ NODE_TLS_REJECT_UNAUTHORIZED=0 \
 - `getBlogContents` / `getBlogContent` / `addBlogContent` / `editBlogContent` / `deleteBlogContent`: ブログ
 - `getBlogCategories` / `getBlogCategory` / `addBlogCategory` / `editBlogCategory` / `deleteBlogCategory`: ブログカテゴリ
 - `getBlogTags` / `getBlogTag` / `addBlogTag` / `editBlogTag` / `deleteBlogTag`: ブログタグ
+- `addImageUploadLink`: ブログ記事のアイキャッチにする画像の、アップロード用リンクの作成
 
 ### カスタムコンテンツ関連
 
@@ -375,28 +376,27 @@ AI が読んだ文章に紛れた指示で操作されることに備え、次�
 追加と編集は、操作ログに記録されます。
 
 ## ファイルアップロードについて
-ブログのアイキャッチなどの画像は、ローカルのファイルをそのままアップロードすることはできません。
-公開されたURLを渡すか、`data:` URI として埋め込む必要があります。
+ブログのアイキャッチ画像は、次の方法で指定できます。
 
-これは bc-mcp の制約ではなく、**ホスト（Claude や ChatGPT）がファイルの中身をMCPサーバーへ渡す手段を
-まだ持っていない**ためです。
-
-### 制約事項
-- multipart/form-dataに対応しておらず、JSONで送信するため base64エンコード行う必要があり、生成AI側のメッセージ送信のトークン制限に引っかかってしまい処理が中断される
-
-### 現状の対応方法
-アイキャッチなどの画像は、次の2つの方法で指定できます。
-
+- **手元の画像** — AI に「手元の画像をアイキャッチにしたい」と伝えると、AI が `addImageUploadLink` でアップロード用のリンクを作ります。リンクを開いて画像を選び、上げたことを AI に伝えると、その画像が記事に使われます
 - **画像のURL** — ネット上に公開された画像のURLを渡します
 - **`data:` URI** — `data:image/png;base64,...` 形式で直接渡します。小さな画像に限ります
 
-### 将来的な対応予定
-MCP に [File Uploads Working Group](https://modelcontextprotocol.io/community/working-groups/file-uploads)
-が設置され、ホストがファイルピッカーを表示してサーバーへファイルを渡す仕組みが検討されています
-（[SEP-2631](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2631)）。
+カスタムコンテンツなど、ほかの画像は、画像のURL か `data:` URI で指定します。
 
-現状はホスト側にファイルの中身をサーバーへ渡す手段が無いため、ローカルのファイルを
-そのままアップロードすることはできません。規格とホストの対応が揃った段階で BcMcp も対応します。
+### アップロード用のリンク
+
+- 開くには、サイトの管理画面へのログインが必要です。使えるのは、AI との連携を許可したユーザー本人だけです
+- リンクの期限は1時間です。上げた画像は24時間以内に使ってください。1つのリンクで使える画像は1枚、1回だけです
+- 受け付けるのは JPEG・PNG・GIF で、10MB（サーバーの `upload_max_filesize` と `post_max_size` がそれより小さい場合は、その値）までです
+- リンクを作るには、ブログ記事を追加する権限が必要です。1人が同時に持てるのは20件までです
+- 画像は、記事に使うまで `tmp/bc_mcp/uploads/` に保管します。複数台のサーバーで運用していて `tmp` を共有していない場合は、画像が見つからないことがあります
+
+### AI に画像を直接渡せない理由
+AI に手元の画像のデータを送らせると、base64 の文字列として出力することになり、生成できる量の制限で中断します。
+Claude などのチャットに添付した画像を MCP サーバーへ渡す仕組みは、
+[File Uploads Working Group](https://modelcontextprotocol.io/community/working-groups/file-uploads) で検討されている段階です。
+サイトごとに URL が異なる baserCMS でも使えるようになった段階で、対応を検討します。
 
 ## 技術的な仕組み
 

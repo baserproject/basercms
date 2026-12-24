@@ -46,7 +46,9 @@ return [
          * デフォルトで許可するURL
          */
         'defaultAllows' => [
-            'Authorize' => '/bc-mcp/oauth2/authorize'
+            'Authorize' => '/bc-mcp/oauth2/authorize',
+            // リンクを作った本人かどうかは、コントローラーで確かめる
+            'McpImageUploads' => '/baser/admin/bc-mcp/image_uploads/*',
         ]
     ],
     'Log' => [
