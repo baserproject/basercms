@@ -35,6 +35,7 @@ use Cake\ORM\Exception\PersistenceFailedException;
 use Cake\Routing\Router;
 use Cake\Validation\Validator;
 use BaserCore\Model\Entity\Content;
+use BaserCore\Service\BcDatabaseServiceInterface;
 use BaserCore\TestSuite\BcTestCase;
 use BaserCore\Model\Table\ContentsTable;
 
@@ -468,6 +469,8 @@ class ContentsTableTest extends BcTestCase
     public function testDeleteRelateSubSiteContentWithAlias()
     {
         $this->loadFixtureScenario(SitesScenario::class);
+        // PostgreSQL では id を指定したデータの登録でシーケンスが進まないため、合わせておく
+        $this->getService(BcDatabaseServiceInterface::class)->updateSequence();
         $content = $this->Contents->get(6);
         $mockContent = $this->Contents->save(new Content(['site_id' => 6, 'main_site_content_id' => 6, 'alias_id' => 28, 'plugin' => 'BaserCore', 'type' => 'test']));
         $this->execPrivateMethod($this->Contents, 'deleteRelateSubSiteContent', [$content]);
@@ -873,6 +876,8 @@ class ContentsTableTest extends BcTestCase
     public function testCopyContentFolderPath()
     {
         $this->loadFixtureScenario(SitesScenario::class);
+        // PostgreSQL では id を指定したデータの登録でシーケンスが進まないため、合わせておく
+        $this->getService(BcDatabaseServiceInterface::class)->updateSequence();
         // 他サイトにフォルダが存在する場合
         $parent_id = $this->Contents->copyContentFolderPath('/service/service1', 1);
         $this->assertEquals(6, $parent_id);

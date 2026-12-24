@@ -547,8 +547,8 @@ class CustomContentHelperTest extends BcTestCase
             'custom_table_id' => 1,
             'custom_field_id' => 2,
             'parent_id' => 2,
-            'lft' => 2,
-            'rght' => 3,
+            'lft' => 4,
+            'rght' => 5,
         ])->persist();
 
         //$isThreaded = false 場合、
@@ -596,8 +596,8 @@ class CustomContentHelperTest extends BcTestCase
             'custom_table_id' => 1,
             'custom_field_id' => 2,
             'parent_id' => 2,
-            'lft' => 2,
-            'rght' => 3,
+            'lft' => 4,
+            'rght' => 5,
         ])->persist();
 
         //カスタムリンクの子がある場合、
@@ -731,7 +731,7 @@ class CustomContentHelperTest extends BcTestCase
         $result = $this->CustomContentHelper->getFieldItemList(100, 'category', ['link' => false]);
         $this->assertEquals([
             'Webエンジニア・Webプログラマー'
-        ], $result);
+        ], array_values($result));
 
         // 存在しないフィールド名を指定した場合
         $result = $this->CustomContentHelper->getFieldItemList(100, 'hoge', ['link' => false]);

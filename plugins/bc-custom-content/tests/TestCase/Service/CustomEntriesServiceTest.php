@@ -980,8 +980,19 @@ class CustomEntriesServiceTest extends BcTestCase
         //旧カラム名を戻す
         $this->BcDatabaseService->renameColumn('custom_entry_1_recruit_categories', 'name_test', 'name');
         //異常系実行
-        $this->expectExceptionMessage("The specified column doesn't exist: test");
-        $result = $this->CustomEntriesService->renameField(1, 'test', 'test1');
+        try {
+            $this->CustomEntriesService->renameField(1, 'test', 'test1');
+            $this->fail('存在しないフィールドの名前を変更しても、例外が発生しませんでした。');
+        } catch (\InvalidArgumentException $e) {
+            // 文言は DB ごとに異なる（MySQL・SQLite：doesn't、PostgreSQL：does not）
+            $this->assertMatchesRegularExpression("/The specified column (doesn't|does not) exist: test$/", $e->getMessage());
+        } finally {
+            // SQLite では、失敗すると作業用のテーブルが残り、以降のテストの列の変更が失敗する
+            $this->BcDatabaseService->dropTable('custom_entry_1_recruit_categories');
+            if ($this->BcDatabaseService->tableExists('tmp_custom_entry_1_recruit_categories')) {
+                $this->BcDatabaseService->dropTable('tmp_custom_entry_1_recruit_categories');
+            }
+        }
     }
 
     /**
@@ -1020,8 +1031,19 @@ class CustomEntriesServiceTest extends BcTestCase
             $this->assertTrue($this->BcDatabaseService->columnExists($tableName, $column));
         }
         //異常系実行
-        $this->expectExceptionMessage("The specified column doesn't exist: test");
-        $result = $this->CustomEntriesService->renameField(1, 'test', 'test1');
+        try {
+            $this->CustomEntriesService->renameField(1, 'test', 'test1');
+            $this->fail('存在しないフィールドの名前を変更しても、例外が発生しませんでした。');
+        } catch (\InvalidArgumentException $e) {
+            // 文言は DB ごとに異なる（MySQL・SQLite：doesn't、PostgreSQL：does not）
+            $this->assertMatchesRegularExpression("/The specified column (doesn't|does not) exist: test$/", $e->getMessage());
+        } finally {
+            // SQLite では、失敗すると作業用のテーブルが残り、以降のテストの列の変更が失敗する
+            $this->BcDatabaseService->dropTable('custom_entry_1_recruit_categories');
+            if ($this->BcDatabaseService->tableExists('tmp_custom_entry_1_recruit_categories')) {
+                $this->BcDatabaseService->dropTable('tmp_custom_entry_1_recruit_categories');
+            }
+        }
 
     }
 

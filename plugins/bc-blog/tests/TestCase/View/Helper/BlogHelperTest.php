@@ -67,7 +67,7 @@ class BlogHelperTest extends BcTestCase
             '/news/', // url
             'test title'
         );
-        PluginFactory::make(['id' => 'BcBlog', 'name' => 'BcBlog', 'status' => true])->persist();
+        PluginFactory::make(['name' => 'BcBlog', 'status' => true])->persist();
         $view = new BlogFrontAppView($this->getRequest());
         $blogContent = BlogContentFactory::get(1);
         $blogContent->content = ContentFactory::get(1);

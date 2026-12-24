@@ -25,6 +25,10 @@ use BcBlog\Test\Factory\BlogPostFactory;
 use BcBlog\Test\Scenario\MultiSiteBlogPostScenario;
 use Cake\Core\Configure;
 use Cake\Core\Plugin;
+use Cake\Database\Driver\Mysql;
+use Cake\Database\Driver\Postgres;
+use Cake\Database\Driver\Sqlite;
+use Cake\Datasource\ConnectionManager;
 use Cake\Event\Event;
 use Cake\Utility\Inflector;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
@@ -352,8 +356,13 @@ class BlogPostsTableTest extends BcTestCase
     {
         $rs = $this->execPrivateMethod($this->BlogPostsTable, '_getEntryDatesConditions', [$blogContentId, $year, $month]);
         //戻る値を確認
-        $this->assertEquals($rs["YEAR(`BlogPosts`.`posted`)"], $expectYear);
-        $this->assertEquals($rs["MONTH(`BlogPosts`.`posted`)"], $expertMonth);
+        [$yearKey, $monthKey] = match (ConnectionManager::getConfig('test')['driver']) {
+            Mysql::class => ['YEAR(`BlogPosts`.`posted`)', 'MONTH(`BlogPosts`.`posted`)'],
+            Postgres::class => ["date_part('year', BlogPosts.posted) =", "date_part('month', BlogPosts.posted) ="],
+            Sqlite::class => ["strftime('%Y',BlogPosts.posted)", "strftime('%m',BlogPosts.posted)"],
+        };
+        $this->assertEquals($rs[$yearKey], $expectYear);
+        $this->assertEquals($rs[$monthKey], $expertMonth);
         $this->assertTrue($rs["BlogPosts.status"]);
         $this->assertEquals($rs["BlogPosts.blog_content_id"], 1);
     }

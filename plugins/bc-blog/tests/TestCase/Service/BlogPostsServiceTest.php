@@ -27,8 +27,10 @@ use BcBlog\Test\Factory\BlogTagFactory;
 use BcBlog\Test\Scenario\BlogContentScenario;
 use BcBlog\Test\Scenario\BlogPostsAdminServiceScenario;
 use BcBlog\Test\Scenario\MultiSiteBlogScenario;
+use Cake\Database\Driver\Mysql;
 use Cake\Database\Driver\Postgres;
 use Cake\Database\Driver\Sqlite;
+use Cake\Datasource\ConnectionManager;
 use Cake\Datasource\Exception\RecordNotFoundException;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
 use Cake\I18n\FrozenTime;
@@ -404,9 +406,14 @@ class BlogPostsServiceTest extends BcTestCase
 
         $result = $this->BlogPostsService->createYearMonthDayCondition([], '2022', '11', '01');
         //戻り値を確認
-        $this->assertEquals("2022", $result['YEAR(BlogPosts.posted)']);
-        $this->assertEquals("11", $result['MONTH(BlogPosts.posted)']);
-        $this->assertEquals("01", $result['DAY(BlogPosts.posted)']);
+        [$yearKey, $monthKey, $dayKey] = match (ConnectionManager::getConfig('test')['driver']) {
+            Mysql::class => ['YEAR(BlogPosts.posted)', 'MONTH(BlogPosts.posted)', 'DAY(BlogPosts.posted)'],
+            Postgres::class => ["date_part('year',BlogPosts.posted) = ", "date_part('month',BlogPosts.posted) = ", "date_part('day',BlogPosts.posted) = "],
+            Sqlite::class => ["strftime('%Y',BlogPosts.posted)", "strftime('%m',BlogPosts.posted)", "strftime('%d',BlogPosts.posted)"],
+        };
+        $this->assertEquals("2022", $result[$yearKey]);
+        $this->assertEquals("11", $result[$monthKey]);
+        $this->assertEquals("01", $result[$dayKey]);
     }
 
     /**
