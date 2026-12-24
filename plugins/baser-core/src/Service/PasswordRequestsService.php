@@ -11,6 +11,7 @@
 
 namespace BaserCore\Service;
 
+use BaserCore\Error\BcException;
 use BaserCore\Model\Entity\PasswordRequest;
 use BaserCore\Model\Table\PasswordRequestsTable;
 use Cake\Datasource\EntityInterface;
@@ -83,6 +84,7 @@ class PasswordRequestsService implements PasswordRequestsServiceInterface
      *
      * ユーザーIDとリクエストキーを設定してパスワードリクエストを発行しDBに保存する。
      * 発行時には、パスワード再発行用のURLを記載したメールを送信する。
+     * 利用状態が無効のユーザーは対象外とする。
      *
      * @param EntityInterface|PasswordRequest $entity
      * @param array $postData
@@ -96,7 +98,7 @@ class PasswordRequestsService implements PasswordRequestsServiceInterface
         $passwordRequest = $this->PasswordRequests->patchEntity($entity, $postData);
         $usersTable = TableRegistry::getTableLocator()->get('BaserCore.Users');
         $user = $usersTable->find()
-            ->where(['Users.email' => $postData['email']])
+            ->where(['Users.email' => $postData['email'], 'Users.status' => true])
             ->first();
         if (empty($user)) throw new RecordNotFoundException(__d('baser_core', 'ユーザーが存在しません。'));
         $passwordRequest->user_id = $user->id;
@@ -111,6 +113,8 @@ class PasswordRequestsService implements PasswordRequestsServiceInterface
     /**
      * 有効なパスワード変更情報を取得する
      *
+     * 対象のユーザーが利用できない（無効・削除済み）場合は取得できない。
+     *
      * @param [type] $requestKey
      * @return EntityInterface
      * @checked
@@ -119,13 +123,15 @@ class PasswordRequestsService implements PasswordRequestsServiceInterface
      */
     public function getEnableRequestData($requestKey): ?EntityInterface
     {
-        return $this->PasswordRequests->find()
+        $passwordRequest = $this->PasswordRequests->find()
             ->where([
                 'PasswordRequests.request_key' => $requestKey,
                 'PasswordRequests.created >' => new DateTime('-1 days'),
                 'PasswordRequests.used' => 0,
             ])
             ->first();
+        if (!$passwordRequest || !$this->findAvailableUser($passwordRequest->user_id)) return null;
+        return $passwordRequest;
     }
 
     /**
@@ -140,13 +146,12 @@ class PasswordRequestsService implements PasswordRequestsServiceInterface
      */
     public function updatePassword($passwordRequest, $postData): ?EntityInterface
     {
+        $user = $this->findAvailableUser($passwordRequest->user_id);
+        if (!$user) throw new BcException(__d('baser_core', 'ユーザーが存在しません。'));
         $db = $this->PasswordRequests->getConnection();
         $db->begin();
         try {
             $usersTable = TableRegistry::getTableLocator()->get('BaserCore.Users');
-            $user = $usersTable->find()
-                ->where(['Users.id' => $passwordRequest->user_id])
-                ->first();
             // パスワード再発行は未認証で到達できるため、更新対象をパスワード項目に限定する。
             // 送信データを丸ごと patchEntity に渡すと、user_groups（belongsToMany）や
             // email / status 等も一緒に更新され、管理者グループへの昇格に悪用できる。
@@ -171,6 +176,20 @@ class PasswordRequestsService implements PasswordRequestsServiceInterface
             $db->rollback();
             throw $e;
         }
+    }
+
+    /**
+     * 利用状態が有効なユーザーを取得する
+     *
+     * @param int|null $userId
+     * @return EntityInterface|null
+     */
+    private function findAvailableUser(?int $userId): ?EntityInterface
+    {
+        if (!$userId) return null;
+        return TableRegistry::getTableLocator()->get('BaserCore.Users')->find()
+            ->where(['Users.id' => $userId, 'Users.status' => true])
+            ->first();
     }
 
 }
