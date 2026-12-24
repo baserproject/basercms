@@ -192,6 +192,34 @@ class BcDatabaseServiceTest extends BcTestCase
     }
 
     /**
+     * Test removeColumn
+     * スキーマから作成したテーブル（バックアップの復元と同じ作り方）の最後の列を削除できること
+     */
+    public function test_removeColumn_lastColumnOfSchemaTable()
+    {
+        $table = 'table_test_remove_last';
+        $schema = new BcSchema($table, [
+            'id' => ['type' => 'integer', 'autoIncrement' => true],
+            'first_column' => ['type' => 'text'],
+            'last_column' => ['type' => 'text'],
+        ]);
+        $schema->addConstraint('primary', ['type' => 'primary', 'columns' => ['id']]);
+        $schema->create();
+
+        try {
+            $this->assertTrue($this->BcDatabaseService->removeColumn($table, 'last_column'));
+            $this->assertFalse($this->BcDatabaseService->columnExists($table, 'last_column'));
+            $this->assertTrue($this->BcDatabaseService->columnExists($table, 'first_column'));
+
+            // 同じ名前の列をもう一度追加できること
+            $this->assertTrue($this->BcDatabaseService->addColumn($table, 'last_column', 'text'));
+            $this->assertTrue($this->BcDatabaseService->columnExists($table, 'last_column'));
+        } finally {
+            $this->BcDatabaseService->dropTable($table);
+        }
+    }
+
+    /**
      * Test renameColumn
      */
     public function test_renameColumn()
