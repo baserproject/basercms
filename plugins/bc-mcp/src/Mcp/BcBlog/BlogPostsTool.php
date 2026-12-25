@@ -451,7 +451,19 @@ class BlogPostsTool extends BaseMcpTool
             $conditions['limit'] = $limit;
             $conditions['page'] = $page ?? 1;
 
-            $results = $blogPostsService->getIndex($conditions)->toArray();
+            $results = $blogPostsService->getIndex($conditions)
+                // 投稿者とコメントは、記事の情報として必要な項目だけを返す
+                ->contain([
+                    'Users' => ['fields' => [
+                        'Users.id', 'Users.real_name_1', 'Users.real_name_2', 'Users.nickname'
+                    ]],
+                    'BlogComments' => ['fields' => [
+                        'BlogComments.id', 'BlogComments.blog_content_id', 'BlogComments.blog_post_id',
+                        'BlogComments.no', 'BlogComments.status', 'BlogComments.name', 'BlogComments.url',
+                        'BlogComments.message', 'BlogComments.created', 'BlogComments.modified'
+                    ]]
+                ])
+                ->toArray();
 
             return $this->createSuccessResponse([
                 'data' => $results,
