@@ -237,11 +237,16 @@ class ThemeConfigsService implements ThemeConfigsServiceInterface
                 $settingExists = true;
             }
         }
-        $File = new BcFile(WWW_ROOT . 'files' . DS . 'theme_configs' . DS . 'config.css', true, 0666);
-        $File->write($config);
+        $outputPath = WWW_ROOT . 'files' . DS . 'theme_configs' . DS . 'config.css';
         if (!$settingExists) {
-            unlink($configPath);
+            // 色の指定が全て空の場合は、生成済みのCSSを削除し、テーマの標準の色に戻す
+            if (file_exists($outputPath)) {
+                unlink($outputPath);
+            }
+            return true;
         }
+        $File = new BcFile($outputPath, true, 0666);
+        $File->write($config);
         return true;
     }
 
