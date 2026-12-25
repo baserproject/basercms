@@ -376,6 +376,105 @@ class CustomLinksServiceTest extends BcTestCase
     }
 
     /**
+     * グループと、その配下のフィールドを持つカスタムテーブルを用意する
+     *
+     * グループ（group_field）の配下に child_a と child_b、最上位に other を配置する
+     *
+     * @return array フィールド名をキーとした関連フィールドのID
+     */
+    private function createTableWithGroup(): array
+    {
+        CustomFieldFactory::make(['id' => 1, 'name' => 'text', 'title' => 'テキスト', 'type' => 'BcCcText'])->persist();
+        CustomFieldFactory::make(['id' => 2, 'name' => 'group', 'title' => 'グループ', 'type' => 'group'])->persist();
+        $this->getService(CustomTablesServiceInterface::class)->create([
+            'id' => 1,
+            'name' => 'group_test',
+            'title' => 'グループのテスト',
+            'type' => '1',
+            'display_field' => 'title',
+            'has_child' => 0
+        ]);
+        $ids = [];
+        foreach(['group_field' => 2, 'child_a' => 1, 'child_b' => 1, 'other' => 1] as $name => $fieldId) {
+            $ids[$name] = $this->CustomLinksService->create([
+                'custom_table_id' => 1,
+                'custom_field_id' => $fieldId,
+                'parent_id' => str_starts_with($name, 'child_')? $ids['group_field'] : null,
+                'name' => $name,
+                'title' => $name,
+                'status' => true
+            ])->id;
+        }
+        return $ids;
+    }
+
+    /**
+     * 残っている関連フィールドと、エントリー用テーブルの列が期待どおりか確認する
+     *
+     * @param array $expected 残るフィールド名
+     */
+    private function assertRemainingFields(array $expected): void
+    {
+        $dataBaseService = $this->getService(BcDatabaseServiceInterface::class);
+        $names = $this->CustomLinksService->CustomLinks->find()
+            ->where(['custom_table_id' => 1])->orderBy('lft')->all()->extract('name')->toList();
+        $this->assertEquals($expected, $names);
+        foreach(['group_field', 'child_a', 'child_b', 'other'] as $name) {
+            $this->assertEquals(
+                in_array($name, $expected),
+                $dataBaseService->columnExists('custom_entry_1_group_test', $name),
+                $name
+            );
+        }
+    }
+
+    /**
+     * test delete グループを削除すると、配下のフィールドの列も削除される
+     */
+    public function test_deleteGroup()
+    {
+        $ids = $this->createTableWithGroup();
+        try {
+            $this->assertTrue($this->CustomLinksService->delete($ids['group_field']));
+            $this->assertRemainingFields(['other']);
+        } finally {
+            $this->getService(BcDatabaseServiceInterface::class)->dropTable('custom_entry_1_group_test');
+        }
+    }
+
+    /**
+     * test deleteFields グループと配下のフィールドを同時に外せる
+     */
+    public function test_deleteFieldsWithGroup()
+    {
+        $ids = $this->createTableWithGroup();
+        try {
+            $this->CustomLinksService->deleteFields(1, [$this->CustomLinksService->get($ids['other'])]);
+            $this->assertRemainingFields(['other']);
+        } finally {
+            $this->getService(BcDatabaseServiceInterface::class)->dropTable('custom_entry_1_group_test');
+        }
+    }
+
+    /**
+     * test deleteFields グループだけを外した場合、残すフィールドは最上位へ移動して維持する
+     */
+    public function test_deleteFieldsKeepsChildOfRemovedGroup()
+    {
+        $ids = $this->createTableWithGroup();
+        try {
+            $this->CustomLinksService->deleteFields(1, [
+                $this->CustomLinksService->get($ids['child_a']),
+                $this->CustomLinksService->get($ids['other'])
+            ]);
+            $this->assertRemainingFields(['other', 'child_a']);
+            $this->assertNull($this->CustomLinksService->get($ids['child_a'])->parent_id);
+        } finally {
+            $this->getService(BcDatabaseServiceInterface::class)->dropTable('custom_entry_1_group_test');
+        }
+    }
+
+    /**
      * test findByName
      */
     public function testFindByName()
