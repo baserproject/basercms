@@ -19,6 +19,7 @@ use BaserCore\Test\Scenario\InitAppScenario;
 use BaserCore\TestSuite\BcTestCase;
 use BaserCore\Utility\BcFolder;
 use BcBlog\Test\Factory\BlogCategoryFactory;
+use BcBlog\Test\Factory\BlogCommentFactory;
 use BcBlog\Test\Factory\BlogContentFactory;
 use BcBlog\Test\Factory\BlogPostFactory;
 use BcBlog\Test\Scenario\BlogContentScenario;
@@ -989,6 +990,45 @@ class BlogPostsToolTest extends BcTestCase
         BlogCategoryFactory::make(['id' => 103, 'name' => 'dup1', 'title' => '重複', 'blog_content_id' => 1000])->persist();
         BlogCategoryFactory::make(['id' => 104, 'name' => 'dup2', 'title' => '重複', 'blog_content_id' => 1000])->persist();
         BlogCategoryFactory::make(['id' => 105, 'name' => 'other', 'title' => '別のブログ', 'blog_content_id' => 1001])->persist();
+    }
+
+    /**
+     * test getBlogPosts 投稿者とコメントの情報は、記事の内容に必要な項目だけを返す
+     */
+    public function testGetBlogPostsRelatedFields()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $this->loadFixtureScenario(BlogContentScenario::class, 1000, 1, null, 'news', '/news/');
+        UserFactory::make([
+            'id' => 50, 'name' => 'author-account', 'email' => 'author@example.com',
+            'real_name_1' => '山田', 'real_name_2' => '太郎', 'nickname' => 'やまだ',
+        ])->persist();
+        BlogPostFactory::make(['id' => 1, 'blog_content_id' => 1000, 'user_id' => 50, 'status' => true])->persist();
+        BlogPostFactory::make(['id' => 2, 'blog_content_id' => 1000, 'user_id' => null, 'status' => true])->persist();
+
+        BlogCommentFactory::make([
+            'id' => 1, 'blog_content_id' => 1000, 'blog_post_id' => 1, 'no' => 1, 'status' => true,
+            'name' => 'コメントした人', 'email' => 'visitor@example.com', 'message' => 'コメントの本文',
+        ])->persist();
+
+        $result = $this->BlogPostsTool->getBlogPosts(blogContentId: 1000);
+
+        // AI へ渡る JSON で確認する
+        $json = json_encode($result, JSON_UNESCAPED_UNICODE);
+        $this->assertStringNotContainsString('author@example.com', $json);
+        $this->assertStringNotContainsString('author-account', $json);
+        $posts = array_column(json_decode($json, true)['data'], null, 'id');
+        $this->assertEquals(
+            ['id' => 50, 'real_name_1' => '山田', 'real_name_2' => '太郎', 'nickname' => 'やまだ'],
+            $posts[1]['user']
+        );
+        $this->assertStringNotContainsString('visitor@example.com', $json);
+        $this->assertCount(1, $posts[1]['blog_comments']);
+        $this->assertArrayNotHasKey('email', $posts[1]['blog_comments'][0]);
+        $this->assertEquals('コメントした人', $posts[1]['blog_comments'][0]['name']);
+        $this->assertEquals('コメントの本文', $posts[1]['blog_comments'][0]['message']);
+        // 投稿者がいない記事も、これまでどおり返す
+        $this->assertNull($posts[2]['user']);
     }
 
 }
