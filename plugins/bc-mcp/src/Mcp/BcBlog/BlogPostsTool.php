@@ -5,7 +5,6 @@ namespace BcMcp\Mcp\BcBlog;
 
 use BcBlog\Service\BlogPostsServiceInterface;
 use BcBlog\Service\BlogContentsServiceInterface;
-use BcBlog\Service\BlogCategoriesServiceInterface;
 use BaserCore\Service\UsersServiceInterface;
 use BcMcp\Mcp\BaseMcpTool;
 use BcMcp\Service\TemporaryImageService;
@@ -78,7 +77,7 @@ class BlogPostsTool extends BaseMcpTool
                         'blogContent' => ['type' => 'string', 'description' => 'ブログコンテンツ名（省略時はデフォルト）'],
                         'name' => ['type' => 'string', 'description' => '記事のスラッグ。URLにおける記事を特定する識別子（省略時はなし）'],
                         'content' => ['type' => 'string', 'description' => '記事概要（省略時はなし）、マークダウン不可、HTML推奨'],
-                        'category' => ['type' => 'string', 'description' => 'カテゴリ名（省略時はカテゴリなし）'],
+                        'category' => ['type' => 'string', 'description' => 'カテゴリの name または title。完全に一致するものを指定（省略時はカテゴリなし）'],
                         'email' => ['type' => 'string', 'format' => 'email', 'description' => 'ユーザーのメールアドレス（省略時はログインユーザー）'],
                         'status' => ['type' => 'number', 'description' => '公開ステータス（0: 非公開, 1: 公開）、（省略時は0）'],
                         'posted' => ['type' => 'string', 'format' => 'date-time', 'description' => '投稿日（省略時は現在日時）'],
@@ -109,7 +108,7 @@ class BlogPostsTool extends BaseMcpTool
                         'blogContent' => ['type' => 'string', 'description' => 'ブログコンテンツ名'],
                         'name' => ['type' => 'string', 'description' => '記事のスラッグ。URLにおける記事を特定する識別子'],
                         'content' => ['type' => 'string', 'description' => '記事概要、マークダウン不可、HTML推奨'],
-                        'category' => ['type' => 'string', 'description' => 'カテゴリ名'],
+                        'category' => ['type' => 'string', 'description' => 'カテゴリの name または title。完全に一致するものを指定（省略時は変更しない、空文字でカテゴリなし）'],
                         'email' => ['type' => 'string', 'format' => 'email', 'description' => 'ユーザーのメールアドレス'],
                         'status' => ['type' => 'number', 'description' => '公開ステータス（0: 非公開, 1: 公開）'],
                         'posted' => ['type' => 'string', 'format' => 'date-time', 'description' => '投稿日'],
@@ -407,8 +406,9 @@ class BlogPostsTool extends BaseMcpTool
     {
         $usersService = $this->getService(UsersServiceInterface::class);
         if (!empty($email)) {
-            $conditions = ['email' => $email];
-            $user = $usersService->getIndex($conditions)->first();
+            // UsersService::getIndex() のメールアドレスは部分一致のため使わない
+            $user = TableRegistry::getTableLocator()->get('BaserCore.Users')
+                ->find()->where(['Users.email' => $email])->first();
             // 操作者以外を投稿者に指定できるのはシステム管理者のみ
             if ($user && $loginUserId && $user->id !== $loginUserId && !$this->isAdminLoginUser($loginUserId)) {
                 throw new \Exception('投稿者に他のユーザーを指定できるのはシステム管理者のみです');
@@ -544,20 +544,36 @@ class BlogPostsTool extends BaseMcpTool
 
     /**
      * ブログカテゴリIDを取得
+     *
+     * name、title の順に、完全に一致するカテゴリを探す。
+     * BlogCategoriesService::getIndex() は、名前が空だと全件、名前があると部分一致になるため使わない。
+     *
+     * @param string|null $categoryName 空の場合はカテゴリなし
+     * @param int $blogContentId
+     * @return int|null
+     * @throws \Exception 見つからない場合と、1つに決まらない場合
      */
     protected function getBlogCategoryId(?string $categoryName, int $blogContentId): ?int
     {
-        try {
-            $blogCategoriesService = $this->getService(BlogCategoriesServiceInterface::class);
-            $conditions = [
-                'name' => $categoryName
-            ];
-            $category = $blogCategoriesService->getIndex($blogContentId, $conditions)->first();
+        if ($categoryName === null || $categoryName === '') return null;
 
-            return $category? $category->id : null;
-        } catch (\Exception $e) {
-            return null; // エラー時はnull
+        $blogCategoriesTable = TableRegistry::getTableLocator()->get('BcBlog.BlogCategories');
+        foreach(['name', 'title'] as $field) {
+            $ids = $blogCategoriesTable->find()
+                ->where([
+                    'BlogCategories.blog_content_id' => $blogContentId,
+                    'BlogCategories.' . $field => $categoryName
+                ])
+                ->all()->extract('id')->toList();
+            if (count($ids) === 1) return $ids[0];
+            if ($ids) {
+                throw new \Exception(sprintf('ブログカテゴリ「%s」が複数あります。name で指定してください。', $categoryName));
+            }
         }
+        throw new \Exception(sprintf(
+            'ブログカテゴリ「%s」が見つかりません。getBlogCategories で確認するか、先に addBlogCategory で追加してください。',
+            $categoryName
+        ));
     }
 
     /**
