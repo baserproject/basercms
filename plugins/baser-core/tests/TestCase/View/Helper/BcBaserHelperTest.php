@@ -2275,6 +2275,35 @@ class BcBaserHelperTest extends BcTestCase
         );
     }
 
+    /**
+     * testSetCanonicalUrl
+     * スマートフォンサイトが「メインサイトと同一URLでアクセス」の場合に、メインサイトのURLを出力すること
+     * @dataProvider setCanonicalUrlSameMainUrlDataProvider
+     */
+    public function testSetCanonicalUrlSameMainUrl($url, $expected)
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $site = SiteFactory::make([
+            'id' => 2,
+            'main_site_id' => 1,
+            'alias' => 's',
+            'device' => 'smartphone',
+            'same_main_url' => true
+        ])->persist();
+
+        $this->BcBaser->getView()->setRequest($this->getRequest($url)->withAttribute('currentSite', $site));
+        $this->BcBaser->setCanonicalUrl();
+        $this->assertEquals($expected, $this->BcBaser->getView()->fetch('meta'));
+    }
+
+    public static function setCanonicalUrlSameMainUrlDataProvider()
+    {
+        return [
+            ['/', '<link href="https://localhost/" rel="canonical">'],
+            ['/about', '<link href="https://localhost/about" rel="canonical">'],
+        ];
+    }
+
     public static function setCanonicalUrlDataProvider()
     {
         return [
