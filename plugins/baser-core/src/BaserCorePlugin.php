@@ -405,7 +405,8 @@ class BaserCorePlugin extends BcPlugin implements AuthenticationServiceProviderI
                     $authSetting = Configure::read('BcPrefixAuth.' . $prefix);
 
                     // 設定ファイルでスキップの定義がされている場合はスキップ
-                    if ($this->isSkipCsrfUrl($request->getPath())) return true;
+                    // スキップするURLは Router で変換しサブフォルダを含むため、比較するパスにもサブフォルダを含める
+                    if ($this->isSkipCsrfUrl($request->getAttribute('base') . $request->getPath())) return true;
 
                     // 領域が REST API でない場合はスキップしない
                     if (empty($authSetting['isRestApi'])) return false;
