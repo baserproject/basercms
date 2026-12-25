@@ -179,9 +179,8 @@ class BcValidation extends Validation
     public static function fileCheck($value, $size)
     {
         // post_max_size オーバーチェック
-        // POSTを前提の検証としているため全ての受信データを検証
-        // データの更新時は必ず$_POSTにデータが入っていることを前提とする
-        if (!BcUtil::isConsole() && empty($_POST)) {
+        // JSON で送信するリクエスト（MCP 等）では $_POST が空になるため、$_POST が空かどうかだけでは判定しない
+        if (BcUtil::isOverPostSize()) {
             Log::error(__d('baser_core', 'アップロードされたファイルは、PHPの設定 post_max_size ディレクティブの値を超えています。'));
             return false;
         }

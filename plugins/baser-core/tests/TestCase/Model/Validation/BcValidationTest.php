@@ -16,6 +16,7 @@ use Cake\Core\Configure;
 use Cake\Routing\Router;
 use BaserCore\TestSuite\BcTestCase;
 use BaserCore\Model\Validation\BcValidation;
+use BaserCore\Utility\BcUtil;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
 
 /**
@@ -233,6 +234,38 @@ class BcValidationTest extends BcTestCase
         $_POST = ['fileCheck require $_POST' => true];
         $result = $this->BcValidation->fileCheck($check, $size);
         $this->assertEquals($expect, $result);
+    }
+
+    /**
+     * test fileCheck フォーム以外の形式（JSON 等）のリクエスト
+     *
+     * $_POST は空になるが、post_max_size を超えていなければエラーにしない
+     */
+    public function testFileCheckWithoutPostData()
+    {
+        $check = ['name' => 'test.png', 'size' => 1024, 'error' => UPLOAD_ERR_OK];
+        $post = $_POST;
+        $isConsole = $_ENV['IS_CONSOLE'] ?? null;
+        $server = $_SERVER;
+        try {
+            $_POST = [];
+            $_ENV['IS_CONSOLE'] = false;
+            $_SERVER['REQUEST_METHOD'] = 'POST';
+            $_SERVER['CONTENT_LENGTH'] = 2048;
+            $this->assertTrue($this->BcValidation->fileCheck($check, 1048576));
+
+            // post_max_size を超えた場合
+            $_SERVER['CONTENT_LENGTH'] = BcUtil::convertSize(ini_get('post_max_size')) + 1;
+            $this->assertFalse($this->BcValidation->fileCheck($check, 1048576));
+        } finally {
+            $_POST = $post;
+            $_SERVER = $server;
+            if ($isConsole === null) {
+                unset($_ENV['IS_CONSOLE']);
+            } else {
+                $_ENV['IS_CONSOLE'] = $isConsole;
+            }
+        }
     }
 
     public static function fileCheckDataProvider()

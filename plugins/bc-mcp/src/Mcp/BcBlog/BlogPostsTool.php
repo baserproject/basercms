@@ -8,6 +8,7 @@ use BcBlog\Service\BlogContentsServiceInterface;
 use BcBlog\Service\BlogCategoriesServiceInterface;
 use BaserCore\Service\UsersServiceInterface;
 use BcMcp\Mcp\BaseMcpTool;
+use BcMcp\Service\TemporaryImageService;
 use Cake\ORM\TableRegistry;
 
 /**
@@ -17,6 +18,11 @@ use Cake\ORM\TableRegistry;
  */
 class BlogPostsTool extends BaseMcpTool
 {
+
+    /**
+     * 専用ページから上げた画像を指定するときの接頭辞
+     */
+    public const UPLOAD_PREFIX = 'upload:';
 
     /**
      * ブログ記事関連のツールをサーバーに登録する
@@ -78,7 +84,7 @@ class BlogPostsTool extends BaseMcpTool
                         'posted' => ['type' => 'string', 'format' => 'date-time', 'description' => '投稿日（省略時は現在日時）'],
                         'publishBegin' => ['type' => 'string', 'format' => 'date-time', 'description' => '公開開始日時（省略時はなし）'],
                         'publishEnd' => ['type' => 'string', 'format' => 'date-time', 'description' => '公開終了日時（省略時はなし）'],
-                        'eyeCatch' => ['type' => 'string', 'description' => 'アイキャッチ画像。外部画像URLを直接指定'],
+                        'eyeCatch' => ['type' => 'string', 'description' => 'アイキャッチ画像。公開されている画像のURL、または addImageUploadLink が返した eyeCatch の値（upload:…）'],
                         'tags' => [
                             'type' => 'array',
                             'items' => ['type' => 'string'],
@@ -109,7 +115,7 @@ class BlogPostsTool extends BaseMcpTool
                         'posted' => ['type' => 'string', 'format' => 'date-time', 'description' => '投稿日'],
                         'publishBegin' => ['type' => 'string', 'format' => 'date-time', 'description' => '公開開始日時'],
                         'publishEnd' => ['type' => 'string', 'format' => 'date-time', 'description' => '公開終了日時'],
-                        'eyeCatch' => ['type' => 'string', 'description' => 'アイキャッチ画像。外部画像URLを直接指定'],
+                        'eyeCatch' => ['type' => 'string', 'description' => 'アイキャッチ画像。公開されている画像のURL、または addImageUploadLink が返した eyeCatch の値（upload:…）'],
                         'tags' => [
                             'type' => 'array',
                             'items' => ['type' => 'string'],
@@ -227,7 +233,11 @@ class BlogPostsTool extends BaseMcpTool
             if ($tags !== null) $data['blog_tags'] = ['_ids' => $this->getBlogTagIds($tags)];
 
             // アイキャッチ画像の処理
-            if (!empty($eyeCatch) && $this->isFileUploadable($eyeCatch)) {
+            $uploadToken = $this->getUploadToken($eyeCatch);
+            if ($uploadToken !== null) {
+                $eyeCatchData = (new TemporaryImageService())->getFileData($uploadToken, $loginUserId);
+                $data['eye_catch'] = $this->createUploadedFileFromArray($eyeCatchData);
+            } elseif (!empty($eyeCatch) && $this->isFileUploadable($eyeCatch)) {
                 if (!is_array($eyeCatch)) {
                     $eyeCatchData = $this->processFileUpload($eyeCatch, 'eye_catch');
                 }
@@ -248,7 +258,13 @@ class BlogPostsTool extends BaseMcpTool
             // ファイルアップロードの設定を実施
             $blogPostsService->setupUpload($blogContentId);
 
-            $result = $blogPostsService->create($data);
+            try {
+                $result = $blogPostsService->create($data);
+            } finally {
+                if ($uploadToken !== null) $this->cleanupTempFile($eyeCatchData['tmp_name']);
+            }
+            // 保存に失敗したときは例外になるため、預かった画像は残り、やり直せる
+            if ($result && $uploadToken !== null) (new TemporaryImageService())->delete($uploadToken);
             if ($result) {
                 return $this->createSuccessResponse(
                     $result->toArray(),
@@ -333,8 +349,12 @@ class BlogPostsTool extends BaseMcpTool
             if ($tags !== null) $data['blog_tags'] = ['_ids' => $this->getBlogTagIds($tags)];
 
             // アイキャッチ画像の処理
+            $uploadToken = $this->getUploadToken($eyeCatch);
             if ($eyeCatch !== null) {
-                if ($eyeCatch === '') {
+                if ($uploadToken !== null) {
+                    $eyeCatchData = (new TemporaryImageService())->getFileData($uploadToken, $loginUserId);
+                    $data['eye_catch'] = $this->createUploadedFileFromArray($eyeCatchData);
+                } elseif ($eyeCatch === '') {
                     // 空文字列の場合は削除
                     $data['eye_catch'] = null;
                 } elseif ($this->isFileUploadable($eyeCatch)) {
@@ -355,7 +375,13 @@ class BlogPostsTool extends BaseMcpTool
                 }
             }
 
-            $result = $blogPostsService->update($entity, $data);
+            try {
+                $result = $blogPostsService->update($entity, $data);
+            } finally {
+                if ($uploadToken !== null) $this->cleanupTempFile($eyeCatchData['tmp_name']);
+            }
+            // 保存に失敗したときは例外になるため、預かった画像は残り、やり直せる
+            if ($result && $uploadToken !== null) (new TemporaryImageService())->delete($uploadToken);
 
             if ($result) {
                 return $this->createSuccessResponse(
@@ -564,6 +590,18 @@ class BlogPostsTool extends BaseMcpTool
             ));
         }
         return array_values(array_unique($ids));
+    }
+
+    /**
+     * eyeCatch の値から、専用ページで上げた画像のトークンを取り出す
+     *
+     * @param string|null $eyeCatch
+     * @return string|null 専用ページの画像を指す値でない場合は null
+     */
+    private function getUploadToken(?string $eyeCatch): ?string
+    {
+        if ($eyeCatch === null || !str_starts_with($eyeCatch, self::UPLOAD_PREFIX)) return null;
+        return substr($eyeCatch, strlen(self::UPLOAD_PREFIX));
     }
 
 }
