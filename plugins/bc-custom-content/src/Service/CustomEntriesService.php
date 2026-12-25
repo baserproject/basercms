@@ -461,7 +461,10 @@ class CustomEntriesService implements CustomEntriesServiceInterface
             ]);
             if($options['status'] === 'publish') {
                 $conditions = array_merge_recursive($conditions, [
-                    'CustomEntries.name' => ''
+                    'OR' => [
+                        ['CustomEntries.name' => ''],
+                        ['CustomEntries.name IS' => null],
+                    ]
                 ]);
             }
         } else {

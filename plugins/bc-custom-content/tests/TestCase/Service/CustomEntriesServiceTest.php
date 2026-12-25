@@ -30,6 +30,7 @@ use BcCustomContent\Model\Table\CustomTablesTable;
 use BcCustomContent\Model\Table\CustomEntriesTable;
 use BcCustomContent\Test\Factory\CustomLinkFactory;
 use BcCustomContent\Test\Factory\CustomFieldFactory;
+use BcCustomContent\Test\Factory\CustomEntryFactory;
 use Cake\Datasource\Exception\RecordNotFoundException;
 use BcCustomContent\Test\Scenario\CustomFieldsScenario;
 use BcCustomContent\Test\Scenario\CustomEntriesScenario;
@@ -672,6 +673,20 @@ class CustomEntriesServiceTest extends BcTestCase
         //名前で取得
         $result = $this->CustomEntriesService->get('プログラマー 2');
         $this->assertEquals(2, $result->id);
+
+        //スラッグ未入力(name=null)のエントリーをID指定＋公開状態で取得できる（Issue #4643）
+        CustomEntryFactory::make([
+            'id' => 4,
+            'custom_table_id' => 1,
+            'name' => null,
+            'title' => 'スラッグなしエントリー',
+            'status' => 1,
+        ])->persist();
+        $result = $this->CustomEntriesService->get(4, ['status' => 'publish']);
+        $this->assertEquals(4, $result->id);
+        //スラッグ空文字(name='')のエントリーもID指定＋公開状態で取得できる（デグレ防止）
+        $result = $this->CustomEntriesService->get(1, ['status' => 'publish']);
+        $this->assertEquals(1, $result->id);
 
         //異常系実行
         $this->expectException(RecordNotFoundException::class);
