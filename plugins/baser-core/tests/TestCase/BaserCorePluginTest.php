@@ -384,4 +384,35 @@ return [];
             '/bc-mcp/oauth2/client-info'
         ], $rs);
     }
+
+    /**
+     * test middleware
+     * サブフォルダに設置した場合も、CSRF をスキップするURLの設定が有効なこと
+     * @dataProvider csrfSkipDataProvider
+     */
+    public function testMiddlewareCsrfSkip(string $base, string $path, bool $expected)
+    {
+        $middlewareQueue = new MiddlewareQueue();
+        $middlewareQueue->add(RoutingMiddleware::class);
+        $csrf = new CsrfProtectionMiddleware();
+        $middlewareQueue->add($csrf);
+        $this->Plugin->middleware($middlewareQueue);
+        $callback = $this->getPrivateProperty($csrf, 'skipCheckCallback');
+
+        $request = $this->getRequest($path)->withAttribute('base', $base);
+        Router::setRequest($request);
+        $this->assertSame($expected, $callback($request));
+    }
+
+    public static function csrfSkipDataProvider()
+    {
+        return [
+            ['', '/bc-mcp', true],
+            ['', '/bc-mcp/oauth2/register/1', true],
+            ['', '/bc-mcp/oauth2/authorize', false],
+            ['/sub', '/bc-mcp', true],
+            ['/sub', '/bc-mcp/oauth2/register/1', true],
+            ['/sub', '/bc-mcp/oauth2/authorize', false],
+        ];
+    }
 }
