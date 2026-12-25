@@ -97,7 +97,7 @@ class CustomEntriesIndexRowColumnTest extends BcTestCase
             // タグを組み立てて返すフィールドでも、値はエスケープされる
             'Eメールの値に含まれるタグ' => ['BcCcEmail', '"><b>x</b>', '<a href="mailto:&quot;&gt;&lt;b&gt;x&lt;/b&gt;">&quot;&gt;&lt;b&gt;x&lt;/b&gt;</a>'],
             '日付' => ['BcCcDate', '2026-01-02', '2026/01/02'],
-            '隠しフィールド' => ['BcCcHidden', 'a', '<input type="hidden" name="target" value="a">'],
+            '隠しフィールド' => ['BcCcHidden', 'a', '<input type="hidden" name="target" class="bca-hidden__input" id="target" value="a"/>'],
             '空の値' => ['BcCcText', null, ''],
         ];
     }
