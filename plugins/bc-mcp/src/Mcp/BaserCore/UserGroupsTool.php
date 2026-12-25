@@ -32,7 +32,7 @@ class UserGroupsTool extends BaseUserManagementTool
         return $server
             ->tool(
                 name: 'getUserGroups',
-                description: 'ユーザーグループの一覧を取得します。addUser の userGroupIds に指定できるのは、assignable が true のグループの id だけです',
+                description: 'ユーザーグループの一覧を取得します。ユーザーの追加が有効なサイトで addUser の userGroupIds に指定できるのは、assignable が true のグループの id だけです',
                 callback: [$this, 'getUserGroups'],
                 outputSchema: self::OUTPUT_SCHEMA,
                 annotations: self::ANNOTATION_READ,
@@ -51,7 +51,6 @@ class UserGroupsTool extends BaseUserManagementTool
      */
     public static function getPermissionUrl($action, $args = [])
     {
-        if (!self::isEnabled()) return false;
         switch($action) {
             case 'getUserGroups':
                 return ['GET' => '/baser-core/user_groups/index.json'];
@@ -67,7 +66,7 @@ class UserGroupsTool extends BaseUserManagementTool
      */
     public function getUserGroups(): array
     {
-        return $this->executeUserManagement(function() {
+        return $this->executeForAdmin(function() {
             /** @var \BaserCore\Service\UserGroupsService $service */
             $service = $this->getService(UserGroupsServiceInterface::class);
             $data = [];
