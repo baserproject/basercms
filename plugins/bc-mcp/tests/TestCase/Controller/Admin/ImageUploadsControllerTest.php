@@ -19,6 +19,7 @@ use BaserCore\TestSuite\BcTestCase;
 use BcMcp\Service\TemporaryImageService;
 use Cake\TestSuite\IntegrationTestTrait;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
+use Laminas\Diactoros\UploadedFile;
 
 /**
  * ImageUploadsControllerTest
@@ -54,6 +55,7 @@ class ImageUploadsControllerTest extends BcTestCase
         UsersUserGroupFactory::make(['user_id' => 2, 'user_group_id' => 2])->persist();
         $this->service = new TemporaryImageService();
         $this->enableSecurityToken();
+        $this->setUnlockedFields(['images', 'remove']);
         $this->enableCsrfToken();
     }
 
@@ -78,23 +80,18 @@ class ImageUploadsControllerTest extends BcTestCase
     /**
      * 画像を送る
      */
-    private function postImage(string $url, string $content): void
+    private function postImages(string $url, array $contents, bool $json = false): void
     {
-        $path = TMP . 'mcp_upload_test.png';
-        file_put_contents($path, $content);
-        $this->setUploadFileToRequest('image', $path);
-        $this->post($url, ['image' => '']);
-        if (is_file($path)) unlink($path);
-        $this->clearFiles();
-    }
-
-    /**
-     * 送信するファイルの指定を取り消す（取り消さないと次のリクエストにも付く）
-     */
-    private function clearFiles(): void
-    {
-        $_FILES = [];
-        unset($this->_request['files']);
+        $files = [];
+        foreach($contents as $name => $content) {
+            $path = tempnam(sys_get_temp_dir(), 'bcmcp');
+            file_put_contents($path, $content);
+            $files[] = new UploadedFile($path, strlen($content), UPLOAD_ERR_OK, $name);
+        }
+        $this->configRequest(['files' => ['images' => $files], 'headers' => ['Accept' => $json? 'application/json' : 'text/html']]);
+        $this->post($url);
+        // 取り消さないと、次のリクエストにも付く
+        unset($this->_request['files'], $this->_request['headers']);
     }
 
     /**
@@ -128,17 +125,28 @@ class ImageUploadsControllerTest extends BcTestCase
         $this->get($url);
         $this->assertResponseOk();
         $this->assertResponseContains('type="file"');
-        $this->assertResponseNotContains('アップロードしました');
+        $this->assertResponseContains('id="McpImageDone" role="status" hidden');
         // 入力欄が改ざん検知の対象に残っていると、ブラウザからの送信が拒否される
-        $this->assertMatchesRegularExpression('/name="_Token\[unlocked\]"[^>]*value="[^"]*image/', (string)$this->_response->getBody());
+        $this->assertMatchesRegularExpression('/name="_Token\[unlocked\]"[^>]*value="[^"]*images[^"]*remove/', (string)$this->_response->getBody());
 
-        $this->postImage($url, $this->png());
+        // JavaScript が動かない場合は、まとめて送る
+        $this->postImages($url, ['外観.png' => $this->png(), '<b>.png' => $this->png()]);
         $this->assertRedirectContains($url);
-        $record = $this->service->find($this->tokens[0], 2);
-        $this->assertSame(IMAGETYPE_PNG, $record['image_type']);
+        $getNames = fn() => array_column($this->service->find($this->tokens[0], 2)['images'], 'name');
+        $this->assertSame(['外観', '<b>'], $getNames());
 
         $this->get($url);
-        $this->assertResponseContains('アップロードしました');
+        $this->assertResponseContains('id="McpImageDone" role="status">');
+        $this->assertResponseContains('&lt;b&gt;');
+
+        // 画面の JavaScript は1枚ずつ送り、JSON で結果を受け取る
+        $this->postImages($url, ['受付.png' => $this->png()], true);
+        $this->assertResponseOk();
+        $this->assertSame('{"no":3}', (string)$this->_response->getBody());
+        $this->configRequest(['headers' => ['Accept' => 'application/json']]);
+        $this->post($url, ['remove' => 2]);
+        $this->assertResponseOk();
+        $this->assertSame(['外観', '受付'], $getNames());
     }
 
     /**
@@ -148,15 +156,21 @@ class ImageUploadsControllerTest extends BcTestCase
     {
         $url = $this->createUrl(1);
         $this->loginAdmin($this->getRequest('/baser/admin'));
-        $this->postImage($url, '<?php phpinfo();');
+        $getImages = fn() => $this->service->find($this->tokens[0], 1)['images'];
+        $this->postImages($url, ['a.png' => '<?php phpinfo();']);
         $this->assertRedirectContains($url);
-        $this->assertNull($this->service->find($this->tokens[0], 1)['image_type']);
+        $this->assertSame([], $getImages());
         $this->assertStringContainsString('対応していない形式', json_encode($_SESSION['Flash'] ?? '', JSON_UNESCAPED_UNICODE));
 
+        $this->postImages($url, ['a.png' => '<?php phpinfo();'], true);
+        $this->assertResponseCode(422);
+        $this->assertStringContainsString('対応していない形式', (string)$this->_response->getBody());
+        $this->assertSame([], $getImages());
+
         // ファイルを選ばずに送信した場合
-        $this->post($url, ['image' => '']);
+        $this->post($url, ['images' => '']);
         $this->assertRedirectContains($url);
-        $this->assertNull($this->service->find($this->tokens[0], 1)['image_type']);
+        $this->assertSame([], $getImages());
     }
 
     /**
@@ -170,10 +184,12 @@ class ImageUploadsControllerTest extends BcTestCase
             $this->get($target);
             $this->assertResponseCode(404);
             $this->assertResponseContains('このリンクは使えません');
-            $this->postImage($target, $this->png());
-            $this->assertResponseCode(404);
+            foreach([false, true] as $json) {
+                $this->postImages($target, ['a.png' => $this->png()], $json);
+                $this->assertResponseCode(404);
+            }
         }
-        $this->assertNull($this->service->find($this->tokens[0], 1)['image_type']);
+        $this->assertSame([], $this->service->find($this->tokens[0], 1)['images']);
     }
 
 }

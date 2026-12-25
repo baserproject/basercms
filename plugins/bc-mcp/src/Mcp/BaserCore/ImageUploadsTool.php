@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-namespace BcMcp\Mcp\BcBlog;
+namespace BcMcp\Mcp\BaserCore;
 
 use BcMcp\Mcp\BaseMcpTool;
 use BcMcp\Service\TemporaryImageService;
@@ -11,7 +11,7 @@ use Cake\Routing\Router;
  * 画像アップロードツール
  *
  * 手元の画像を AI に送らせることはできないため、利用者が画像を上げる専用ページの
- * リンクを作る。上がった画像は一時的に預かり、記事のツールで使う。
+ * リンクを作る。上がった画像は一時的に預かり、画像を保存するツールで使う。
  */
 class ImageUploadsTool extends BaseMcpTool
 {
@@ -27,9 +27,10 @@ class ImageUploadsTool extends BaseMcpTool
         return $server
             ->tool(
                 name: 'addImageUploadLink',
-                description: '利用者の手元にある画像をブログ記事のアイキャッチにするための、アップロード用リンクを作成します。'
-                    . '返された url を利用者に示して画像を上げてもらい、上げたと言われてから、eyeCatch の値をそのまま addBlogPost または editBlogPost の eyeCatch に指定してください。'
-                    . 'リンクを開けるのは、この連携を許可したユーザー本人だけで、サイトの管理画面へのログインが必要です。1つのリンクで上げられる画像は1枚で、使えるのは1回です',
+                description: '利用者の手元にある画像をサイトで使うための、アップロード用リンクを作成します。'
+                    . '返された url を利用者に示して画像を上げてもらい、上げたと言われてから、image の値をそのまま、画像を保存するツールに指定してください。'
+                    . '指定できるのは、ブログ記事のアイキャッチ（addBlogPost・editBlogPost の eyeCatch）と、BurgerEditor の画像一覧への登録（addBurgerEditorImages の image）です。'
+                    . 'リンクを開けるのは、この連携を許可したユーザー本人だけで、サイトの管理画面へのログインが必要です。1つのリンクで複数枚を上げられます。上げた画像は、1枚につき1回だけ使えます',
                 callback: [$this, 'addImageUploadLink'],
                 outputSchema: self::OUTPUT_SCHEMA,
                 annotations: self::ANNOTATION_CREATE,
@@ -40,7 +41,8 @@ class ImageUploadsTool extends BaseMcpTool
     /**
      * 権限チェック用のURLを取得する
      *
-     * 対応する管理 API がないため、画像の使い道であるブログ記事の追加と同じ権限で判定する。
+     * 対応する管理 API がないため、画像の使い道となるコンテンツのどれかを追加できるかで判定する。
+     * 画像は一時的に預かるだけで、保存するときに、使うツールの権限をあらためて確かめる。
      *
      * @param string $action
      * @param array $args
@@ -49,7 +51,7 @@ class ImageUploadsTool extends BaseMcpTool
     public static function getPermissionUrl($action, $args = [])
     {
         return match ($action) {
-            'addImageUploadLink' => ['POST' => '/bc-blog/blog_posts/add.json'],
+            'addImageUploadLink' => ['POST' => ['/bc-blog/blog_posts/add.json', '/baser-core/pages/add.json']],
             default => false
         };
     }
@@ -75,9 +77,9 @@ class ImageUploadsTool extends BaseMcpTool
                     'action' => 'edit',
                     $link['token']
                 ], true),
-                'eyeCatch' => BlogPostsTool::UPLOAD_PREFIX . $link['token'],
+                'image' => TemporaryImageService::VALUE_PREFIX . $link['token'],
                 'expires' => date('c', $link['expires']),
-                'limits' => 'JPEG・PNG・GIF、' . $service->getMaxSizeLabel() . 'まで',
+                'limits' => sprintf('JPEG・PNG・GIF、1枚%sまで、%d枚まで', $service->getMaxSizeLabel(), TemporaryImageService::MAX_IMAGES_PER_LINK),
             ]);
         });
     }

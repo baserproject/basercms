@@ -9,7 +9,7 @@ declare(strict_types=1);
  * @license       https://basercms.net/license/index.html MIT License
  */
 
-namespace BcMcp\Test\TestCase\Mcp\BcBlog;
+namespace BcMcp\Test\TestCase\Mcp\BaserCore;
 
 use BaserCore\Test\Scenario\InitAppScenario;
 use BaserCore\TestSuite\BcTestCase;
@@ -74,7 +74,7 @@ class ImageUploadsToolTest extends BcTestCase
     {
         [$result, $isError] = $this->callMcpTool('addImageUploadLink', []);
         $this->assertFalse($isError);
-        $this->tokens[] = substr($result['eyeCatch'], 7);
+        $this->tokens[] = substr($result['image'], 7);
         return $result;
     }
 
@@ -104,7 +104,7 @@ class ImageUploadsToolTest extends BcTestCase
         $result = $this->createLink();
         $this->assertStringEndsWith('/baser/admin/bc-mcp/image_uploads/' . $this->tokens[0], $result['url']);
         $this->assertStringStartsWith('http', $result['url']);
-        $this->assertStringStartsWith('upload:', $result['eyeCatch']);
+        $this->assertStringStartsWith('upload:', $result['image']);
         $this->assertNotNull($this->service->find($this->tokens[0], 1));
 
         McpContext::clear();
@@ -118,7 +118,7 @@ class ImageUploadsToolTest extends BcTestCase
     public function testPermissionUrl()
     {
         $this->assertSame(
-            ['POST' => '/baser/api/admin/bc-blog/blog_posts/add.json'],
+            ['POST' => ['/baser/api/admin/bc-blog/blog_posts/add.json', '/baser/api/admin/baser-core/pages/add.json']],
             (new PermissionManager())->getPermissionUrl('addImageUploadLink', [])
         );
     }
@@ -132,7 +132,7 @@ class ImageUploadsToolTest extends BcTestCase
         $link = $this->createLink();
 
         // 画像が上がる前は、記事を作らない
-        [$result, ] = $this->callMcpTool('addBlogPost', $post + ['eyeCatch' => $link['eyeCatch']]);
+        [$result, ] = $this->callMcpTool('addBlogPost', $post + ['eyeCatch' => $link['image']]);
         $this->assertStringContainsString('まだ上がっていません', json_encode($result, JSON_UNESCAPED_UNICODE));
         $this->assertSame(0, $this->countPosts());
 
@@ -140,11 +140,11 @@ class ImageUploadsToolTest extends BcTestCase
 
         // 保存に失敗しても、同じ画像でやり直せる
         $this->upload($this->tokens[0]);
-        [$result, ] = $this->callMcpTool('addBlogPost', ['title' => str_repeat('あ', 256)] + $post + ['eyeCatch' => $link['eyeCatch']]);
+        [$result, ] = $this->callMcpTool('addBlogPost', ['title' => str_repeat('あ', 256)] + $post + ['eyeCatch' => $link['image']]);
         $this->assertArrayNotHasKey('id', $result);
         $this->assertSame(0, $this->countPosts());
 
-        [$result, ] = $this->callMcpTool('addBlogPost', $post + ['eyeCatch' => $link['eyeCatch']]);
+        [$result, ] = $this->callMcpTool('addBlogPost', $post + ['eyeCatch' => $link['image']]);
         $this->assertArrayHasKey('id', $result, json_encode($result, JSON_UNESCAPED_UNICODE));
         $this->assertStringEndsWith('.png', $result['eye_catch']);
         $dir = WWW_ROOT . 'files' . DS . 'blog' . DS . '1' . DS . 'blog_posts' . DS;
@@ -153,7 +153,7 @@ class ImageUploadsToolTest extends BcTestCase
         $this->assertSame($tmpFiles, glob(sys_get_temp_dir() . DS . 'upload_*'));
 
         // 使用済みの画像は、もう使えない
-        [$used, ] = $this->callMcpTool('editBlogPost', ['id' => $result['id'], 'title' => '変更', 'eyeCatch' => $link['eyeCatch']]);
+        [$used, ] = $this->callMcpTool('editBlogPost', ['id' => $result['id'], 'title' => '変更', 'eyeCatch' => $link['image']]);
         $this->assertArrayNotHasKey('id', $used);
         $entity = TableRegistry::getTableLocator()->get('BcBlog.BlogPosts')->get($result['id']);
         $this->assertSame(['記事', $result['eye_catch']], [$entity->title, $entity->eye_catch]);
@@ -161,7 +161,7 @@ class ImageUploadsToolTest extends BcTestCase
         // 編集で差し替える
         $link = $this->createLink();
         $this->upload($this->tokens[1]);
-        [$edited, ] = $this->callMcpTool('editBlogPost', ['id' => $result['id'], 'eyeCatch' => $link['eyeCatch']]);
+        [$edited, ] = $this->callMcpTool('editBlogPost', ['id' => $result['id'], 'eyeCatch' => $link['image']]);
         $this->assertSame('記事', $edited['title']);
         $this->assertFileExists($dir . $edited['eye_catch']);
         $this->assertNull($this->service->find($this->tokens[1], 1));
@@ -178,6 +178,28 @@ class ImageUploadsToolTest extends BcTestCase
         ]);
         $this->assertStringContainsString('見つからない', json_encode($result, JSON_UNESCAPED_UNICODE));
         $this->assertSame(0, $this->countPosts());
+    }
+
+    /**
+     * test 複数枚上がっている場合は、どれを使うかを確認する
+     */
+    public function testUseOneOfMultipleImages()
+    {
+        $post = ['title' => '記事', 'detail' => '<p>本文</p>', 'blogContent' => 'news'];
+        $link = $this->createLink();
+        $this->upload($this->tokens[0]);
+        $this->upload($this->tokens[0]);
+
+        [$result, ] = $this->callMcpTool('addBlogPost', $post + ['eyeCatch' => $link['image']]);
+        $error = json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $this->assertStringContainsString('2枚上がっています', $error);
+        $this->assertStringContainsString($link['image'] . '/2（photo）', $error);
+        $this->assertSame(0, $this->countPosts());
+
+        [$result, ] = $this->callMcpTool('addBlogPost', $post + ['eyeCatch' => $link['image'] . '/2']);
+        $this->assertStringEndsWith('.png', $result['eye_catch']);
+        // 使わなかった画像は残る
+        $this->assertSame([1], array_keys($this->service->find($this->tokens[0], 1)['images']));
     }
 
 }

@@ -104,17 +104,17 @@ class TemporaryImageServiceTest extends BcTestCase
         $link = $this->service->create(1);
         $this->assertMatchesRegularExpression('/\A[0-9a-f]{64}\z/', $link['token']);
         $this->assertEqualsWithDelta(time() + 3600, $link['expires'], 5);
-        $this->assertRejected('まだ上がっていません', fn() => $this->service->getFileData($link['token'], 1));
+        $this->assertRejected('まだ上がっていません', fn() => $this->service->getImages('upload:' . $link['token'], 1));
 
         $this->service->store($link['token'], 1, $this->upload($this->image('png')));
-        $data = $this->service->getFileData($link['token'], 1);
+        $data = $this->service->getFileData($link['token'], 1, 1);
         // 申告は jpg だが、内容から png と判定する
         $this->assertSame(['png', 'image/png'], [$data['ext'], $data['type']]);
         $this->assertStringEndsWith('.png', $data['name']);
 
         // 取り出した複製を消しても、預かった画像は残る
         unlink($data['tmp_name']);
-        $data = $this->service->getFileData($link['token'], 1);
+        $data = $this->service->getFileData($link['token'], 1, 1);
         $this->assertFileExists($data['tmp_name']);
         unlink($data['tmp_name']);
 
@@ -123,31 +123,66 @@ class TemporaryImageServiceTest extends BcTestCase
             $this->assertStringNotContainsString($link['token'], $path . file_get_contents($path));
         }
 
-        $this->service->delete($link['token']);
+        // 最後の画像を使い終えると、リンクも閉じる
+        $this->service->delete($link['token'], 1);
         $this->assertSame([], glob($this->dir . '*'));
         $this->assertNull($this->service->find($link['token'], 1));
     }
 
     /**
-     * test 選び直すと、画像も種類も置き換わる
+     * test 複数の画像を預ける
      */
-    public function testStoreReplaces()
+    public function testMultipleImages()
     {
         $token = $this->service->create(1)['token'];
-        $this->service->store($token, 1, $this->upload($this->image('png')));
-        $this->service->store($token, 1, $this->upload($gif = $this->image('gif')));
-        $data = $this->service->getFileData($token, 1);
-        $this->assertSame('gif', $data['ext']);
+        $getNames = fn(string $value) => array_column($this->service->getImages($value, 1), 'name', 'no');
+
+        $this->assertSame(1, $this->service->store($token, 1, $this->upload($this->image('png'), "カ\u{3099}イト.jpg")));
+        $this->assertSame(2, $this->service->store($token, 1, $this->upload($gif = $this->image('gif'), "../a\\外観\n.v2.png")));
+        // 受け付けられないファイルを選んでも、ほかの画像は残る
+        $this->assertRejected('対応していない形式', fn() => $this->service->store($token, 1, $this->upload('<?php echo 1;')));
+        $this->assertSame(3, $this->service->store($token, 1, $this->upload($this->image('png'), str_repeat('😀', 60) . '.png')));
+
+        // 名前は表示用に整える
+        $this->assertSame([1 => 'ガイト', 2 => '外観.v2', 3 => str_repeat('😀', 37)], $getNames('upload:' . $token));
+        $this->assertSame([2 => '外観.v2'], $getNames('upload:' . $token . '/2'));
+        foreach(['/4', '/', '/2x', '/02', '/../2'] as $invalid) {
+            $this->assertRejected('番号の画像が見つかりません', fn() => $getNames('upload:' . $token . $invalid));
+        }
+        $data = $this->service->getFileData($token, 1, 2);
         $this->assertSame($gif, file_get_contents($data['tmp_name']));
         unlink($data['tmp_name']);
-        $this->assertCount(2, glob($this->dir . '*'));
 
-        // 受け付けられないファイルを選んでも、前の画像は残る
-        $this->assertRejected('対応していない形式', fn() => $this->service->store($token, 1, $this->upload('<?php echo 1;')));
-        $data = $this->service->getFileData($token, 1);
-        $this->assertSame('gif', $data['ext']);
-        unlink($data['tmp_name']);
-        $this->assertCount(2, glob($this->dir . '*'));
+        // 取り消した番号は使い回さない
+        $this->service->remove($token, 1, 3);
+        $this->assertSame(4, $this->service->store($token, 1, $this->upload($this->image('png'), '')));
+        $this->service->delete($token, 1);
+        $this->assertSame([2 => '外観.v2', 4 => ''], $getNames('upload:' . $token));
+        $this->assertCount(3, glob($this->dir . '*'));
+
+        // 本人がすべて取り消しても、リンクは使える
+        $this->service->remove($token, 1, 2);
+        $this->service->remove($token, 1, 4);
+        $this->assertTrue($this->service->isAcceptable($token, 1));
+        $this->assertCount(1, glob($this->dir . '*'));
+    }
+
+    /**
+     * test 預けられる枚数
+     */
+    public function testLimitImages()
+    {
+        $store = fn(string $token) => $this->service->store($token, 1, $this->upload($this->image('png')));
+        $tokens = [];
+        for($i = 0; $i < 3; $i++) $tokens[] = $this->service->create(1)['token'];
+        for($i = 0; $i < 20; $i++) $store($tokens[0]);
+        $this->assertRejected('20枚まで', fn() => $store($tokens[0]));
+        for($i = 0; $i < 20; $i++) $store($tokens[1]);
+        for($i = 0; $i < 10; $i++) $store($tokens[2]);
+        $this->assertRejected('50枚まで', fn() => $store($tokens[2]));
+        $this->service->remove($tokens[0], 1, 1);
+        $this->assertSame(11, $store($tokens[2]));
+        $this->assertSame([], glob($this->dir . '*.tmp'));
     }
 
     /**
@@ -162,7 +197,9 @@ class TemporaryImageServiceTest extends BcTestCase
             $this->assertRejected('使えません', fn() => $this->service->store($token, $userId, $this->upload($this->image('png'))));
         }
         $this->service->store($token, 1, $this->upload($this->image('png')));
-        $this->assertRejected('見つからない', fn() => $this->service->getFileData($token, 2));
+        $this->assertRejected('使えません', fn() => $this->service->remove($token, 2, 1));
+        $this->assertRejected('見つかりません', fn() => $this->service->getFileData($token, 2, 1));
+        $this->assertRejected('見つからない', fn() => $this->service->getImages('upload:' . $token, 2));
     }
 
     /**
@@ -227,7 +264,8 @@ class TemporaryImageServiceTest extends BcTestCase
         $this->assertFileDoesNotExist($this->dir . hash('sha256', $token) . '.json');
         $this->assertNotNull($this->service->find($uploaded, 1));
 
-        $this->changeRecord($uploaded, ['image_expires' => time() - 1]);
+        $image = $this->service->find($uploaded, 1)['images'][1];
+        $this->changeRecord($uploaded, ['images' => [1 => ['expires' => time() - 1] + $image]]);
         $this->assertNull($this->service->find($uploaded, 1));
         $this->service->clean();
         $this->assertCount(1, glob($this->dir . '*'));

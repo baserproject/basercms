@@ -23,6 +23,9 @@ class ImageUploadsController extends BcAdminAppController
     /**
      * 画像を受け付ける
      *
+     * 画面の JavaScript は画像を1枚ずつ送り、JSON で結果を受け取る。
+     * JavaScript が動かない場合は、選んだ画像をまとめて受け取る。
+     *
      * @param string $token トークン
      * @return \Cake\Http\Response|null
      */
@@ -31,29 +34,56 @@ class ImageUploadsController extends BcAdminAppController
         $this->getRequest()->allowMethod(['get', 'post']);
         $service = new TemporaryImageService();
         $userId = BcUtil::loginUser()?->id;
+        $isJson = $this->getRequest()->is('json');
 
         if (!$service->isAcceptable($token, $userId)) {
             // 他人のリンクかどうかを知らせないよう、理由によらず同じ表示にする
+            if ($isJson) return $this->createJsonResponse(['error' => 'このリンクは使えません。'], 404);
             $this->setResponse($this->getResponse()->withStatus(404));
             return $this->render('unavailable');
         }
 
         if ($this->getRequest()->is('post')) {
-            $file = $this->getRequest()->getData('image');
-            try {
-                $service->store($token, $userId, $file instanceof UploadedFileInterface? $file : null);
-            } catch (BcException $e) {
-                $this->BcMessage->setError($e->getMessage());
+            $no = null;
+            $errors = [];
+            $remove = (int)$this->getRequest()->getData('remove');
+            $files = $remove? [] : ((array)$this->getRequest()->getData('images') ?: [null]);
+            if ($remove) $service->remove($token, $userId, $remove);
+            foreach($files as $file) {
+                try {
+                    $no = $service->store($token, $userId, $file instanceof UploadedFileInterface? $file : null);
+                } catch (BcException $e) {
+                    $errors[] = $e->getMessage();
+                }
             }
+            $error = implode("\n", array_unique($errors));
+            if ($isJson) return $this->createJsonResponse($error? ['error' => $error] : ['no' => $no], $error? 422 : 200);
+            if ($error) $this->BcMessage->setError($error);
             return $this->redirect(['action' => 'edit', $token]);
         }
 
         $this->set([
-            'uploaded' => $service->find($token, $userId)['image_type'] !== null,
+            'images' => $service->find($token, $userId)['images'],
             'maxSize' => $service->getMaxSize(),
             'maxSizeLabel' => $service->getMaxSizeLabel(),
+            'maxImages' => TemporaryImageService::MAX_IMAGES_PER_LINK,
         ]);
         return null;
+    }
+
+    /**
+     * JSON のレスポンスを作る
+     *
+     * @param array $data 返す内容
+     * @param int $status ステータスコード
+     * @return \Cake\Http\Response
+     */
+    private function createJsonResponse(array $data, int $status): Response
+    {
+        return $this->getResponse()
+            ->withStatus($status)
+            ->withType('application/json')
+            ->withStringBody(json_encode($data, JSON_UNESCAPED_UNICODE));
     }
 
 }
