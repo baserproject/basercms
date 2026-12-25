@@ -2624,8 +2624,9 @@ class BcBaserHelper extends Helper
         $request = $view->getRequest();
         if ($currentSite->device === 'smartphone') {
             $sites = \Cake\ORM\TableRegistry::getTableLocator()->get('BaserCore.Sites');
+            // 「メインサイトと同一URLでアクセス」の場合、URLからはサブサイトと判定できないため、現在のサイトから取得する
             /** @var Site $mainSite */
-            $mainSite = $sites->getMainByUrl($request->getPath());
+            $mainSite = $sites->getMain($currentSite->id) ?: $sites->getRootMain();
             $url = $mainSite->makeUrl(new ServerRequest(['url' => $this->BcContents->getPureUrl(
                 $request->getPath(),
                 $request->getAttribute('currentSite')->id
