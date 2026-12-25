@@ -908,4 +908,87 @@ class BlogPostsToolTest extends BcTestCase
         $this->assertStringContainsString('アイキャッチ画像', $result['content']);
     }
 
+    /**
+     * test addBlogPost カテゴリの指定
+     */
+    public function testAddBlogPostCategory()
+    {
+        $this->loadCategories();
+        $add = fn(?string $category) => $this->BlogPostsTool->addBlogPost(
+            title: 'カテゴリテスト', detail: '詳細', blogContent: 'news', category: $category, loginUserId: 1
+        );
+
+        // 省略した場合と空文字の場合は、カテゴリなし
+        $this->assertNull($add(null)['blog_category_id']);
+        $this->assertNull($add('')['blog_category_id']);
+        // 識別名でも表示名でも、完全に一致するカテゴリだけが対象
+        $this->assertEquals(102, $add('release')['blog_category_id']);
+        $this->assertEquals(101, $add('プレスリリース')['blog_category_id']);
+
+        // 見つからない場合と、1つに決まらない場合は、記事を追加しない
+        $blogPosts = $this->getTableLocator()->get('BcBlog.BlogPosts');
+        $count = $blogPosts->find()->count();
+        // rel は部分一致、other は別のブログのカテゴリ
+        foreach(['rel', 'other', '%'] as $category) {
+            $this->assertStringContainsString('見つかりません', $add($category)['content']);
+        }
+        $this->assertStringContainsString('複数あります', $add('重複')['content']);
+        $this->assertEquals($count, $blogPosts->find()->count());
+    }
+
+    /**
+     * test editBlogPost カテゴリの指定
+     */
+    public function testEditBlogPostCategory()
+    {
+        $this->loadCategories();
+        BlogPostFactory::make(['id' => 1, 'blog_content_id' => 1000, 'blog_category_id' => 102, 'user_id' => 1])->persist();
+        $edit = fn(?string $category) => $this->BlogPostsTool->editBlogPost(
+            id: 1, title: '変更後', category: $category, loginUserId: 1
+        );
+        $getCategoryId = fn() => $this->getTableLocator()->get('BcBlog.BlogPosts')->get(1)->blog_category_id;
+
+        // 省略した場合は変更しない
+        $edit(null);
+        $this->assertEquals(102, $getCategoryId());
+        // 見つからない場合はエラーになり、付いているカテゴリを外さない
+        $this->assertStringContainsString('見つかりません', $edit('nothing')['content']);
+        $this->assertEquals(102, $getCategoryId());
+        $edit('press-release');
+        $this->assertEquals(101, $getCategoryId());
+        // 空文字でカテゴリなしにする
+        $edit('');
+        $this->assertNull($getCategoryId());
+    }
+
+    /**
+     * test getAuthorId メールアドレスが完全に一致するユーザーだけを投稿者にする
+     */
+    public function testGetAuthorIdMatchesExactEmail()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        UserFactory::make(['id' => 50, 'email' => 'xtaro@example.com'])->persist();
+        UserFactory::make(['id' => 51, 'email' => 'taro@example.com'])->persist();
+
+        $this->assertEquals(51, $this->BlogPostsTool->getAuthorId('taro@example.com', 1));
+        $this->expectExceptionMessage('投稿者を指定できませんでした。');
+        $this->BlogPostsTool->getAuthorId('example.com', 1);
+    }
+
+    /**
+     * カテゴリの指定のテストに使うデータを読み込む
+     *
+     * @return void
+     */
+    private function loadCategories(): void
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $this->loadFixtureScenario(BlogContentScenario::class, 1000, 1, null, 'news', '/news/');
+        BlogCategoryFactory::make(['id' => 101, 'name' => 'press-release', 'title' => 'プレスリリース', 'blog_content_id' => 1000])->persist();
+        BlogCategoryFactory::make(['id' => 102, 'name' => 'release', 'title' => 'リリース', 'blog_content_id' => 1000])->persist();
+        BlogCategoryFactory::make(['id' => 103, 'name' => 'dup1', 'title' => '重複', 'blog_content_id' => 1000])->persist();
+        BlogCategoryFactory::make(['id' => 104, 'name' => 'dup2', 'title' => '重複', 'blog_content_id' => 1000])->persist();
+        BlogCategoryFactory::make(['id' => 105, 'name' => 'other', 'title' => '別のブログ', 'blog_content_id' => 1001])->persist();
+    }
+
 }
