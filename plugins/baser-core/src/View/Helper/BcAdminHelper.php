@@ -16,6 +16,7 @@ use BaserCore\Model\Entity\Site;
 use BaserCore\Service\PermissionsService;
 use BaserCore\Service\PermissionsServiceInterface;
 use BaserCore\Service\SitesServiceInterface;
+use BaserCore\Utility\BcDbUpdateKey;
 use BaserCore\Utility\BcUtil;
 use BaserCore\Utility\BcContainerTrait;
 use Cake\Core\Configure;
@@ -529,6 +530,24 @@ class BcAdminHelper extends Helper
     {
         if ($this->getView()->getRequest()->getParam('controller') === 'installations') return;
         $this->BcBaser->element('first_access');
+    }
+
+    /**
+     * データベースのみアップデートのキーファイルが置かれているときの警告を表示する
+     *
+     * ログインしているユーザーにのみ表示する。キーが有効かどうかは問わず、ファイルがあれば表示する。
+     * ファイルの有無だけを確認し、DB は読まない。
+     *
+     * @return void
+     * @checked
+     * @noTodo
+     * @unitTest
+     */
+    public function dbUpdateKeyAlert(): void
+    {
+        if (!BcUtil::loginUser()) return;
+        if (!BcDbUpdateKey::exists()) return;
+        $this->BcBaser->element('db_update_key_alert');
     }
 
     /**

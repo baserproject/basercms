@@ -450,6 +450,7 @@ template {
 #UpdateMessage::before, .bca-icon--notification::before, #MessageBox .alert-message::before,
 #authMessage::before,
 #AlertMessage::before,
+#DbUpdateKeyAlert::before,
 #BcMessageBox .alert-message::before, .bca-icon--alert::before, .bca-btn-icon-text[data-bca-btn-type=preview]::before, .bca-btn-icon[data-bca-btn-type=preview]::before, .bca-icon--preview::before, .bca-btn-icon-text[data-bca-btn-type=th-list]::before, .bca-btn-icon[data-bca-btn-type=th-list]::before, .bca-icon--th-list::before, .bca-btn-icon-text[data-bca-btn-type=open]::before, .bca-btn-icon[data-bca-btn-type=open]::before, .bca-icon--open::before, .bca-btn-icon[data-bca-btn-type=alias]::before, .bca-icon--alias::before, .bca-btn-icon[data-bca-btn-type=apply]::before, .bca-icon--apply::before, .bca-btn-icon[data-bca-btn-type=switch]::before, .bca-icon--switch::before, .bca-btn-icon[data-bca-btn-type=folder]::before, .bca-icon--folder::before, .bca-btn-icon[data-bca-btn-type=file]::before, .bca-icon--file::before, .bca-btn-icon[data-bca-btn-type=up-directory]::before, .bca-icon--up-directory::before, .bca-btn-icon[data-bca-btn-type=arrow-right]::before, .bca-icon--arrow-right::before, .bca-btn-icon[data-bca-btn-type=arrow-left]::before, .bca-icon--arrow-left::before, .bca-btn-icon[data-bca-btn-type=arrow-up]::before, .bca-icon--arrow-up::before, .bca-btn-icon[data-bca-btn-type=arrow-down]::before, .bca-icon--arrow-down::before, .bca-btn-icon[data-bca-btn-type=file-list]::before, .bca-icon--file-list::before, .bca-btn-icon[data-bca-btn-type=update]::before, .bca-icon--update::before, .bca-btn-icon[data-bca-btn-type=setting]::before, .bca-icon--setting::before, .bca-nav__sub[data-content-type=dashboard] .bca-nav__sub-title > a::before, .bca-icon--dashboard::before, .bca-nav__sub[data-content-type=contents] .bca-nav__sub-title > a::before, .bca-icon--contents::before, .bca-nav__sub[data-content-type=system] .bca-nav__sub-title > a::before, .bca-nav__system-title button::before, .bca-nav__system-list-item[data-system-type] .bca-nav__system-item-list-title > a::before, .bca-icon--system::before, .bca-nav__system-list-item[data-system-type=siteconfigs] .bca-nav__system-list-item-title > a::before, .bca-icon--siteconfigs::before, .bca-nav__system-list-item[data-system-type=users] .bca-nav__system-list-item-title > a::before, .bca-icon--users::before, .bca-nav__system-list-item[data-system-type=sites] .bca-nav__system-list-item-title > a::before, .bca-icon--sites::before, .bca-nav__system-list-item[data-system-type=theme] .bca-nav__system-list-item-title > a::before, .bca-icon--theme::before, .bca-nav__system-list-item[data-system-type=plugin] .bca-nav__system-list-item-title > a::before, .bca-icon--plugin::before, .bca-nav__system-list-item[data-system-type=tools] .bca-nav__system-list-item-title > a::before, .bca-icon--tools::before, .bca-footer__sns__link--facebook::before, .bca-icon--facebook::before, .bca-footer__sns__link--twitter::before, .bca-icon--twitter::before, .bca-icon--next::before, .bca-icon--back::before, .bca-icon--asc::before, .bca-icon--desc::before, .bca-icon--chevron-down::before, .bca-icon--list::before, .bca-icon--plus-square::before, .bca-icon--question-circle::before, .bca-icon--minus-square::before, .bca-icon--bookmark::before, .bca-icon--rename::before, .bca-icon--link::before, .bca-icon--globe::before, .bca-icon--mail::before,
 .fa-regular,
 .fa-brands,
@@ -567,6 +568,7 @@ template {
 #MessageBox .alert-message::before,
 #authMessage::before,
 #AlertMessage::before,
+#DbUpdateKeyAlert::before,
 #BcMessageBox .alert-message::before,
 .bca-icon--alert::before,
 .bca-btn-icon-text[data-bca-btn-type=preview]::before,
@@ -743,6 +745,7 @@ template {
   #MessageBox .alert-message::before,
   #authMessage::before,
   #AlertMessage::before,
+  #DbUpdateKeyAlert::before,
   #BcMessageBox .alert-message::before,
   .bca-icon--alert::before,
   .bca-btn-icon-text[data-bca-btn-type=preview]::before,
@@ -7137,6 +7140,7 @@ template {
 #UpdateMessage::before, .bca-icon--notification::before, #MessageBox .alert-message::before,
 #authMessage::before,
 #AlertMessage::before,
+#DbUpdateKeyAlert::before,
 #BcMessageBox .alert-message::before, .bca-icon--alert::before, .bca-btn-icon-text[data-bca-btn-type=preview]::before, .bca-btn-icon[data-bca-btn-type=preview]::before, .bca-icon--preview::before, .bca-btn-icon-text[data-bca-btn-type=th-list]::before, .bca-btn-icon[data-bca-btn-type=th-list]::before, .bca-icon--th-list::before, .bca-btn-icon-text[data-bca-btn-type=open]::before, .bca-btn-icon[data-bca-btn-type=open]::before, .bca-icon--open::before, .bca-btn-icon[data-bca-btn-type=alias]::before, .bca-icon--alias::before, .bca-btn-icon[data-bca-btn-type=apply]::before, .bca-icon--apply::before, .bca-btn-icon[data-bca-btn-type=switch]::before, .bca-icon--switch::before, .bca-btn-icon[data-bca-btn-type=folder]::before, .bca-icon--folder::before, .bca-btn-icon[data-bca-btn-type=file]::before, .bca-icon--file::before, .bca-btn-icon[data-bca-btn-type=up-directory]::before, .bca-icon--up-directory::before, .bca-btn-icon[data-bca-btn-type=arrow-right]::before, .bca-icon--arrow-right::before, .bca-btn-icon[data-bca-btn-type=arrow-left]::before, .bca-icon--arrow-left::before, .bca-btn-icon[data-bca-btn-type=arrow-up]::before, .bca-icon--arrow-up::before, .bca-btn-icon[data-bca-btn-type=arrow-down]::before, .bca-icon--arrow-down::before, .bca-btn-icon[data-bca-btn-type=file-list]::before, .bca-icon--file-list::before, .bca-btn-icon[data-bca-btn-type=update]::before, .bca-icon--update::before, .bca-btn-icon[data-bca-btn-type=setting]::before, .bca-icon--setting::before, .bca-nav__sub[data-content-type=dashboard] .bca-nav__sub-title > a::before, .bca-icon--dashboard::before, .bca-nav__sub[data-content-type=contents] .bca-nav__sub-title > a::before, .bca-icon--contents::before, .bca-nav__sub[data-content-type=system] .bca-nav__sub-title > a::before, .bca-nav__system-title button::before, .bca-nav__system-list-item[data-system-type] .bca-nav__system-item-list-title > a::before, .bca-icon--system::before, .bca-nav__system-list-item[data-system-type=siteconfigs] .bca-nav__system-list-item-title > a::before, .bca-icon--siteconfigs::before, .bca-nav__system-list-item[data-system-type=users] .bca-nav__system-list-item-title > a::before, .bca-icon--users::before, .bca-nav__system-list-item[data-system-type=sites] .bca-nav__system-list-item-title > a::before, .bca-icon--sites::before, .bca-nav__system-list-item[data-system-type=theme] .bca-nav__system-list-item-title > a::before, .bca-icon--theme::before, .bca-nav__system-list-item[data-system-type=plugin] .bca-nav__system-list-item-title > a::before, .bca-icon--plugin::before, .bca-nav__system-list-item[data-system-type=tools] .bca-nav__system-list-item-title > a::before, .bca-icon--tools::before, .bca-footer__sns__link--facebook::before, .bca-icon--facebook::before, .bca-footer__sns__link--twitter::before, .bca-icon--twitter::before, .bca-icon--next::before, .bca-icon--back::before, .bca-icon--asc::before, .bca-icon--desc::before, .bca-icon--chevron-down::before, .bca-icon--list::before, .bca-icon--plus-square::before, .bca-icon--question-circle::before, .bca-icon--minus-square::before, .bca-icon--bookmark::before, .bca-icon--rename::before, .bca-icon--link::before, .bca-icon--globe::before, .bca-icon--mail::before {
   --fa-style: 900;
 }
@@ -9036,6 +9040,7 @@ template {
 #MessageBox .alert-message::before,
 #authMessage::before,
 #AlertMessage::before,
+#DbUpdateKeyAlert::before,
 #BcMessageBox .alert-message::before, .bca-icon--alert::before {
   content: "\f071";
 }
@@ -12143,12 +12148,14 @@ tr:hover .bca-table-listup__tbody-th, tr:hover .bca-table-listup__tbody-td {
 #MessageBox .alert-message,
 #authMessage,
 #AlertMessage,
+#DbUpdateKeyAlert,
 #BcMessageBox .alert-message {
   color: #f20014 !important;
 }
 #MessageBox .alert-message::before,
 #authMessage::before,
 #AlertMessage::before,
+#DbUpdateKeyAlert::before,
 #BcMessageBox .alert-message::before {
   font-size: 95%;
   font-stretch: normal;
@@ -12160,6 +12167,7 @@ tr:hover .bca-table-listup__tbody-th, tr:hover .bca-table-listup__tbody-td {
 #authMessage,
 #flashMessage,
 #AlertMessage,
+#DbUpdateKeyAlert,
 #BcSystemMessage,
 #UpdateMessage {
   padding: 10px 10px 10px 25px;

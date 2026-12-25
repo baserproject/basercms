@@ -19,11 +19,13 @@ use BaserCore\Test\Factory\UserFactory;
 use BaserCore\Test\Scenario\InitAppScenario;
 use BaserCore\TestSuite\BcTestCase;
 use BaserCore\Utility\BcContainerTrait;
+use BaserCore\Utility\BcDbUpdateKey;
 use BaserCore\View\BcAdminAppView;
 use BaserCore\View\Helper\BcAdminHelper;
 use BaserCore\View\Helper\BcPageHelper;
 use Cake\Core\Configure;
 use Cake\Http\ServerRequest;
+use Cake\Routing\Router;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
 
 /**
@@ -540,6 +542,50 @@ class BcAdminHelperTest extends BcTestCase
         $this->BcAdmin->firstAccess();
         $actualEmpty = ob_get_clean();
         $this->assertTextContains('baserCMSへようこそ', $actualEmpty);
+    }
+
+    /**
+     * test dbUpdateKeyAlert
+     * キーファイルがあり、ログインしている場合のみ警告を表示する（キーファイルは TMP 配下に作る）
+     */
+    public function testDbUpdateKeyAlert()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $file = TMP . 'db_update_key_helper_test.php';
+        $property = new \ReflectionProperty(BcDbUpdateKey::class, 'file');
+        $property->setValue(null, $file);
+        $message = 'データベースのみアップデートのキーファイル（config/db_update_key.php）が置かれています。';
+        try {
+            // ログインしていない場合は、ファイルがあっても表示しない
+            file_put_contents($file, "<?php return '';");
+            $this->BcAdmin->getView()->setRequest($this->getRequest('/baser/admin/baser-core/users/login'));
+            ob_start();
+            $this->BcAdmin->dbUpdateKeyAlert();
+            $this->assertEmpty(ob_get_clean());
+
+            // ログインしていて、ファイルがある場合は表示する
+            $request = $this->loginAdmin($this->getRequest('/baser/admin'));
+            Router::setRequest($request);
+            $this->BcAdmin->getView()->setRequest($request);
+            ob_start();
+            $this->BcAdmin->dbUpdateKeyAlert();
+            $output = ob_get_clean();
+            $this->assertTextContains($message, $output);
+            // $.bcUtil.hideMessage() で消えないよう、#AlertMessage ではなく専用の id を使う
+            $this->assertStringContainsString('id="DbUpdateKeyAlert"', $output);
+            $this->assertStringNotContainsString('AlertMessage', $output);
+
+            // ログインしていて、ファイルがない場合は表示しない
+            unlink($file);
+            ob_start();
+            $this->BcAdmin->dbUpdateKeyAlert();
+            $this->assertEmpty(ob_get_clean());
+        } finally {
+            if (file_exists($file)) {
+                unlink($file);
+            }
+            $property->setValue(null, null);
+        }
     }
 
     /**

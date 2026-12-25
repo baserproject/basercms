@@ -11,6 +11,8 @@
 
 namespace BaserCore\Test\TestCase\Controller\Admin;
 
+use BaserCore\Service\Admin\PluginsAdminService;
+use BaserCore\Service\Admin\PluginsAdminServiceInterface;
 use BaserCore\Test\Factory\PluginFactory;
 use BaserCore\Test\Scenario\InitAppScenario;
 use BaserCore\Test\Scenario\LoginStoresScenario;
@@ -208,6 +210,110 @@ class PluginsControllerTest extends BcTestCase
         ]);
         $this->assertFlashMessage('アップデート処理が完了しました。画面下部のアップデートログを確認してください。');
         rename($path . 'VERSION.bak.txt', $path . 'VERSION.txt');
+    }
+
+    /**
+     * test update
+     *
+     * データベースのみアップデートが実行できない状態では、BaserCore の更新を拒否する
+     */
+    public function test_update_dbOnly_rejected(): void
+    {
+        $this->enableSecurityToken();
+        $this->enableCsrfToken();
+        $before = BcUtil::getDbVersion('BaserCore');
+        // 実際のアップデートが実行されないよう、サービスをモックに差し替える
+        $this->mockService(PluginsAdminServiceInterface::class, function () {
+            $mock = $this->getMockBuilder(PluginsAdminService::class)
+                ->onlyMethods(['isDbOnlyUpdatable', 'update'])
+                ->getMock();
+            $mock->expects($this->atLeastOnce())->method('isDbOnlyUpdatable')->willReturn(false);
+            $mock->expects($this->never())->method('update');
+            return $mock;
+        });
+        $this->put('/baser/admin/baser-core/plugins/update/BaserCore', [
+            'connection' => 'test',
+            'update' => 1
+        ]);
+        $this->assertRedirect([
+            'plugin' => 'BaserCore',
+            'prefix' => 'Admin',
+            'controller' => 'plugins',
+            'action' => 'update',
+            'BaserCore'
+        ]);
+        $this->assertFlashMessage('データベースのみアップデートを実行できる状態ではありません。');
+        $this->assertSame($before, BcUtil::getDbVersion('BaserCore'));
+    }
+
+    /**
+     * test update
+     *
+     * データベースのみアップデートが実行できる状態では、BaserCore の更新を実行する
+     */
+    public function test_update_dbOnly_success(): void
+    {
+        $this->enableSecurityToken();
+        $this->enableCsrfToken();
+        $this->mockService(PluginsAdminServiceInterface::class, function () {
+            $mock = $this->getMockBuilder(PluginsAdminService::class)
+                ->onlyMethods(['isDbOnlyUpdatable', 'update'])
+                ->getMock();
+            $mock->method('isDbOnlyUpdatable')->willReturn(true);
+            $mock->expects($this->once())->method('update')->with('BaserCore', 'test')->willReturn(true);
+            return $mock;
+        });
+        $this->put('/baser/admin/baser-core/plugins/update/BaserCore', [
+            'connection' => 'test',
+            'update' => 1
+        ]);
+        $this->assertFlashMessage('アップデート処理が完了しました。画面下部のアップデートログを確認してください。');
+    }
+
+    /**
+     * test update
+     *
+     * データベースのみアップデートが実行できる状態では、専用のボタンを表示する
+     */
+    public function test_update_dbOnly_view(): void
+    {
+        $this->mockService(PluginsAdminServiceInterface::class, function () {
+            $mock = $this->getMockBuilder(PluginsAdminService::class)
+                ->onlyMethods(['isDbOnlyUpdatable'])
+                ->getMock();
+            $mock->method('isDbOnlyUpdatable')->willReturn(true);
+            return $mock;
+        });
+        $this->get('/baser/admin/baser-core/plugins/update');
+        $this->assertResponseOk();
+        $this->assertResponseContains('データベースのみアップデート');
+        $this->assertResponseContains('BtnUpdateDbOnly');
+    }
+
+    /**
+     * test getUpdateWarnings
+     *
+     * データベースのみアップデートができる状態では、書き込み権限の警告を出さない
+     */
+    public function test_getUpdateWarnings(): void
+    {
+        $controller = new PluginsController($this->getRequest('/baser/admin/baser-core/plugins/update'));
+        $method = new \ReflectionMethod($controller, 'getUpdateWarnings');
+        $vars = [
+            'isWritableVendor' => false,
+            'isWritableComposerJson' => false,
+            'isWritableComposerLock' => false,
+            'isDevelopmentVersion' => false,
+            'isDbOnlyUpdatable' => false,
+        ];
+        // 書き込み権限がなく、データベースのみアップデートもできない場合は 3 件
+        $this->assertCount(3, $method->invoke($controller, $vars));
+        // データベースのみアップデートができる場合は出さない
+        $vars['isDbOnlyUpdatable'] = true;
+        $this->assertSame([], $method->invoke($controller, $vars));
+        // 開発版の警告は、データベースのみアップデートができる状態でも変わらない
+        $vars['isDevelopmentVersion'] = true;
+        $this->assertCount(1, $method->invoke($controller, $vars));
     }
 
     /**

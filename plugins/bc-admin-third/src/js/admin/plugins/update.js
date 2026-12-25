@@ -43,6 +43,7 @@ const updateForm = {
      */
     registerEvents() {
         $("#BtnUpdate").on('click', this.update);
+        $("#BtnUpdateDbOnly").on('click', this.update);
         $("#BtnDownload").on('click', $.bcUtil.showLoader);
         $("#php").on('change', this.toggleUpdate);
         $("#force").on('click', function(){

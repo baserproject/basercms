@@ -39,7 +39,7 @@ use BaserCore\View\BcAdminAppView;
     </p>
   <?php else: ?>
     <?php if ($dbVersion !== $programVersion): ?>
-      <p><?php echo __d('baser_core', 'データベースのバージョンの整合性がありません。<br>アップデートの前にプログラムのバージョンに合わせて データベースの site_configs テーブルの version フィールドを更新してください。') ?></p>
+      <p><?php echo __d('baser_core', 'プログラムとデータベースのバージョンが一致していません。プログラムのバージョンがデータベースより新しい場合は「データベースのみアップデート」を実行してください。site_configs テーブルを直接書き換えないでください。') ?></p>
     <?php else: ?>
       <p><?php echo __d('baser_core', '利用可能なアップデートはありません。') ?></p>
     <?php endif ?>
