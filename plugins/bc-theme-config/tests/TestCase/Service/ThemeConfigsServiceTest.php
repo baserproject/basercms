@@ -21,6 +21,7 @@ use BcThemeConfig\Model\Entity\ThemeConfig;
 use BcThemeConfig\Service\ThemeConfigsService;
 use BcThemeConfig\Service\ThemeConfigsServiceInterface;
 use BcThemeConfig\Test\Scenario\ThemeConfigsScenario;
+use Cake\Core\Plugin;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
 use Laminas\Diactoros\UploadedFile;
 
@@ -110,25 +111,11 @@ class ThemeConfigsServiceTest extends BcTestCase
         //データを生成
         $this->getRequest()->getAttribute('currentSite');
         SiteFactory::make(['id' => 1, 'status' => true, 'theme' => 'BcThemeSample'])->persist();
-        // 色未指定の保存で updateColorConfig() が現在テーマ（BcThemeSample）の config.css を
-        // unlink する。Git 管理ファイルのため退避し、finally で復元する。
-        $configPath = ROOT . DS . 'plugins' . DS . 'BcThemeSample' . DS . 'webroot' . DS . 'css' . DS . 'config.css';
-        $configBackup = file_exists($configPath) ? file_get_contents($configPath) : null;
-        $configMode = file_exists($configPath) ? (fileperms($configPath) & 0777) : null;
-        try {
-            //テストメソッドをコール
-            $this->ThemeConfigsService->update(['logo_alt' => 'baserCMS']);
-            //テーマ設定のデータが更新されたか確認すること
-            $themeConfigs = $this->ThemeConfigsService->get();
-            $this->assertEquals($themeConfigs->logo_alt, 'baserCMS');
-        } finally {
-            if ($configBackup !== null && !file_exists($configPath)) {
-                file_put_contents($configPath, $configBackup);
-                if ($configMode !== null) {
-                    chmod($configPath, $configMode);
-                }
-            }
-        }
+        //テストメソッドをコール
+        $this->ThemeConfigsService->update(['logo_alt' => 'baserCMS']);
+        //テーマ設定のデータが更新されたか確認すること
+        $themeConfigs = $this->ThemeConfigsService->get();
+        $this->assertEquals($themeConfigs->logo_alt, 'baserCMS');
     }
 
     /**
@@ -240,6 +227,45 @@ class ThemeConfigsServiceTest extends BcTestCase
         $File = new BcFile($configPath);
         $File->create();
         $File->write($fileContentBefore);
+    }
+
+    /**
+     * test updateColorConfig
+     * 色の指定が全て空の場合に、テーマの config.css を残し、生成済みの config.css だけを削除すること
+     */
+    public function test_updateColorConfigEmpty()
+    {
+        SiteFactory::make(['id' => 1, 'status' => true, 'theme' => 'BcColumn'])->persist();
+        $themePath = Plugin::path('BcColumn') . 'webroot' . DS . 'css' . DS . 'config.css';
+        $outputPath = WWW_ROOT . 'files' . DS . 'theme_configs' . DS . 'config.css';
+        $themeBackup = file_get_contents($themePath);
+        $outputBackup = file_exists($outputPath) ? file_get_contents($outputPath) : null;
+
+        try {
+            // 色を指定すると生成される
+            $this->ThemeConfigsService->updateColorConfig(new ThemeConfig(['color_main' => '001800']));
+            $this->assertStringContainsString('#001800', file_get_contents($outputPath));
+
+            // 全て空にすると、生成済みのファイルだけが削除される
+            $empty = new ThemeConfig(['color_main' => '', 'color_sub' => '', 'color_link' => '', 'color_hover' => '']);
+            $this->assertTrue($this->ThemeConfigsService->updateColorConfig($empty));
+            $this->assertFileDoesNotExist($outputPath);
+            $this->assertStringEqualsFile($themePath, $themeBackup);
+
+            // 生成済みのファイルが無い状態でもエラーにならない
+            $this->assertTrue($this->ThemeConfigsService->updateColorConfig($empty));
+
+            // もう一度色を指定すると反映される
+            $this->ThemeConfigsService->updateColorConfig(new ThemeConfig(['color_main' => '002900']));
+            $this->assertStringContainsString('#002900', file_get_contents($outputPath));
+        } finally {
+            if (!file_exists($themePath)) file_put_contents($themePath, $themeBackup);
+            if ($outputBackup !== null) {
+                file_put_contents($outputPath, $outputBackup);
+            } elseif (file_exists($outputPath)) {
+                unlink($outputPath);
+            }
+        }
     }
 
 }
