@@ -231,11 +231,11 @@ class McpServerTest extends BcTestCase
     {
         $response = $this->listTools();
 
-        $this->assertCount(67, $response['result']['tools']);
+        $this->assertCount(70, $response['result']['tools']);
     }
 
     /**
-     * test ユーザー管理を有効にしたときのツール
+     * test ユーザーの追加と編集を有効にしたときのツール
      *
      * 初期状態では提供しないため、ツールの共通の決まりを有効にした状態でも確認する
      */

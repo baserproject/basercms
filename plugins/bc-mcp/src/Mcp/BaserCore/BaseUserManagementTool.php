@@ -21,8 +21,8 @@ use Cake\Datasource\EntityInterface;
 /**
  * ユーザー管理ツールの基底クラス
  *
- * ユーザー管理は、設定 BcMcp.allowUserManagement で有効にしたサイトで、
- * システム管理グループに所属する操作者だけが利用できる。
+ * 利用できるのは、システム管理グループに所属する操作者だけ。
+ * 閲覧は設定なしで、追加と編集は設定 BcMcp.allowUserManagement で有効にしたサイトだけで利用できる。
  */
 abstract class BaseUserManagementTool extends BaseMcpTool
 {
@@ -33,7 +33,7 @@ abstract class BaseUserManagementTool extends BaseMcpTool
     protected const MAX_TEXT_LENGTH = 100;
 
     /**
-     * ユーザー管理が有効かどうか判定する
+     * ユーザーの追加と編集が有効かどうか判定する
      *
      * 'false' などの文字列を有効とみなさないよう、true だけを有効とする
      *
@@ -45,7 +45,23 @@ abstract class BaseUserManagementTool extends BaseMcpTool
     }
 
     /**
-     * ユーザー管理を利用できることを確かめてから処理を実行する
+     * ユーザーの追加と編集を利用できることを確かめてから処理を実行する
+     *
+     * @param callable $callback 実行する処理
+     * @return array
+     */
+    protected function executeUserManagement(callable $callback): array
+    {
+        return $this->executeForAdmin(function() use ($callback) {
+            if (!self::isEnabled()) {
+                throw new \Exception('ユーザーの追加と編集は、このサイトでは有効になっていません。');
+            }
+            return $callback();
+        });
+    }
+
+    /**
+     * 操作者がシステム管理グループに所属することを確かめてから処理を実行する
      *
      * システム管理グループの操作者にはアクセスルールの判定が働かず、
      * それ以外のグループにはアクセスルールで許可できてしまうため、ここで判定する
@@ -53,14 +69,11 @@ abstract class BaseUserManagementTool extends BaseMcpTool
      * @param callable $callback 実行する処理
      * @return array
      */
-    protected function executeUserManagement(callable $callback): array
+    protected function executeForAdmin(callable $callback): array
     {
         return $this->executeWithErrorHandling(function() use ($callback) {
-            if (!self::isEnabled()) {
-                throw new \Exception('ユーザー管理は、このサイトでは有効になっていません。');
-            }
             if (!$this->isAdminLoginUser(McpContext::getLoginUserId())) {
-                throw new \Exception('ユーザー管理を利用できるのは、システム管理グループのユーザーだけです。');
+                throw new \Exception('ユーザーの情報を扱えるのは、システム管理グループのユーザーだけです。');
             }
             return $callback();
         });

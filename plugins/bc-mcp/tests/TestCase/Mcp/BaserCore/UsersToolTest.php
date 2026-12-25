@@ -18,8 +18,6 @@ use BaserCore\Test\Factory\UsersUserGroupFactory;
 use BaserCore\Test\Scenario\InitAppScenario;
 use BaserCore\TestSuite\BcTestCase;
 use BcMcp\Controller\McpProxyController;
-use BcMcp\Mcp\BaserCore\BaserCoreServer;
-use BcMcp\Mcp\BaserCore\UserGroupsTool;
 use BcMcp\Mcp\BaserCore\UsersTool;
 use BcMcp\Mcp\McpContext;
 use BcMcp\Test\TestSuite\McpTestTrait;
@@ -40,11 +38,6 @@ class UsersToolTest extends BcTestCase
 
     use ScenarioAwareTrait;
     use McpTestTrait;
-
-    /**
-     * ユーザー管理のツール名
-     */
-    private const TOOLS = ['getUsers', 'getUser', 'getUserGroups', 'addUser', 'editUser'];
 
     /**
      * Set up
@@ -178,31 +171,37 @@ class UsersToolTest extends BcTestCase
     }
 
     /**
-     * test 設定が無効のときは、一覧に出ず、呼び出しても動かない
+     * test 設定が無効のときも閲覧はでき、追加と編集は一覧に出ず、呼び出しても動かない
      */
     public function testDisabled()
     {
         // 真とみなされる値でも、true 以外は無効として扱う
         foreach([false, null, 'false', 'true', 1] as $value) {
             Configure::write('BcMcp.allowUserManagement', $value);
-            $this->assertNotContains(UsersTool::class, BaserCoreServer::getToolClasses());
-            $this->assertNotContains(UserGroupsTool::class, BaserCoreServer::getToolClasses());
+            foreach(['addUser', 'editUser'] as $tool) {
+                $this->assertFalse(UsersTool::getPermissionUrl($tool, ['id' => 2]));
+                $this->assertFalse($this->checkPermission(1, $tool), $tool);
+                [, $isError] = $this->callMcpTool($tool, ['id' => 2]);
+                $this->assertTrue($isError, $tool);
+            }
         }
-        foreach(self::TOOLS as $tool) {
-            $this->assertFalse(UsersTool::getPermissionUrl($tool, ['id' => 2]));
-            $this->assertFalse(UserGroupsTool::getPermissionUrl($tool, ['id' => 2]));
-            $this->assertFalse($this->checkPermission(1, $tool), $tool);
-            [, $isError] = $this->callMcpTool($tool, ['id' => 2]);
-            $this->assertTrue($isError, $tool);
+        // 閲覧は、システム管理グループだけができる
+        foreach(['getUsers', 'getUser', 'getUserGroups'] as $tool) {
+            $this->assertTrue($this->checkPermission(1, $tool, 'mcp:read'), $tool);
         }
-        // ツールの処理を直接呼び出しても動かない
+        McpContext::setLoginUserId(1);
+        $this->assertCount(2, $this->callOk('getUsers')['data']);
+        $this->assertEquals('operator@example.com', $this->callOk('getUser', ['id' => 2])['email']);
+        $this->assertContains('グループ2', array_column($this->callOk('getUserGroups')['data'], 'title'));
+        McpContext::setLoginUserId(2);
+        foreach(['getUsers', 'getUser', 'getUserGroups'] as $tool) {
+            $this->assertStringContainsString('システム管理グループ', $this->callNg($tool, $tool === 'getUser'? ['id' => 1] : []));
+        }
+        // ツールの処理を直接呼び出しても、追加と編集は動かない
         McpContext::setLoginUserId(1);
         $count = $this->countUsers();
-        $this->assertStringContainsString('有効になっていません', (new UsersTool())->getUsers()['content']);
-        $this->assertStringContainsString('有効になっていません', (new UsersTool())->getUser(2)['content']);
         $this->assertStringContainsString('有効になっていません', (new UsersTool())->addUser('姓', 'a@example.com', [2])['content']);
         $this->assertStringContainsString('有効になっていません', (new UsersTool())->editUser(2, '変更')['content']);
-        $this->assertStringContainsString('有効になっていません', (new UserGroupsTool())->getUserGroups()['content']);
         $this->assertEquals($count, $this->countUsers());
         $this->assertEquals('山田', $this->getSavedUser(2)->real_name_1);
     }
