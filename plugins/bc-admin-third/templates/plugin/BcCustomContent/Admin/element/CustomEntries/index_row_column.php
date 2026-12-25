@@ -19,39 +19,52 @@
  * @noTodo
  * @unitTest
  */
-$type = $customLink->custom_field->type ?? '';
-$isDisplayField = $entity->custom_table->display_field === $customLink->name;
-// 前後見出しは、値と分けてエスケープして出力する
-$value = (string)$this->CustomContent->getFieldValue($entity, $customLink->name, [
+$value = $this->CustomContent->getFieldValue($entity, $customLink->name, [
   'beforeHead' => false,
   'afterHead' => false,
   'beforeLinefeed' => false,
   'afterLinefeed' => false
 ]);
-// リンク・画像・改行などのタグを組み立てて返すフィールドは、値をヘルパー側でエスケープしているため HTML のまま表示する
-// WYSIWYG エディタの内容も HTML のまま表示する
-$isHtmlField = in_array($type, ['BcCcWysiwyg', 'BcCcTextarea', 'BcCcEmail', 'BcCcTel', 'BcCcFile', 'BcCcHidden'], true);
-if ($isDisplayField || !$isHtmlField) {
-  // 編集画面へのリンクに使う場合と、BurgerEditor の内容は、文章だけを表示する
-  if ($type === 'BcCcFile') {
-    $fileName = $entity->{$customLink->name};
-    $value = is_string($fileName)? basename($fileName) : '';
-  } elseif ($isHtmlField || $type === 'BcCcBurgerEditor') {
-    $value = strip_tags($value);
-  }
-  // それ以外のフィールドは、エスケープして出力する（格納型 XSS 対策）。ヘルパー側でエスケープ済みの値を、二重にエスケープしない
-  $value = h($value, false);
+$isTitle = ($entity->custom_table->display_field === $customLink->name);
+$type = $customLink->custom_field->type ?? '';
+// フィールドのヘルパーの get() がエスケープ済みの文字列を返すフィールドは、そのまま出力する
+// （もう一度エスケープすると、「&」が「&amp;」と表示されるなど二重になるため）
+$escapedTypes = ['BcCcText', 'BcCcAutoZip', 'BcCcPassword', 'BcCcPref', 'BcCcCheckbox', 'BcCcRelated'];
+// フィールドのヘルパーの get() が、エスケープ済みの値から HTML を作って返すフィールドは、そのまま出力する
+// （テキストエリアの改行・メールと電話のリンク・ファイルの画像やリンク・隠しフィールド）。タイトルのリンクの中ではタグを外す
+$htmlTypes = ['BcCcTextarea', 'BcCcEmail', 'BcCcTel', 'BcCcFile', 'BcCcHidden'];
+if ($type === 'BcCcFile' && $isTitle) {
+  // 画像はタグを外すと何も残らないため、タイトルのリンクにはファイル名を表示する
+  $fileName = $entity->{$customLink->name};
+  $out = is_string($fileName)? h(basename($fileName)) : '';
+} elseif (in_array($type, $escapedTypes, true)) {
+  $out = (string)$value;
+} elseif (in_array($type, $htmlTypes, true)) {
+  $out = $isTitle? strip_tags((string)$value) : (string)$value;
+} elseif ($type === 'BcCcWysiwyg' && !$isTitle) {
+  // WYSIWYG エディタの内容は HTML のまま表示する
+  $out = (string)$value;
+} elseif (in_array($type, ['BcCcWysiwyg', 'BcCcBurgerEditor'], true)) {
+  // タイトルのリンクの中の WYSIWYG エディタと、BurgerEditor の内容は、文章だけを表示する
+  $out = h(strip_tags((string)$value), false);
+} else {
+  // それ以外（選択肢のラベル・日付・地図や、ほかのプラグインのフィールドなど）はエスケープして出力する（格納型 XSS 対策）
+  $out = h((string)$value, false);
+}
+// 前見出し・後見出しは、それぞれエスケープしてから値と &nbsp; でつなぐ
+// （値と見出しをまとめてエスケープすると &nbsp; が文字のまま表示されるため）
+if (!empty($customLink->display_front)) {
+  if ($customLink->before_head) $out = h($customLink->before_head) . '&nbsp;' . $out;
+  if ($customLink->after_head) $out = $out . '&nbsp;' . h($customLink->after_head);
 }
 ?>
 
 
 <td class="bca-table-listup__tbody-td">
-  <?php echo $this->CustomContentAdmin->beforeHead($customLink) ?>
-  <?php if($isDisplayField): ?>
-  <?php $this->BcBaser->link($value, ['action' => 'edit', $tableId, $entity->id], ['escapeTitle' => false]) ?>
+  <?php if($isTitle): ?>
+  <?php $this->BcBaser->link($out, ['action' => 'edit', $tableId, $entity->id], ['escape' => false]) ?>
   <?php else : ?>
-  <?php echo $value ?>
+  <?php echo $out ?>
   <?php endif ?>
-  <?php echo $this->CustomContentAdmin->afterHead($customLink) ?>
 </td>
 

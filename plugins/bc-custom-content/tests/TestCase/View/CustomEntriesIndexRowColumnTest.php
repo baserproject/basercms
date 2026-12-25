@@ -96,6 +96,8 @@ class CustomEntriesIndexRowColumnTest extends BcTestCase
             'セレクト' => ['BcCcSelect', '1', 'A&amp;B'],
             // タグを組み立てて返すフィールドでも、値はエスケープされる
             'Eメールの値に含まれるタグ' => ['BcCcEmail', '"><b>x</b>', '<a href="mailto:&quot;&gt;&lt;b&gt;x&lt;/b&gt;">&quot;&gt;&lt;b&gt;x&lt;/b&gt;</a>'],
+            '日付' => ['BcCcDate', '2026-01-02', '2026/01/02'],
+            '隠しフィールド' => ['BcCcHidden', 'a', '<input type="hidden" name="target" value="a">'],
             '空の値' => ['BcCcText', null, ''],
         ];
     }
@@ -129,7 +131,7 @@ class CustomEntriesIndexRowColumnTest extends BcTestCase
     public function test_heads()
     {
         $this->assertSame(
-            '約 &lt;&nbsp; 10 &nbsp;円',
+            '約 &lt;&nbsp;10&nbsp;円',
             $this->render('BcCcText', '10', false, ['before_head' => '約 <', 'after_head' => '円'])
         );
     }
