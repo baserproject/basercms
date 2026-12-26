@@ -17,6 +17,7 @@ use BaserCore\Test\Factory\UsersUserGroupFactory;
 use BaserCore\Test\Scenario\InitAppScenario;
 use BaserCore\TestSuite\BcTestCase;
 use BcMcp\Controller\McpProxyController;
+use BcMcp\Mcp\McpContext;
 use Cake\Core\Configure;
 use Cake\Http\Exception\BadRequestException;
 use Cake\Http\ServerRequest;
@@ -131,6 +132,46 @@ class McpProxyControllerTest extends BcTestCase
         $this->assertTrue($controller->hasApiAdminPrefix($users->get(1, contain: ['UserGroups'])));
         $this->assertFalse($controller->hasApiAdminPrefix($users->get(2, contain: ['UserGroups'])));
         $this->assertTrue($controller->hasApiAdminPrefix($users->get(3, contain: ['UserGroups'])));
+    }
+
+    /**
+     * test checkPermission - serverInfo
+     *
+     * serverInfo はツールクラスに権限 URL を持たないため、読み取りのスコープを持つシステム管理者のみ許可する
+     */
+    public function testCheckPermissionServerInfo()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        UserGroupFactory::make(['id' => 2, 'name' => 'operators', 'title' => 'operators', 'auth_prefix' => 'Admin,Api/Admin'])->persist();
+        UserFactory::make(['id' => 2, 'name' => 'operator', 'email' => 'operator@example.com', 'status' => true])->persist();
+        UsersUserGroupFactory::make(['user_id' => 2, 'user_group_id' => 2])->persist();
+        $_ENV['USE_CORE_ADMIN_API'] = 'true';
+        $request = ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => 'serverInfo', 'arguments' => []]];
+
+        $check = function(int $userId, array $scopes, array $mcpRequest) {
+            McpContext::setLoginUserId($userId);
+            $controller = new McpProxyController((new ServerRequest())->withAttribute('oauth_scopes', $scopes));
+            try {
+                return $controller->checkPermission($mcpRequest);
+            } finally {
+                McpContext::clear();
+            }
+        };
+
+        try {
+            // システム管理者は読み取りのスコープで実行できる
+            $this->assertTrue($check(1, ['mcp:read'], $request));
+            $this->assertTrue($check(1, ['mcp:read', 'mcp:write'], $request));
+            // スコープが無い場合は拒否する
+            $this->assertFalse($check(1, [], $request));
+            // システム管理者以外は拒否する
+            $this->assertFalse($check(2, ['mcp:read', 'mcp:write'], $request));
+            // 権限 URL を持たない他のツールは、システム管理者でも拒否する
+            $request['params']['name'] = 'notExistsTool';
+            $this->assertFalse($check(1, ['mcp:read', 'mcp:write'], $request));
+        } finally {
+            unset($_ENV['USE_CORE_ADMIN_API']);
+        }
     }
 
     /**
