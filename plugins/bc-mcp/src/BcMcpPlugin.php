@@ -94,7 +94,6 @@ class BcMcpPlugin extends BcPlugin
         $routes->scope('/', function(RouteBuilder $builder) {
             $builder->setRouteClass(InflectedRoute::class);
 
-            $builder->connect('/mcp', ['plugin' => 'BcMcp', 'controller' => 'McpProxy', 'action' => 'index'], ['routeClass' => InflectedRoute::class]);
             $builder->connect('/bc-mcp', ['plugin' => 'BcMcp', 'controller' => 'McpProxy', 'action' => 'index'], ['routeClass' => InflectedRoute::class]);
 
             // OAuth 2.0 保護リソースメタデータエンドポイント (RFC 9728)
