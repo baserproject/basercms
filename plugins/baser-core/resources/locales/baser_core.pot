@@ -9025,22 +9025,6 @@ msgstr ""
 msgid "検索インデックス No.{0} を本当に削除してもいいですか？"
 msgstr ""
 
-#: ./plugins/bc-admin-third/templates/plugin/BcSearchIndex/Admin/element/help/search_indexes_add.php:18
-msgid "ユーザーヘルプ"
-msgstr ""
-
-#: ./plugins/bc-admin-third/templates/plugin/BcSearchIndex/Admin/element/help/search_indexes_add.php:19
-msgid "baserCMSの管理システムで管理できないコンテンツの登録に利用します。"
-msgstr ""
-
-#: ./plugins/bc-admin-third/templates/plugin/BcSearchIndex/Admin/element/help/search_indexes_add.php:21
-msgid "「管理できないコンテンツ」とは、baserCMSをカスタマイズした場合の新しいURLや、検索インデックスへの自動登録をサポートしていないプラグインのコンテンツURLを指します。"
-msgstr ""
-
-#: ./plugins/bc-admin-third/templates/plugin/BcSearchIndex/Admin/element/help/search_indexes_add.php:22
-msgid "画像ファイルや、静的HTMLは登録できません。"
-msgstr ""
-
 #: ./plugins/bc-admin-third/templates/plugin/BcSearchIndex/Admin/element/help/search_indexes_index.php:18
 msgid "baserCMSでは、サイト内検索の対象とするデータを「検索インデックス」として管理しており、Webページやプラグインコンテンツの追加・更新時に、自動的に更新されるようになっています。<br />また、サイト内検索での検索結果の表示順は、優先度、更新日によって確定する事となっており、ここでは次の処理を行う事ができます。"
 msgstr ""
@@ -9051,10 +9035,6 @@ msgstr ""
 
 #: ./plugins/bc-admin-third/templates/plugin/BcSearchIndex/Admin/element/help/search_indexes_index.php:22
 msgid "検索結果に表示されるコンテンツの削除"
-msgstr ""
-
-#: ./plugins/bc-admin-third/templates/plugin/BcSearchIndex/Admin/element/help/search_indexes_index.php:23
-msgid "baserCMSで管理できないコンテンツの検索インデックスへの登録"
 msgstr ""
 
 #: ./plugins/bc-admin-third/templates/plugin/BcSearchIndex/Admin/element/search/search_indexes_index.php:38
