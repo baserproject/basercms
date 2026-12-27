@@ -314,7 +314,7 @@ NODE_TLS_REJECT_UNAUTHORIZED=0 \
 
 ### システム情報
 
-- `serverInfo`: サーバー情報を取得
+- `serverInfo`: サーバー情報を取得（システム管理グループのみ）
 
 ## 使用例
 

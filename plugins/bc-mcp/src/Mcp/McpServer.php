@@ -3,7 +3,6 @@ declare(strict_types=1);
 
 namespace BcMcp\Mcp;
 
-use BaserCore\Utility\BcUtil;
 use Cake\Core\Configure;
 use Mcp\Server\McpServer as SdkMcpServer;
 
@@ -50,36 +49,6 @@ class McpServer
                 (new $toolClass())->registerTools($this->server);
             }
         }
-
-        // サーバー情報ツールを追加
-        // outputSchema を宣言しないと SDK が配列の戻り値を受け付けない
-        $this->server->tool(
-            name: 'serverInfo',
-            description: 'サーバーのバージョンや環境情報を返します',
-            callback: [$this, 'serverInfo'],
-            // BaseMcpTool を継承していないため定数を参照できない。
-            // ANNOTATION_READ と同じ内容を直接指定する。
-            annotations: ['readOnlyHint' => true, 'openWorldHint' => false],
-            outputSchema: [
-                'type' => 'object',
-                'properties' => [
-                    'php_version' => ['type' => 'string', 'description' => 'PHP のバージョン'],
-                    'basercms_version' => ['type' => 'string', 'description' => 'baserCMS のバージョン'],
-                    'cakephp_version' => ['type' => 'string', 'description' => 'CakePHP のバージョン'],
-                    'server_time' => ['type' => 'string', 'description' => 'サーバーの現在日時'],
-                    'timezone' => ['type' => 'string', 'description' => 'タイムゾーン'],
-                    'mcp_server_version' => ['type' => 'string', 'description' => 'MCP サーバーのバージョン'],
-                    'supported_clients' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => '対応クライアント'],
-                    'available_transports' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => '利用可能なトランスポート'],
-                ]
-            ],
-            inputSchema: [
-                'type' => 'object',
-                'properties' => [
-                    'id' => ['type' => 'number', 'description' => 'ID'],
-                ]
-            ]
-        );
     }
 
     /**
@@ -90,26 +59,6 @@ class McpServer
     public function getServer(): SdkMcpServer
     {
         return $this->server;
-    }
-
-    /**
-     * サーバー情報を取得する
-     *
-     * @param int|null $id ID
-     * @return array
-     */
-    public function serverInfo(?int $id = null): array
-    {
-        return [
-            'php_version' => PHP_VERSION,
-            'basercms_version' => BcUtil::getVersion(),
-            'cakephp_version' => Configure::version(),
-            'server_time' => date('Y-m-d H:i:s'),
-            'timezone' => date_default_timezone_get(),
-            'mcp_server_version' => '1.0.0',
-            'supported_clients' => ['ChatGPT', 'Claude', 'Custom MCP Clients'],
-            'available_transports' => ['http'],
-        ];
     }
 
 }

@@ -12,7 +12,7 @@ declare(strict_types=1);
 namespace BcMcp\Test\TestCase\Mcp;
 
 use BaserCore\TestSuite\BcTestCase;
-use BcMcp\Mcp\McpServer;
+use BcMcp\Mcp\PermissionManager;
 use BcMcp\Test\TestSuite\McpTestTrait;
 use Cake\Core\Configure;
 
@@ -159,15 +159,18 @@ class McpServerTest extends BcTestCase
     }
 
     /**
-     * test serverInfo が提供するトランスポートは HTTP のみ
+     * test すべてのツールに、権限の判定に使う URL がある
      *
-     * 認証と権限を通らない stdio 経路は提供しない
+     * ない場合は、システム管理グループのユーザーでも実行できない
      */
-    public function testServerInfoReportsHttpOnly()
+    public function testAllToolsHavePermissionUrl()
     {
-        $result = (new McpServer())->serverInfo();
-
-        $this->assertEquals(['http'], $result['available_transports']);
+        $permissionManager = new PermissionManager();
+        foreach($this->listTools()['result']['tools'] as $tool) {
+            // 引数によって URL が変わるツールのため、ID を渡しておく
+            $args = ['id' => 1, 'blogContentId' => 1, 'customTableId' => 1, 'mailContentId' => 1];
+            $this->assertNotFalse($permissionManager->getPermissionUrl($tool['name'], $args), $tool['name']);
+        }
     }
 
     /**
