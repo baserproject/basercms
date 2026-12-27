@@ -145,6 +145,8 @@ class McpServerManagerControllerTest extends BcTestCase
         $this->assertResponseContains('/baser/admin/baser-core/user_groups/edit/2');
         $this->assertResponseContains('/baser/admin/baser-core/permission_groups/index/2');
         $this->assertResponseContains('https://baserproject.github.io/5/operation/application/ai_agent');
+        $this->assertResponseContains('ローカル環境で使う場合');
+        $this->assertResponseContains('https://baserproject.github.io/5/functions/bc-mcp/#');
     }
 
     /**

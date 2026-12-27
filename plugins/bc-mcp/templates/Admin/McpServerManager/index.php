@@ -119,6 +119,15 @@ $scopeLabels = [
           </ul>
         </div>
       </div>
+
+      <div class="bca-data-list__item">
+        <div class="bca-data-list__item-label">ローカル環境で使う場合</div>
+        <div class="bca-data-list__item-value">
+          手元の開発環境には、AI アプリからコマンドでつなげます。設定方法は
+          <a href="https://baserproject.github.io/5/functions/bc-mcp/#%E3%83%AD%E3%83%BC%E3%82%AB%E3%83%AB%E7%92%B0%E5%A2%83%E3%81%AB%E3%81%A4%E3%81%AA%E3%81%90" target="_blank" rel="noopener">公式ガイドの「ローカル環境につなぐ」</a>
+          をご覧ください。
+        </div>
+      </div>
     </div>
 
   </div>

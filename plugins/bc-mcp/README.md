@@ -13,7 +13,7 @@ baserCMS用のMCP（Model Context Protocol）サーバープラグインです�
 - BurgerEditor の画像の登録、検索、削除
 - ユーザーの取得、無効な状態での作成、名前の編集（初期状態ではオフ）
 - サーバー情報の取得
-- HTTP トランスポートサポート
+- HTTP と標準入出力（stdio）のトランスポートに対応
 
 ## 設定
 ### configフォルダの権限設定
@@ -30,6 +30,7 @@ baserCMSの管理画面の「システム」→「プラグイン管理」から
 
 ## MCPサーバーの起動
 起動操作は不要です。MCPサーバーはbaserCMSのリクエスト内で動作するため、常駐プロセスを立てる必要はありません。
+手元の開発環境には、URL の代わりに[コマンドを使ってつなぐ](#ローカル環境でコマンドを使ってつなぐ)こともできます。
 
 メニューの「MCPサーバー管理」では、接続用のURL・提供しているツールの一覧・直近の接続状況を確認できます。
 
@@ -81,7 +82,101 @@ Claude Pro 以上の契約が必要です。
 
 ### その他のMCPクライアント
 
-HTTPトランスポートをサポートする任意のMCPクライアントで使用できます。
+HTTPトランスポートか標準入出力（stdio）をサポートする、任意のMCPクライアントで使用できます。
+
+## ローカル環境でコマンドを使ってつなぐ
+手元の開発環境の baserCMS には、AI アプリからコマンドでつなげます。サイトの公開も、証明書の用意も、OAuth の許可も要りません。
+
+使えるのは、手元のパソコンで動く AI アプリ（Claude のデスクトップアプリ、Claude Code、Visual Studio Code、Codex など）です。Web 版の Claude.ai やスマートフォンのアプリからは、この方法ではつなげません。これらから使う場合は「[ローカル環境をHTTPSで公開して動作確認する](#ローカル環境をhttpsで公開して動作確認する)」を参照してください。
+
+### つなぎ方
+先に、管理画面の「プラグイン管理」で BcMcp を有効にしておきます。有効でないと、コマンドが見つからないというエラーになります。
+
+AI アプリの設定に、次のコマンドを登録します。コマンドの起動と終了は AI アプリが行うので、自分で実行する必要はありません。
+
+```shell
+php -d display_errors=stderr /path/to/basercms/bin/cake.php bc_mcp.server --user 1
+```
+
+| 指定 | 内容 |
+|---|---|
+| `/path/to/basercms` | baserCMS を設置したフォルダ。絶対パスで書きます |
+| `--user` | 操作するユーザーの ID（必須）。このユーザーの権限で動きます |
+| `-d display_errors=stderr` | PHP の警告が通信に混ざって、接続が切れるのを防ぎます。外さないでください |
+
+Docker で動かしている場合は、同じコマンドの前に `docker exec` を付けます。`bc-php` は、使っているコンテナの名前に置き換えてください。
+
+```shell
+docker exec -i -u www-data bc-php php -d display_errors=stderr /var/www/html/bin/cake.php bc_mcp.server --user 1
+```
+
+`-u www-data` は、作られるファイルの所有者を Web サーバーとそろえるための指定です。付けないと、管理画面から画像などを変更できなくなることがあります。Docker を使わない場合も、Web サーバーと別のユーザーで動かすときは、`tmp`・`logs`・`webroot/files` に両方から書き込めるようにしてください。
+
+### AI アプリの設定例
+**Claude のデスクトップアプリ**（`claude_desktop_config.json`）
+
+```json
+{
+  "mcpServers": {
+    "basercms": {
+      "command": "php",
+      "args": ["-d", "display_errors=stderr", "/path/to/basercms/bin/cake.php", "bc_mcp.server", "--user", "1"]
+    }
+  }
+}
+```
+
+Docker の場合は、次のように書きます。
+
+```json
+{
+  "mcpServers": {
+    "basercms": {
+      "command": "docker",
+      "args": [
+        "exec", "-i", "-u", "www-data", "bc-php",
+        "php", "-d", "display_errors=stderr", "/var/www/html/bin/cake.php", "bc_mcp.server", "--user", "1"
+      ]
+    }
+  }
+}
+```
+
+**Claude Code**
+
+```shell
+claude mcp add basercms -- php -d display_errors=stderr /path/to/basercms/bin/cake.php bc_mcp.server --user 1
+```
+
+**Visual Studio Code**（`mcp.json`）
+
+```json
+{
+  "servers": {
+    "basercms": {
+      "type": "stdio",
+      "command": "php",
+      "args": ["-d", "display_errors=stderr", "/path/to/basercms/bin/cake.php", "bc_mcp.server", "--user", "1"]
+    }
+  }
+}
+```
+
+**Codex**（`~/.codex/config.toml`）
+
+```toml
+[mcp_servers.basercms]
+command = "php"
+args = ["-d", "display_errors=stderr", "/path/to/basercms/bin/cake.php", "bc_mcp.server", "--user", "1"]
+```
+
+### 知っておくこと
+- 使えるツールと権限は、URL でつないだときと同じです。`--user` のユーザーに許可されたことは、読み取りも書き込みもすべてできます。必要な権限だけを持つユーザーを指定してください
+- PHP のコード、設定ファイル、プラグインの有効・無効を変えたときは、AI アプリからつなぎ直すと反映されます
+- 画像のアップロード用リンクは、`config/.env` の `SITE_URL` をもとに作ります。開発環境の URL と合わせてください
+- `php` や `docker` が見つからないというエラーになるときは、`/usr/local/bin/php` のようにフルパスで書いてください
+- つながらないときは、登録したコマンドをターミナルで実行してみてください。何も表示されずに待っている状態なら、起動できています（`Ctrl+C` で終了します）。エラーの内容は `logs/bc_mcp_error.log` と `logs/cli-error.log` にも残ります
+- 開発環境で使うための機能です。コマンドを実行できる人は、パスワードなしで、指定したユーザーとして操作できます
 
 ## ローカル環境をHTTPSで公開して動作確認する
 
@@ -425,7 +520,10 @@ BcMcpプラグインは以下の仕組みでクライアントと連携します
 3. **McpRequestHandler** → 同一プロセス内でMCPサーバーを実行 → **各ツール** → baserCMS操作
 4. **McpProxyController** → HTTPレスポンス → **クライアント**
 
-常駐プロセスや内部へのHTTP転送は行いません。リクエストごとにMCPサーバーを組み立てるため、
+コマンドを使った接続では、2〜4 の代わりに `ServerCommand` と McpStdioRunner が動きます。AI アプリが接続している間は1つのプロセスで動き続け、
+ツールの実行ごとに、ユーザーと権限を確かめます。
+
+URL での接続では、常駐プロセスや内部へのHTTP転送は行いません。リクエストごとにMCPサーバーを組み立てるため、
 ツールや設定の変更が即座に反映されます。
 
 ### 対応プロトコルバージョン
@@ -441,7 +539,7 @@ BcMcpプラグインは以下の仕組みでクライアントと連携します
    - サーバーによっては、認証ヘッダーや Basic 認証の設定が必要です。公式ガイドの「[AIエージェント連携](https://baserproject.github.io/5/operation/application/ai_agent)」を参照
    - プラグイン管理で BcMcp が有効になっているか確認
    - **自己署名証明書のURLを登録していないか確認**（多くのクライアントは接続を拒否します。
-     「ローカル環境をHTTPSで公開して動作確認する」を参照）
+     「ローカル環境でコマンドを使ってつなぐ」か「ローカル環境をHTTPSで公開して動作確認する」を参照）
    - ログファイルにエラーメッセージがないか確認
 
 2. **403が返る**

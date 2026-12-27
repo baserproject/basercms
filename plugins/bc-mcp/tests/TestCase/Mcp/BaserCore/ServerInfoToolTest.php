@@ -100,6 +100,7 @@ class ServerInfoToolTest extends BcTestCase
             ['php_version', 'basercms_version', 'cakephp_version', 'server_time', 'timezone', 'available_transports'],
             array_keys($result)
         );
+        $this->assertSame(['http', 'stdio'], $result['available_transports']);
         $this->assertSame(PHP_VERSION, $result['php_version']);
         $this->assertSame(BcUtil::getVersion(), $result['basercms_version']);
     }
