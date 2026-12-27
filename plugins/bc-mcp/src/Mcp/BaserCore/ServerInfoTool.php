@@ -81,7 +81,7 @@ class ServerInfoTool extends BaseMcpTool
                 'cakephp_version' => Configure::version(),
                 'server_time' => date('Y-m-d H:i:s'),
                 'timezone' => date_default_timezone_get(),
-                'available_transports' => ['http'],
+                'available_transports' => ['http', 'stdio'],
             ]);
         });
     }

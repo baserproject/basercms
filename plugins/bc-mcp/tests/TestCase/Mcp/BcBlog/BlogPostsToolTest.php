@@ -24,6 +24,7 @@ use BcBlog\Test\Factory\BlogContentFactory;
 use BcBlog\Test\Factory\BlogPostFactory;
 use BcBlog\Test\Scenario\BlogContentScenario;
 use BcBlog\Test\Scenario\BlogPostsAdminServiceScenario;
+use Cake\ORM\TableRegistry;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
 use BcMcp\Mcp\BcBlog\BlogPostsTool;
 use BcMcp\Mcp\McpContext;
@@ -410,11 +411,13 @@ class BlogPostsToolTest extends BcTestCase
         UserFactory::make(['id' => 2, 'name' => 'operator', 'email' => 'operator@example.com', 'status' => true])->persist();
         UsersUserGroupFactory::make(['user_id' => 2, 'user_group_id' => 2])->persist();
         UserFactory::make(['id' => 3, 'name' => 'other', 'email' => 'other@example.com', 'status' => true])->persist();
+        // 元の投稿者は乱数で決まり、変更先と同じ ID になることがあるため固定する
+        TableRegistry::getTableLocator()->get('BcBlog.BlogPosts')->updateAll(['user_id' => 1], ['id' => 1]);
         McpContext::setLoginUserId(2);
         try {
             $result = $this->BlogPostsTool->editBlogPost(1, email: 'other@example.com');
             $this->assertArrayNotHasKey('id', $result);
-            $this->assertNotEquals(3, BlogPostFactory::get(1)->user_id);
+            $this->assertEquals(1, BlogPostFactory::get(1)->user_id);
         } finally {
             McpContext::clear();
         }
