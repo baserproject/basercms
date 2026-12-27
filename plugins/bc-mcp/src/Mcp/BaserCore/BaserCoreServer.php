@@ -26,6 +26,7 @@ class BaserCoreServer
             UsersTool::class,
             UserGroupsTool::class,
             ImageUploadsTool::class,
+            ServerInfoTool::class,
         ];
     }
 
