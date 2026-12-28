@@ -34,6 +34,8 @@ use Cake\ORM\Entity;
 use Cake\ORM\Exception\PersistenceFailedException;
 use Cake\TestSuite\EmailTrait;
 use Cake\TestSuite\IntegrationTestTrait;
+use Cake\Http\Exception\ForbiddenException;
+use Cake\ORM\TableRegistry;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
 use InvalidArgumentException;
 use Laminas\Diactoros\UploadedFile;
@@ -256,6 +258,12 @@ class MailFrontServiceTest extends BcTestCase
         $this->assertEquals('Mail/default/index', $controller->viewBuilder()->getTemplate());
         $this->assertEquals('お問い合わせ', $controller->viewBuilder()->getVar('title'));
         $this->assertEquals(1, $controller->viewBuilder()->getVar('mailContent')->id);
+
+        // 公開していない場合は、編集画面を使えなければ表示しない
+        $controller = new MailFrontAppController($this->getRequest('/contact/')->withParam('entityId', 1));
+        TableRegistry::getTableLocator()->get('BaserCore.Contents')->updateAll(['status' => false], ['type' => 'MailContent']);
+        $this->expectException(ForbiddenException::class);
+        $this->MailFrontService->setupPreviewForIndex($controller);
     }
 
     /**

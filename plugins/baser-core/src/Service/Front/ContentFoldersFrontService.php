@@ -32,6 +32,7 @@ class ContentFoldersFrontService extends ContentFoldersService implements Conten
      * Trait
      */
     use BcContainerTrait;
+    use PreviewPermissionTrait;
 
     /**
      * フロント表示用の view 変数を取得する
@@ -102,6 +103,7 @@ class ContentFoldersFrontService extends ContentFoldersService implements Conten
         $request = $controller->getRequest();
         // プレビューでは、公開していないフォルダも表示する
         $contentFolder = $this->get($request->getAttribute('currentContent')->entity_id);
+        $this->requireEditScreenIfUnpublished($contentFolder->content, '/baser-core/content_folders/edit/' . $contentFolder->id);
         $controller->viewBuilder()->setTemplate($this->getTemplateForView($contentFolder));
         $controller->set($this->getViewVarsForView($contentFolder, $request));
     }

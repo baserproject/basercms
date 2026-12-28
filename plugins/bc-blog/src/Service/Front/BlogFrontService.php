@@ -12,6 +12,7 @@
 namespace BcBlog\Service\Front;
 
 use BaserCore\Model\Entity\Content;
+use BaserCore\Service\Front\PreviewPermissionTrait;
 use BaserCore\Utility\BcContainerTrait;
 use BaserCore\Utility\BcSiteConfig;
 use BaserCore\Utility\BcUtil;
@@ -49,6 +50,7 @@ class BlogFrontService implements BlogFrontServiceInterface
      * Trait
      */
     use BcContainerTrait;
+    use PreviewPermissionTrait;
 
     /**
      * BlogContentsService
@@ -163,6 +165,8 @@ class BlogFrontService implements BlogFrontServiceInterface
             )->toArray());
             // Request のカレンドコンテンツを書き換え
             $controller->setRequest($controller->getRequest()->withAttribute('currentContent', $blogContent->content));
+        } else {
+            $this->requireEditScreenIfUnpublished($blogContent->content, '/bc-blog/blog_contents/edit/' . $blogContent->id);
         }
         /* @var BlogContent $blogContent */
         $controller->set($this->getViewVarsForIndex(
@@ -454,6 +458,7 @@ class BlogFrontService implements BlogFrontServiceInterface
             throw new NotFoundException();
         } elseif ($controller->getRequest()->getQuery('preview') === 'draft') {
             // リンクから開いた場合は、保存されている草稿を表示する
+            $this->requireEditScreen('/bc-blog/blog_posts/edit/' . $blogContent->id . '/' . $vars['post']->id);
             $vars['post']->detail = $this->BlogPostsService->BlogPosts->get($vars['post']->id)->detail_draft;
         }
 

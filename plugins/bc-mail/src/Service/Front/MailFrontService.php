@@ -12,6 +12,7 @@
 namespace BcMail\Service\Front;
 
 use BaserCore\Error\BcException;
+use BaserCore\Service\Front\PreviewPermissionTrait;
 use BaserCore\Service\SitesServiceInterface;
 use BaserCore\Utility\BcContainerTrait;
 use BaserCore\Utility\BcSiteConfig;
@@ -51,6 +52,7 @@ class MailFrontService implements MailFrontServiceInterface
      * Trait
      */
     use BcContainerTrait;
+    use PreviewPermissionTrait;
     use MailerAwareTrait;
 
     /**
@@ -128,6 +130,8 @@ class MailFrontService implements MailFrontServiceInterface
             );
             // Request のカレンドコンテンツを書き換え
             $controller->setRequest($controller->getRequest()->withAttribute('currentContent', $mailContent->content));
+        } else {
+            $this->requireEditScreenIfUnpublished($mailContent->content, '/bc-mail/mail_contents/edit/' . $mailContent->id);
         }
         /** @var MailMessagesService $mailMessagesService */
         $mailMessagesService = $this->getService(MailMessagesServiceInterface::class);
