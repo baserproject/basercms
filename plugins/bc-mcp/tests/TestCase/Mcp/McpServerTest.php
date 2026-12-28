@@ -100,6 +100,7 @@ class McpServerTest extends BcTestCase
         $this->assertContains('editSiteConfigs', $names);
         $this->assertContains('getSites', $names);
         $this->assertContains('getSite', $names);
+        $this->assertContains('addSite', $names);
         $this->assertContains('editSite', $names);
         // BcContentLink
         $this->assertContains('getContentLinks', $names);
@@ -117,6 +118,9 @@ class McpServerTest extends BcTestCase
         $this->assertContains('copyBlogPost', $names);
         $this->assertContains('sortContents', $names);
         $this->assertContains('sortMailFields', $names);
+        // BcSeo
+        $this->assertContains('getSeoMeta', $names);
+        $this->assertContains('editSeoMeta', $names);
     }
 
     /**
@@ -192,7 +196,7 @@ class McpServerTest extends BcTestCase
         $permissionManager = new PermissionManager();
         foreach($this->listTools()['result']['tools'] as $tool) {
             // 引数によって URL が変わるツールのため、ID を渡しておく
-            $args = ['id' => 1, 'blogContentId' => 1, 'customTableId' => 1, 'mailContentId' => 1];
+            $args = ['id' => 1, 'blogContentId' => 1, 'customTableId' => 1, 'mailContentId' => 1, 'type' => 'page'];
             $this->assertNotFalse($permissionManager->getPermissionUrl($tool['name'], $args), $tool['name']);
         }
     }
@@ -258,7 +262,7 @@ class McpServerTest extends BcTestCase
     {
         $response = $this->listTools();
 
-        $this->assertCount(90, $response['result']['tools']);
+        $this->assertCount(93, $response['result']['tools']);
     }
 
     /**
@@ -271,7 +275,7 @@ class McpServerTest extends BcTestCase
         Configure::write('BcMcp.allowUserManagement', true);
         try {
             $names = array_column($this->listTools()['result']['tools'], 'name');
-            $this->assertCount(92, $names);
+            $this->assertCount(95, $names);
             foreach(['getUsers', 'getUser', 'getUserGroups', 'addUser', 'editUser'] as $name) {
                 $this->assertContains($name, $names);
             }

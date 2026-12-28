@@ -316,7 +316,7 @@ class ContentFoldersService implements ContentFoldersServiceInterface
                     'parent_id' => $rootContentId,
                     'title' => $site->display_name,
                     'self_status' => $site->status,
-                    'author_id' => BcUtil::loginUser()['id'],
+                    'author_id' => BcUtil::loginUser()['id'] ?? null,
                     'site_root' => true,
                     'layout_template' => 'default',
                     'created_date' => date('Y-m-d H:i:s'),

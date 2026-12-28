@@ -79,6 +79,7 @@ trait SeoMetaTrait
      * SEO設定のうち、指定した項目だけを保存する
      *
      * 指定していない項目（キーワードや OG 画像など）は変更しない。
+     * 画像は UploadedFileInterface で渡す。「項目名_delete」に 1 を渡すと削除する。
      *
      * @param array $values 項目名をキーとした値
      * @param string $tableAlias 対象のテーブル（Sites / Contents など）
@@ -97,7 +98,12 @@ trait SeoMetaTrait
             $seoMeta->table_id = $tableId;
             $seoMeta->entity_id = $entityId;
         }
-        $seoMetas->saveOrFail($seoMetas->patchEntity($seoMeta, $values, ['fields' => array_keys($values)]));
+        // 画像の差し替えと削除では、BcUploadBehavior が今のデータを調べるために id を、処理の対象を見分けるために _bc_upload_id を使う
+        $seoMetas->saveOrFail($seoMetas->patchEntity(
+            $seoMeta,
+            $values + ($seoMeta->isNew()? [] : ['id' => $seoMeta->id]),
+            ['fields' => [...array_keys($values), '_bc_upload_id']]
+        ));
     }
 
     /**
