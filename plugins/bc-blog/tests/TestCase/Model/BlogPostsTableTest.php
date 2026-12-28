@@ -622,6 +622,8 @@ class BlogPostsTableTest extends BcTestCase
             'name' => 'release',
             'title' => 'プレスリリース',
             'status' => 1,
+            // 草稿が未設定（null）の記事も複製できること
+            'detail_draft' => null,
         ])->persist();
 
         //コピーメソッドを呼ぶ

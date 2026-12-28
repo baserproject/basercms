@@ -95,6 +95,43 @@ trait ContentPlacementTrait
     }
 
     /**
+     * 引数を contents の保存データに変換する
+     *
+     * 指定のない項目は含めない。
+     *
+     * @param array $args 引数
+     * @param array $columns 引数名と contents の列名の対応
+     * @return array
+     */
+    protected function toContentData(array $args, array $columns): array
+    {
+        $data = [];
+        foreach($columns as $key => $column) {
+            if (isset($args[$key])) $data[$column] = $args[$key];
+        }
+        if (isset($data['self_status'])) $data['self_status'] = (bool)$data['self_status'];
+        return $data;
+    }
+
+    /**
+     * コンテンツを取得する
+     *
+     * @param int $contentId コンテンツID
+     * @return \Cake\Datasource\EntityInterface
+     * @throws \BaserCore\Error\BcException
+     */
+    protected function getContentEntity(int $contentId): EntityInterface
+    {
+        $content = TableRegistry::getTableLocator()->get('BaserCore.Contents')->find()
+            ->where(['Contents.id' => $contentId])
+            ->first();
+        if (!$content) {
+            throw new BcException('コンテンツが見つかりません。固定ページIDなどではなく、コンテンツID（content.id）を指定してください。');
+        }
+        return $content;
+    }
+
+    /**
      * 親フォルダに指定できるコンテンツを取得する
      *
      * @param int $contentId コンテンツID

@@ -165,6 +165,7 @@ class BlogPostsTable extends BlogAppTable
             ]);
         $validator
             ->scalar('detail_draft')
+            ->allowEmptyString('detail_draft')
             ->maxLengthBytes('detail_draft', 16777215, __d('baser_core', '草稿欄に保存できるデータ量を超えています。'))
             ->add('detail_draft', [
                 'containsScript' => [

@@ -12,7 +12,6 @@ declare(strict_types=1);
 namespace BcMcp\Mcp\BcContentLink;
 
 use BaserCore\Error\BcException;
-use BaserCore\Service\ContentsServiceInterface;
 use BcContentLink\Service\ContentLinksServiceInterface;
 use BcMcp\Mcp\BaseMcpTool;
 use BcMcp\Mcp\ContentPlacementTrait;
@@ -285,7 +284,7 @@ class ContentLinksTool extends BaseMcpTool
             [$args['parentId'], $siteId] = $this->resolvePlacement($args['parentId'], $siteId);
             $contentLink = $this->getService(ContentLinksServiceInterface::class)->create([
                 'url' => $url,
-                'content' => $this->toContentData($args) + [
+                'content' => $this->toContentData($args, self::CONTENT_COLUMNS) + [
                     // plugin と type は固定値のためツール側で補う
                     'plugin' => 'BcContentLink',
                     'type' => 'ContentLink',
@@ -344,7 +343,7 @@ class ContentLinksTool extends BaseMcpTool
         return $this->executeWithErrorHandling(function() use ($id, $args, $url, $loginUserId) {
             $target = $this->getEntity($id);
             $content = $target->content;
-            $contentData = $this->toContentData($args);
+            $contentData = $this->toContentData($args, self::CONTENT_COLUMNS);
             if (!$contentData && $url === null) throw new BcException('変更する項目を1つ以上指定してください。');
             if ($url !== null) $this->assertUrl($url);
             if ($args['parentId'] !== null) $this->assertMovable($content, $args['parentId']);
@@ -368,8 +367,6 @@ class ContentLinksTool extends BaseMcpTool
     /**
      * リンクをゴミ箱へ移す
      *
-     * ContentLinksService::delete() はゴミ箱に残らないため、管理画面と同じ ContentsService::delete() を使う。
-     *
      * @param int $id リンクID
      * @param int|null $loginUserId ログインユーザーID
      * @return array
@@ -381,9 +378,7 @@ class ContentLinksTool extends BaseMcpTool
         return $this->executeWithErrorHandling(function() use ($id, $loginUserId) {
             $content = $this->getEntity($id)->content;
             $title = $content->title;
-            /** @var \BaserCore\Service\ContentsService $contentsService */
-            $contentsService = $this->getService(ContentsServiceInterface::class);
-            if (!$contentsService->delete($content->id)) {
+            if (!$this->moveContentToTrash($content->id)) {
                 return $this->createErrorResponse('リンクの削除に失敗しました。');
             }
             return $this->createSuccessResponse(
@@ -426,24 +421,6 @@ class ContentLinksTool extends BaseMcpTool
         $errors = TableRegistry::getTableLocator()->get('BcContentLink.ContentLinks')->getValidator()
             ->validate(['id' => 1, 'url' => $url], false);
         if (!empty($errors['url'])) throw new BcException('url: ' . implode(' ', $errors['url']));
-    }
-
-    /**
-     * 引数を contents の保存データに変換する
-     *
-     * 指定のない項目は含めない。
-     *
-     * @param array $args 引数
-     * @return array
-     */
-    private function toContentData(array $args): array
-    {
-        $data = [];
-        foreach(self::CONTENT_COLUMNS as $key => $column) {
-            if (isset($args[$key])) $data[$column] = $args[$key];
-        }
-        if (isset($data['self_status'])) $data['self_status'] = (bool)$data['self_status'];
-        return $data;
     }
 
 }
