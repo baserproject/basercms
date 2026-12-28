@@ -49,6 +49,7 @@ return [
             'Authorize' => '/bc-mcp/oauth2/authorize',
             // リンクを作った本人かどうかは、コントローラーで確かめる
             'McpImageUploads' => '/baser/admin/bc-mcp/image_uploads/*',
+            'McpFileUploads' => '/baser/admin/bc-mcp/file_uploads/*',
         ]
     ],
     'Log' => [
@@ -87,8 +88,10 @@ return [
             'BcCustomContent' => \BcMcp\Mcp\BcCustomContent\BcCustomContentServer::class,
             'BcMail' => \BcMcp\Mcp\BcMail\BcMailServer::class,
             'BcBurgerEditor' => \BcMcp\Mcp\BcBurgerEditor\BcBurgerEditorServer::class,
+            'BcContentLink' => \BcMcp\Mcp\BcContentLink\BcContentLinkServer::class,
             'BcSeo' => \BcMcp\Mcp\BcSeo\BcSeoServer::class,
             'BcThemeConfig' => \BcMcp\Mcp\BcThemeConfig\BcThemeConfigServer::class,
+            'BcUploader' => \BcMcp\Mcp\BcUploader\BcUploaderServer::class,
         ],
         /**
          * ユーザーを追加・編集するツールを提供するかどうか

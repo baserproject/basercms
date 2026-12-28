@@ -12,6 +12,7 @@ declare(strict_types=1);
 
 namespace BcMcp\Test\TestCase\Mcp\BcCustomContent;
 
+use BaserCore\Test\Factory\ContentFactory;
 use BaserCore\Test\Factory\UserFactory;
 use BaserCore\Test\Factory\UserGroupFactory;
 use BaserCore\Test\Factory\UsersUserGroupFactory;
@@ -22,6 +23,7 @@ use BcMcp\Mcp\McpContext;
 use BcCustomContent\Service\CustomEntriesService;
 use BcCustomContent\Service\CustomEntriesServiceInterface;
 use BcCustomContent\Service\CustomTablesService;
+use BcCustomContent\Test\Factory\CustomContentFactory;
 use BcCustomContent\Test\Factory\CustomFieldFactory;
 use BcMcp\Mcp\BcCustomContent\CustomEntriesTool;
 use BaserCore\Service\BcDatabaseServiceInterface;
@@ -110,6 +112,14 @@ class CustomEntriesToolTest extends BcTestCase
             $this->assertEquals($title, $result['title']);
             $this->assertEquals($customTableId, $result['custom_table_id']);
         }
+
+        // 削除すると、完了のメッセージが返る（エントリーの取得には、テーブルを使うカスタムコンテンツが要る）
+        CustomContentFactory::make(['id' => 100, 'custom_table_id' => $customTableId])->persist();
+        ContentFactory::make([
+            'id' => 100, 'plugin' => 'BcCustomContent', 'type' => 'CustomContent', 'entity_id' => 100, 'site_id' => 1,
+        ])->persist();
+        $deleted = $this->CustomEntriesTool->deleteCustomEntry(customTableId: $customTableId, id: $result['id']);
+        $this->assertEquals('カスタムエントリーを削除しました', $deleted['message'] ?? $deleted['content']);
 
         // テーブルをクリーンアップ
         $dataBaseService->dropTable('custom_entry_1_contact');
