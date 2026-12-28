@@ -29,7 +29,7 @@ class ImageUploadsTool extends BaseMcpTool
                 name: 'addImageUploadLink',
                 description: '利用者の手元にある画像をサイトで使うための、アップロード用リンクを作成します。'
                     . '返された url を利用者に示して画像を上げてもらい、上げたと言われてから、image の値をそのまま、画像を保存するツールに指定してください。'
-                    . '指定できるのは、ブログ記事のアイキャッチ（addBlogPost・editBlogPost の eyeCatch）と、BurgerEditor の画像一覧への登録（addBurgerEditorImages の image）です。'
+                    . '指定できるのは、ブログ記事のアイキャッチ（addBlogPost・editBlogPost の eyeCatch）、固定ページのアイキャッチ（addPage・editPage の eyeCatch）、BurgerEditor の画像一覧への登録（addBurgerEditorImages の image）です。'
                     . 'リンクを開けるのは、この連携を許可したユーザー本人だけで、サイトの管理画面へのログインが必要です。1つのリンクで複数枚を上げられます。上げた画像は、1枚につき1回だけ使えます',
                 callback: [$this, 'addImageUploadLink'],
                 outputSchema: self::OUTPUT_SCHEMA,
