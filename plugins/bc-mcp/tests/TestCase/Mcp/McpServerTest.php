@@ -34,6 +34,7 @@ class McpServerTest extends BcTestCase
         'add' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false],
         'edit' => ['readOnlyHint' => false, 'destructiveHint' => true, 'idempotentHint' => true, 'openWorldHint' => false],
         'sort' => ['readOnlyHint' => false, 'destructiveHint' => true, 'idempotentHint' => true, 'openWorldHint' => false],
+        'clear' => ['readOnlyHint' => false, 'destructiveHint' => true, 'idempotentHint' => true, 'openWorldHint' => false],
         'delete' => ['readOnlyHint' => false, 'destructiveHint' => true, 'idempotentHint' => true, 'openWorldHint' => false],
     ];
 
@@ -94,6 +95,7 @@ class McpServerTest extends BcTestCase
         $this->assertContains('deleteContentFolder', $names);
         // BaserCore
         $this->assertContains('serverInfo', $names);
+        $this->assertContains('clearServerCache', $names);
         $this->assertContains('getSiteConfigs', $names);
         $this->assertContains('editSiteConfigs', $names);
         $this->assertContains('getSites', $names);
@@ -247,7 +249,7 @@ class McpServerTest extends BcTestCase
     {
         $response = $this->listTools();
 
-        $this->assertCount(81, $response['result']['tools']);
+        $this->assertCount(82, $response['result']['tools']);
     }
 
     /**
@@ -260,7 +262,7 @@ class McpServerTest extends BcTestCase
         Configure::write('BcMcp.allowUserManagement', true);
         try {
             $names = array_column($this->listTools()['result']['tools'], 'name');
-            $this->assertCount(83, $names);
+            $this->assertCount(84, $names);
             foreach(['getUsers', 'getUser', 'getUserGroups', 'addUser', 'editUser'] as $name) {
                 $this->assertContains($name, $names);
             }
