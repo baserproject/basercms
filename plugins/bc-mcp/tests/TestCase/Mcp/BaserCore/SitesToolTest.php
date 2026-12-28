@@ -12,6 +12,8 @@ declare(strict_types=1);
 namespace BcMcp\Test\TestCase\Mcp\BaserCore;
 
 use BaserCore\Service\DblogsServiceInterface;
+use BaserCore\Service\PagesServiceInterface;
+use BaserCore\Service\SiteConfigsServiceInterface;
 use BaserCore\Test\Factory\ContentFactory;
 use BaserCore\Test\Factory\PageFactory;
 use BaserCore\Test\Factory\PermissionFactory;
@@ -64,7 +66,8 @@ class SitesToolTest extends BcTestCase
             'title' => 'English', 'lang' => 'english', 'theme' => '', 'status' => false,
         ])->persist();
         $sites = TableRegistry::getTableLocator()->get('BaserCore.Sites');
-        $sites->updateAll(['title' => '会社サイト', 'alias' => ''], ['id' => 1]);
+        $sites->updateAll(['title' => '会社サイト', 'alias' => '', 'theme' => 'BcColumn'], ['id' => 1]);
+        $this->setRelationSetting('1');
 
         // メインサイト > 会社概要、英語サイト > about
         $this->loadFixtureScenario(RootContentScenario::class, 1, 1, null, '', '/');
@@ -127,6 +130,18 @@ class SitesToolTest extends BcTestCase
     }
 
     /**
+     * システム基本設定の、言語とデバイスの機能を切り替える
+     *
+     * @param string $value
+     */
+    private function setRelationSetting(string $value): void
+    {
+        foreach(['use_site_lang_setting', 'use_site_device_setting'] as $name) {
+            $this->getService(SiteConfigsServiceInterface::class)->setValue($name, $value);
+        }
+    }
+
+    /**
      * 関連するテーブルのデータを取得する
      *
      * @return array
@@ -157,7 +172,13 @@ class SitesToolTest extends BcTestCase
         $this->assertSame([
             'id' => 2, 'mainSiteId' => 1, 'name' => 'en', 'displayName' => '英語サイト', 'title' => 'English', 'description' => '',
             'status' => false, 'lang' => 'english', 'device' => null, 'theme' => null,
+            'relateMainSite' => false, 'sameMainUrl' => false, 'autoRedirect' => false, 'autoLink' => false,
         ], $en);
+        $this->assertContains('BcThemeSample', $result['selectableThemes']);
+        // 管理画面と同じく、本体の標準テーマは選べない
+        $this->assertNotContains('BcFront', $result['selectableThemes']);
+        $this->assertNotContains('BcAdminThird', $result['selectableThemes']);
+        $this->assertSame($result['selectableThemes'], $this->call('getSite')['selectableThemes']);
     }
 
     /**
@@ -276,6 +297,19 @@ class SitesToolTest extends BcTestCase
             'タイトルが長い' => [['title' => str_repeat('あ', 256)], 'title:'],
             '説明文が長い' => [['description' => str_repeat('あ', 256)], 'description:'],
             '存在しないサイト' => [['id' => 99], 'サイトがありません'],
+            'メインサイトの非公開' => [['status' => false], 'status:'],
+            'メインサイトの言語' => [['lang' => 'english'], 'lang:'],
+            'メインサイトの自動連携' => [['relateMainSite' => true], 'relateMainSite:'],
+            'メインサイトのテーマが空' => [['theme' => ''], 'theme:'],
+            '存在しないテーマ' => [['theme' => 'Evil'], 'BcThemeSample'],
+            'パスを含むテーマ' => [['theme' => '../BcThemeSample'], 'theme:'],
+            '本体の標準テーマ' => [['theme' => 'BcFront'], 'theme:'],
+            '管理画面のテーマ' => [['theme' => 'BcAdminThird'], 'theme:'],
+            'サブサイトにメインサイトと同じテーマ' => [['id' => 2, 'theme' => 'BcColumn'], 'メインサイトと同じテーマ'],
+            '存在しない言語' => [['id' => 2, 'lang' => 'klingon'], 'english'],
+            '条件を満たさないリンクの変換' => [['id' => 2, 'autoLink' => true], 'autoLink:'],
+            '同時に使えないアクセス設定' => [['id' => 2, 'sameMainUrl' => true, 'autoRedirect' => true], 'autoRedirect:'],
+            '言語もデバイスもないアクセス設定' => [['id' => 2, 'lang' => '', 'sameMainUrl' => true], 'sameMainUrl:'],
         ];
     }
 
@@ -291,12 +325,199 @@ class SitesToolTest extends BcTestCase
     }
 
     /**
+     * test サブサイトの公開状態、テーマ、連携を変更し、返された変更前の値で元に戻せる
+     */
+    public function testEditRelationAndRestore()
+    {
+        $before = $this->snapshot();
+        $values = ['status' => true, 'theme' => 'BcThemeSample', 'device' => 'smartphone', 'relateMainSite' => true, 'autoRedirect' => true, 'autoLink' => true];
+        $result = $this->call('editSite', ['id' => 2] + $values);
+        $this->assertEquals($values, array_map(fn($change) => $change['after'], $result['changed']));
+        $this->assertSame($values, array_intersect_key(array_replace($values, $this->call('getSite', ['id' => 2])), $values));
+
+        $after = $this->snapshot();
+        // 公開状態は、サイトルートのフォルダと中のページにも反映される
+        $this->assertTrue($after['BaserCore.Contents'][2]['self_status']);
+        $this->assertTrue($after['BaserCore.Contents'][2]['status']);
+        $this->assertEquals($before['BaserCore.Sites'][1], $after['BaserCore.Sites'][1]);
+        $log = $this->getService(DblogsServiceInterface::class)->getIndex([])->orderBy(['Dblogs.id' => 'DESC'])->first();
+        $this->assertStringContainsString('公開状態「非公開」→「公開」', $log->message);
+
+        $this->call('editSite', ['id' => 2] + array_map(fn($change) => $change['before'], $result['changed']));
+        $restored = $this->snapshot();
+        foreach(['status', 'theme', 'lang', 'relate_main_site', 'same_main_url', 'auto_redirect', 'auto_link'] as $column) {
+            $this->assertEquals($before['BaserCore.Sites'][2][$column], $restored['BaserCore.Sites'][2][$column], $column);
+        }
+        $this->assertSame('', $restored['BaserCore.Sites'][2]['device']);
+        $this->assertFalse($restored['BaserCore.Contents'][2]['status']);
+    }
+
+    /**
+     * test 使えなくなるアクセス設定は、管理画面と同じく一緒にオフになる
+     */
+    public function testEditTurnsOffUnavailableAccessSettings()
+    {
+        $this->call('editSite', ['id' => 2, 'device' => 'smartphone', 'autoRedirect' => true, 'autoLink' => true]);
+        $this->assertSame(['device', 'autoLink'], array_keys($this->call('editSite', ['id' => 2, 'device' => ''])['changed']));
+        $changed = $this->call('editSite', ['id' => 2, 'sameMainUrl' => true])['changed'];
+        $this->assertSame(['before' => true, 'after' => false], $changed['autoRedirect']);
+        $this->assertEqualsCanonicalizing(['lang', 'sameMainUrl'], array_keys($this->call('editSite', ['id' => 2, 'lang' => ''])['changed']));
+    }
+
+    /**
+     * test メインサイトのテーマを切り替え、元に戻せる
+     */
+    public function testEditMainSiteTheme()
+    {
+        $before = $this->snapshot();
+        $result = $this->call('editSite', ['id' => 1, 'theme' => 'BcThemeSample']);
+        $this->assertSame(['theme' => ['before' => 'BcColumn', 'after' => 'BcThemeSample']], $result['changed']);
+        $expected = $before['BaserCore.Sites'];
+        $expected[1]['theme'] = 'BcThemeSample';
+        $this->assertEquals($expected, $this->snapshot()['BaserCore.Sites']);
+        $this->call('editSite', ['id' => 1, 'theme' => $result['changed']['theme']['before']]);
+        $this->assertEquals($before['BaserCore.Sites'], $this->snapshot()['BaserCore.Sites']);
+    }
+
+    /**
+     * test サブサイトを最小の指定で追加する
+     */
+    public function testAdd()
+    {
+        $before = $this->snapshot();
+        $result = $this->call('addSite', ['name' => 'zh', 'displayName' => '中国語サイト', 'title' => 'Chinese']);
+        $id = $result['id'];
+        $this->assertStringEndsWith('/zh/', $result['url']);
+        unset($result['url'], $result['id']);
+        $this->assertSame([
+            'mainSiteId' => 1, 'name' => 'zh', 'displayName' => '中国語サイト', 'title' => 'Chinese', 'description' => '',
+            'status' => false, 'lang' => null, 'device' => null, 'theme' => null,
+            'relateMainSite' => false, 'sameMainUrl' => false, 'autoRedirect' => false, 'autoLink' => false,
+        ], $result);
+
+        $after = $this->snapshot();
+        $this->assertSame('zh', $after['BaserCore.Sites'][$id]['alias']);
+        $this->assertEquals($before['BaserCore.Sites'], array_diff_key($after['BaserCore.Sites'], [$id => true]));
+        $this->assertEquals($before['BcSeo.SeoMetas'], $after['BcSeo.SeoMetas']);
+        $roots = array_values(array_filter($after['BaserCore.Contents'], fn($content) => $content['site_id'] === $id));
+        $this->assertCount(1, $roots);
+        $this->assertSame([true, 1, '中国語サイト', '/zh/', 1, false], [
+            $roots[0]['site_root'], $roots[0]['parent_id'], $roots[0]['title'], $roots[0]['url'], $roots[0]['author_id'], $roots[0]['status'],
+        ]);
+        foreach([1, 2, 3, 4] as $contentId) {
+            $this->assertSame($before['BaserCore.Contents'][$contentId]['url'], $after['BaserCore.Contents'][$contentId]['url']);
+        }
+        $log = $this->getService(DblogsServiceInterface::class)->getIndex([])->orderBy(['Dblogs.id' => 'DESC'])->first();
+        $this->assertStringContainsString('中国語サイト', $log->message);
+    }
+
+    /**
+     * test すべての項目を指定してサブサイトを追加する
+     */
+    public function testAddWithAllFields()
+    {
+        $values = [
+            'mainSiteId' => 2, 'name' => 'en_sp', 'displayName' => '英語スマホ', 'title' => 'English SP', 'description' => 'About us',
+            'status' => true, 'lang' => 'chinese', 'device' => 'smartphone', 'theme' => 'BcThemeSample',
+            'relateMainSite' => true, 'sameMainUrl' => false, 'autoRedirect' => true, 'autoLink' => true,
+        ];
+        $result = $this->call('addSite', $values + ['alias' => 'sp']);
+        $this->assertStringEndsWith('/en/sp/', $result['url']);
+        $this->assertSame($values, array_intersect_key($result, $values));
+    }
+
+    /**
+     * test 自動連携のサブサイトには、メインサイトに追加したページが出る
+     */
+    public function testAddRelatedSite()
+    {
+        $id = $this->call('addSite', ['name' => 'sp', 'displayName' => 'スマホ', 'title' => 'SP', 'status' => true, 'relateMainSite' => true])['id'];
+        $this->resetServices();
+        $page = $this->getService(PagesServiceInterface::class)->create([
+            'contents' => '本文',
+            'content' => ['name' => 'news', 'title' => 'お知らせ', 'parent_id' => 1, 'site_id' => 1, 'plugin' => 'BaserCore', 'type' => 'Page', 'self_status' => true],
+        ]);
+        $alias = TableRegistry::getTableLocator()->get('BaserCore.Contents')->find()->where(['site_id' => $id, 'site_root' => false])->first();
+        $this->assertSame('/sp/news', $alias->url);
+        $this->assertSame($page->content->id, $alias->alias_id);
+    }
+
+    /**
+     * test 追加の入力エラーでは、何も追加しない
+     */
+    #[DataProvider('invalidAddDataProvider')]
+    public function testAddInvalid(array $arguments, string $message)
+    {
+        $before = $this->snapshot();
+        $result = $this->call('addSite', $arguments + ['name' => 'zh', 'displayName' => '中国語', 'title' => 'Chinese']);
+        $this->assertArrayNotHasKey('id', $result);
+        $this->assertStringContainsString($message, $result['content']);
+        $this->assertEquals($before, $this->snapshot());
+    }
+
+    public static function invalidAddDataProvider(): array
+    {
+        return [
+            '識別名称が空' => [['name' => ''], 'name:'],
+            '識別名称が重複' => [['name' => 'en'], 'name:'],
+            '識別名称に使えない文字' => [['name' => '英語'], 'name:'],
+            '識別名称がプラグイン名' => [['name' => 'bc-blog'], 'name:'],
+            'エイリアスが重複' => [['alias' => 'en'], 'alias:'],
+            'エイリアスに使えない文字' => [['alias' => 'z h'], 'alias:'],
+            'エイリアスの先頭にスラッシュ' => [['alias' => '/zh'], 'alias:'],
+            '同じURLのページがある' => [['name' => 'about'], 'alias:'],
+            'サイト名が空白だけ' => [['displayName' => ' '], 'displayName:'],
+            'タイトルが空' => [['title' => ''], 'title:'],
+            '説明文が長い' => [['description' => str_repeat('あ', 256)], 'description:'],
+            '存在しないメインサイト' => [['mainSiteId' => 99], 'mainSiteId:'],
+            '存在しないテーマ' => [['theme' => 'Evil'], 'theme:'],
+            '使われている言語' => [['lang' => 'english'], '別のサイトで使われています'],
+            '存在しないデバイス' => [['device' => 'tv'], 'smartphone'],
+            '言語もデバイスもないアクセス設定' => [['autoRedirect' => true], 'autoRedirect:'],
+        ];
+    }
+
+    /**
+     * test 言語とデバイスの機能が無効な場合は、指定を断る
+     */
+    public function testRelationSettingDisabled()
+    {
+        $this->setRelationSetting('0');
+        $before = $this->snapshot();
+        foreach(['lang' => 'chinese', 'device' => 'smartphone'] as $name => $value) {
+            $result = $this->call('addSite', ['name' => 'zh', 'displayName' => '中国語', 'title' => 'Chinese', $name => $value]);
+            $this->assertStringContainsString('システム基本設定で無効', $result['content']);
+            $this->assertStringContainsString('システム基本設定で無効', $this->call('editSite', ['id' => 2, $name => $value])['content']);
+        }
+        $this->assertEquals($before, $this->snapshot());
+    }
+
+    /**
+     * test 説明文の保存に失敗すると、サイトの追加も取り消す
+     */
+    public function testAddRollback()
+    {
+        $before = $this->snapshot();
+        $listener = function($event) {
+            if ($event->getSubject()->getAlias() === 'SeoMetas') throw new \Exception('保存に失敗');
+        };
+        EventManager::instance()->on('Model.beforeSave', $listener);
+        try {
+            $result = $this->call('addSite', ['name' => 'zh', 'displayName' => '中国語', 'title' => 'Chinese', 'description' => '説明']);
+        } finally {
+            EventManager::instance()->off('Model.beforeSave', $listener);
+        }
+        $this->assertStringContainsString('保存に失敗', $result['content']);
+        $this->assertEquals($before, $this->snapshot());
+    }
+
+    /**
      * test 対象外の項目は変更できない
      */
     public function testEditIgnoresOtherFields()
     {
         $before = $this->snapshot();
-        $others = ['name' => 'evil', 'alias' => 'evil', 'status' => false, 'theme' => 'Evil', 'main_site_id' => 2, 'keywords' => 'evil'];
+        $others = ['name' => 'evil', 'alias' => 'evil', 'mainSiteId' => 2, 'main_site_id' => 2, 'use_subdomain' => 1, 'keywords' => 'evil'];
         $this->call('editSite', ['id' => 1] + $others);
         $this->assertEquals($before, $this->snapshot());
         $this->assertStringContainsString('1つ以上', $this->call('editSite', ['id' => 1])['content']);
@@ -370,6 +591,10 @@ class SitesToolTest extends BcTestCase
             $this->assertFalse($authorizer->isAuthorized(1, 'editSite', [], 'mcp:write'));
             $this->assertFalse($authorizer->isAuthorized(2, 'editSite', ['id' => 1], 'mcp:write'));
 
+            $this->assertFalse($authorizer->isAuthorized(1, 'addSite', [], 'mcp:read'));
+            $this->assertTrue($authorizer->isAuthorized(1, 'addSite', [], 'mcp:write'));
+            $this->assertFalse($authorizer->isAuthorized(2, 'addSite', [], 'mcp:write'));
+
             // サブサイトの編集だけを許可した場合
             PermissionFactory::make([
                 'user_group_id' => 2, 'url' => '/baser/api/admin/baser-core/sites/edit/2.json',
@@ -379,6 +604,7 @@ class SitesToolTest extends BcTestCase
             $authorizer = new ToolAuthorizer();
             $this->assertTrue($authorizer->isAuthorized(2, 'editSite', ['id' => 2], 'mcp:write'));
             $this->assertFalse($authorizer->isAuthorized(2, 'editSite', ['id' => 1], 'mcp:write'));
+            $this->assertFalse($authorizer->isAuthorized(2, 'addSite', [], 'mcp:write'));
         } finally {
             if ($env === null) {
                 unset($_ENV['USE_CORE_ADMIN_API']);
