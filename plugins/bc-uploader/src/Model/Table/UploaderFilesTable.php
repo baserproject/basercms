@@ -152,7 +152,7 @@ class UploaderFilesTable extends AppTable
         }
 
         // publish_begin
-        $validator->add('publish_begin', [
+        $validator->allowEmptyDateTime('publish_begin')->add('publish_begin', [
             'checkPeriod' => [
                 'rule' => 'checkPeriod',
                 'provider' => 'table',
@@ -161,7 +161,7 @@ class UploaderFilesTable extends AppTable
         ]);
 
         // publish_end
-        $validator->add('publish_end', [
+        $validator->allowEmptyDateTime('publish_end')->add('publish_end', [
             'checkPeriod' => [
                 'rule' => 'checkPeriod',
                 'provider' => 'table',
@@ -182,6 +182,8 @@ class UploaderFilesTable extends AppTable
      */
     public function beforeSave(EventInterface $event, EntityInterface $entity, ArrayObject $options)
     {
+        // 公開期間を付けたファイルを上書きアップロードする場合は、limited フォルダのファイルを置き換える
+        $this->setupSavePath($entity->id && $entity->isLimited());
         if ($entity->id) {
             $savePath = $this->getBehavior('BcUpload')->getFileUploader()->getSaveDir();
             $sizes = ['large', 'midium', 'small', 'mobile_large', 'mobile_small'];
@@ -220,6 +222,20 @@ class UploaderFilesTable extends AppTable
     }
 
     /**
+     * After Save
+     *
+     * @param EventInterface $event
+     * @param EntityInterface $entity
+     * @param ArrayObject $options
+     * @return void
+     */
+    public function afterSave(EventInterface $event, EntityInterface $entity, ArrayObject $options)
+    {
+        // BcUploadBehavior がファイルを保存したあとに、beforeSave() で変えたフォルダを元に戻す
+        $this->setupSavePath(false);
+    }
+
+    /**
      * ソースファイルの名称を取得する
      * @param $fileName
      * @return mixed
@@ -242,13 +258,20 @@ class UploaderFilesTable extends AppTable
      */
     public function beforeDelete(EventInterface $event, EntityInterface $entity, \ArrayObject $options)
     {
-        $entity = $event->getData('entity');
+        // limited フォルダのファイルかどうかは BcUploadBehavior が判定するため、元のフォルダに戻す
+        $this->setupSavePath(false);
+    }
+
+    /**
+     * ファイルを保存・削除するフォルダを設定する
+     *
+     * @param bool $limited 公開期間を付けたファイルのフォルダにするかどうか
+     * @return void
+     */
+    private function setupSavePath(bool $limited): void
+    {
         $fileUploader = $this->getFileUploader();
-        if ($entity->isLimited()) {
-            $fileUploader->savePath .= 'limited' . DS;
-        } else {
-            $fileUploader->savePath = preg_replace('/' . preg_quote('limited' . DS, '/') . '$/', '', $fileUploader->savePath);
-        }
+        $fileUploader->savePath = $fileUploader->getSaveDir() . ($limited? 'limited' . DS : '');
     }
 
 }

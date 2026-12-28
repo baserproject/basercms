@@ -311,6 +311,44 @@ class UploadFilesServiceTest extends BcTestCase
     }
 
     /**
+     * test update - 公開期間を付けたファイルを上書きしても、名前を変えず、公開フォルダに出さない
+     */
+    public function test_update_overwriteLimitedFile()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $this->loginAdmin($this->getRequest());
+        $dir = WWW_ROOT . 'files' . DS . 'uploads' . DS;
+        if (!is_dir($dir . 'limited')) mkdir($dir . 'limited', 0777, true);
+        foreach([10, 11] as $id) {
+            file_put_contents($dir . 'limited' . DS . $id . '_limited_test.txt', 'old');
+            UploaderFileFactory::make(['id' => $id, 'name' => $id . '_limited_test.txt', 'user_id' => 1, 'publish_end' => '2021-01-01 00:00:00'])->persist();
+        }
+        $tmp = TMP . 'limited_test_src.txt';
+        file_put_contents($tmp, 'new');
+
+        $entity = $this->UploaderFilesService->update($this->UploaderFilesService->get(10), [
+            'overwrite' => 1,
+            'file' => new UploadedFile($tmp, 3, UPLOAD_ERR_OK, 'a.txt', 'text/plain')
+        ]);
+        $this->assertSame('10_limited_test.txt', $entity->name);
+        $this->assertStringEqualsFile($dir . 'limited' . DS . '10_limited_test.txt', 'new');
+        $this->assertFileDoesNotExist($dir . '10_limited_test.txt');
+
+        // 更新に続けて削除しても、実体が残らない
+        $this->UploaderFilesService->delete(11);
+        $this->assertFileDoesNotExist($dir . 'limited' . DS . '11_limited_test.txt');
+
+        // 公開期間を外すと、公開フォルダに戻る
+        $this->UploaderFilesService->update($this->UploaderFilesService->get(10), ['publish_begin' => '', 'publish_end' => '']);
+        $this->assertNull($this->UploaderFilesService->get(10)->publish_end);
+        $this->assertStringEqualsFile($dir . '10_limited_test.txt', 'new');
+
+        $this->UploaderFilesService->delete(10);
+        $this->assertSame([], array_merge(glob($dir . '*_limited_test*'), glob($dir . 'limited' . DS . '*_limited_test*')));
+        if (file_exists($tmp)) unlink($tmp);
+    }
+
+    /**
      * test update - 他レコードのファイル名・不正なファイル名への変更、所有者の変更を拒否すること
      *
      * 任意の name を保存できると、beforeSave のリネームや削除時の unlink で他ユーザーの
