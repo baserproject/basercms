@@ -22,6 +22,7 @@ class BaserCoreServer
     {
         return [
             PagesTool::class,
+            ContentsTool::class,
             ContentFoldersTool::class,
             UsersTool::class,
             UserGroupsTool::class,
