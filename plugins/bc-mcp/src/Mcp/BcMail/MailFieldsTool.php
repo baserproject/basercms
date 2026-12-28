@@ -16,19 +16,22 @@ use BcMail\Service\MailContentsServiceInterface;
 use BcMail\Service\MailFieldsServiceInterface;
 use BcMail\Service\MailMessagesServiceInterface;
 use BcMcp\Mcp\BaseMcpTool;
+use BcMcp\Mcp\SortTrait;
 use Cake\ORM\TableRegistry;
 use Cake\Utility\Hash;
 
 /**
  * メールフォームの入力項目ツールクラス
  *
- * メールフォームの入力項目のCRUD操作を提供する。
+ * メールフォームの入力項目のCRUD操作と並べ替えを提供する。
  *
  * 入力項目を追加・削除・改名すると、受信データを保存するテーブル
  * （mail_message_{フォームID}）の列も同時に変わる点に注意する。
  */
 class MailFieldsTool extends BaseMcpTool
 {
+
+    use SortTrait;
 
     /**
      * 指定できる入力タイプ
@@ -200,6 +203,21 @@ class MailFieldsTool extends BaseMcpTool
                     ],
                     'required' => ['id']
                 ]
+            )
+            ->tool(
+                name: 'sortMailFields',
+                description: 'メールフォームの入力項目の並び順を変えます。IDは getMailFields で確認してください。変更前（before）と変更後（after）の並びを返し、変更前の ID をすべて ids に指定すると元に戻せます。'
+                    . '同じグループ（group_field）の項目が離れる並べ方はできないため、グループの項目はまとめて指定してください',
+                callback: [$this, 'sortMailFields'],
+                outputSchema: self::OUTPUT_SCHEMA,
+                annotations: self::ANNOTATION_UPDATE,
+                inputSchema: [
+                    'type' => 'object',
+                    'properties' => [
+                        'mailContentId' => ['type' => 'number', 'description' => 'メールフォームID（必須）'],
+                    ] + self::getSortProperties('入力項目', '入力項目ID'),
+                    'required' => ['mailContentId', 'ids']
+                ]
             );
     }
 
@@ -231,6 +249,9 @@ class MailFieldsTool extends BaseMcpTool
             case 'deleteMailField':
                 if (empty($args['id'])) return false;
                 return ['POST' => "/bc-mail/mail_fields/delete/{$args['id']}.json"];
+            case 'sortMailFields':
+                if (empty($args['mailContentId'])) return false;
+                return ['POST' => "/bc-mail/mail_fields/update_sort/{$args['mailContentId']}.json"];
             default:
                 return false;
         }
@@ -270,6 +291,80 @@ class MailFieldsTool extends BaseMcpTool
                 ]
             ]);
         });
+    }
+
+    /**
+     * 入力項目の並び順を変える
+     *
+     * @param int $mailContentId メールフォームID
+     * @param array $ids 動かす入力項目のID
+     * @param int|null $afterId この入力項目のすぐ後ろへ移す
+     * @return array
+     */
+    public function sortMailFields(int $mailContentId, array $ids, ?int $afterId = null): array
+    {
+        return $this->executeWithErrorHandling(function() use ($mailContentId, $ids, $afterId) {
+            $this->getService(MailContentsServiceInterface::class)->get($mailContentId, ['contain' => []]);
+            /** @var \BcMail\Service\MailFieldsService $mailFieldsService */
+            $mailFieldsService = $this->getService(MailFieldsServiceInterface::class);
+            $fields = $mailFieldsService->getIndex($mailContentId, ['contain' => []])
+                ->orderBy(['MailFields.id' => 'ASC'])
+                ->all()->indexBy('id')->toArray();
+            $names = array_map(fn($field) => $field->name, $fields);
+            $before = array_keys($fields);
+            $after = $this->calculateOrder($before, $ids, $afterId);
+
+            $groups = array_map(fn($field) => (string)$field->group_field, $fields);
+            $splitGroups = array_diff($this->findSplitGroups($after, $groups), $this->findSplitGroups($before, $groups));
+            if ($splitGroups) {
+                throw new \Exception(sprintf(
+                    '同じグループの項目が離れて、フォームの表示が崩れるため、何も変更していません。グループ: %s',
+                    implode('、', $splitGroups)
+                ));
+            }
+
+            $result = [
+                'mailContentId' => $mailContentId,
+                'before' => $this->toOrderResult($before, $names),
+                'after' => $this->toOrderResult($after, $names),
+            ];
+            if ($before === $after) return $this->createSuccessResponse($result);
+
+            // 並び順の値が重なっているフォームでも正しく並ぶよう、1から振り直す
+            $entities = [];
+            foreach($after as $index => $id) {
+                $fields[$id]->sort = $index + 1;
+                if ($fields[$id]->isDirty('sort')) $entities[] = $fields[$id];
+            }
+            if ($entities && !$mailFieldsService->MailFields->saveMany($entities)) {
+                throw new \Exception('並べ替えに失敗しました。何も変更していません。');
+            }
+            return $this->createSuccessResponse(
+                $result,
+                [],
+                $this->createSortLog(sprintf('メールフォーム（ID: %d）の入力項目', $mailContentId), $before, $after, $names)
+            );
+        });
+    }
+
+    /**
+     * 項目が離れているグループを探す
+     *
+     * @param array<int> $order 入力項目IDの並び
+     * @param array $groups 入力項目IDをキーとしたグループ名
+     * @return array<string>
+     */
+    private function findSplitGroups(array $order, array $groups): array
+    {
+        $closed = $split = [];
+        $current = '';
+        foreach($order as $id) {
+            if ($groups[$id] === $current) continue;
+            if ($current !== '') $closed[$current] = true;
+            $current = $groups[$id];
+            if (isset($closed[$current])) $split[$current] = $current;
+        }
+        return array_values($split);
     }
 
     /**

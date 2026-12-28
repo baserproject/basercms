@@ -281,6 +281,88 @@ class MailFieldsToolTest extends BcTestCase
     }
 
     /**
+     * 並べ替えの確認用のフォームを作成する
+     *
+     * @param array $names フィールド名 => グループ名
+     * @return array [フォームID, フィールド名をキーとした入力項目ID]
+     */
+    private function addSortForm(array $names): array
+    {
+        $fields = [];
+        foreach($names as $name => $group) {
+            $fields[] = ['name' => $name, 'fieldName' => $name, 'type' => 'text', 'groupField' => $group];
+        }
+        $form = $this->callOk('addMailContent', ['title' => 'フォーム', 'fields' => $fields]);
+        return [$form['id'], array_column($form['mail_fields'], 'id', 'field_name')];
+    }
+
+    /**
+     * フォームに並ぶ順でフィールド名を取得する
+     *
+     * @param int $mailContentId メールフォームID
+     * @return string
+     */
+    private function getFieldOrder(int $mailContentId): string
+    {
+        return implode(' ', array_column($this->callOk('getMailFields', ['mailContentId' => $mailContentId])['data'], 'field_name'));
+    }
+
+    /**
+     * test sortMailFields で並べ替えて、変更前の並びで元に戻せる
+     */
+    public function testSortMailFields()
+    {
+        [$otherId] = $this->addSortForm(['a' => '', 'b' => '']);
+        [$formId, $ids] = $this->addSortForm(['a' => '', 'b' => '', 'c' => '', 'd' => '']);
+        $sort = fn(array $args) => $this->callOk('sortMailFields', ['mailContentId' => $formId] + $args);
+
+        $result = $sort(['ids' => [$ids['d']], 'afterId' => $ids['a']]);
+        $this->assertSame('a d b c', $this->getFieldOrder($formId));
+        $this->assertSame(['a', 'b', 'c', 'd'], array_column($result['before'], 'name'));
+        $this->assertSame(['a', 'd', 'b', 'c'], array_column($result['after'], 'name'));
+
+        // 先頭、最後、複数件
+        $sort(['ids' => [$ids['c']]]);
+        $this->assertSame('c a d b', $this->getFieldOrder($formId));
+        $sort(['ids' => [$ids['a'], $ids['c']], 'afterId' => $ids['b']]);
+        $this->assertSame('d b a c', $this->getFieldOrder($formId));
+
+        $sort(['ids' => array_column($result['before'], 'id')]);
+        $this->assertSame('a b c d', $this->getFieldOrder($formId));
+        $this->assertSame('a b', $this->getFieldOrder($otherId));
+
+        // 並び順の値が重なっていても並べ替えられる
+        TableRegistry::getTableLocator()->get('BcMail.MailFields')->updateAll(['sort' => 1], ['mail_content_id' => $formId]);
+        $sort(['ids' => [$ids['d']], 'afterId' => $ids['a']]);
+        $this->assertSame('a d b c', $this->getFieldOrder($formId));
+    }
+
+    /**
+     * test sortMailFields は誤った指定を拒否し、何も変更しない
+     */
+    public function testSortMailFieldsInvalid()
+    {
+        [, $otherIds] = $this->addSortForm(['a' => '']);
+        [$formId, $ids] = $this->addSortForm(['a' => '', 'zip1' => 'zip', 'zip2' => 'zip', 'b' => '']);
+        $sort = fn(array $args) => $this->callNg('sortMailFields', $args + ['mailContentId' => $formId]);
+
+        // 同じグループの間に入れる、グループの1件だけを離す
+        $this->assertStringContainsString('グループ: zip', $sort(['ids' => [$ids['b']], 'afterId' => $ids['zip1']]));
+        $this->assertStringContainsString('グループ: zip', $sort(['ids' => [$ids['zip1']], 'afterId' => $ids['b']]));
+        $this->assertStringContainsString('対象ではないID', $sort(['ids' => [$otherIds['a']]]));
+        $this->assertStringContainsString('対象ではないID', $sort(['ids' => [$ids['a']], 'afterId' => 9999]));
+        $this->assertStringContainsString('重なって', $sort(['ids' => [$ids['b'], $ids['b']]]));
+        $this->assertStringContainsString('afterId', $sort(['ids' => [$ids['b']], 'afterId' => $ids['b']]));
+        $this->assertStringContainsString('1件以上', $sort(['ids' => []]));
+        $sort(['ids' => [$ids['b']], 'mailContentId' => 9999]);
+        $this->assertSame('a zip1 zip2 b', $this->getFieldOrder($formId));
+
+        // グループをまとめて動かすことはできる
+        $this->callOk('sortMailFields', ['mailContentId' => $formId, 'ids' => [$ids['zip2'], $ids['zip1']], 'afterId' => $ids['b']]);
+        $this->assertSame('a b zip2 zip1', $this->getFieldOrder($formId));
+    }
+
+    /**
      * test 指定できる値が BcMail の定義と一致している
      *
      * BcMail 側で増減したときに、スキーマの更新漏れを検出する
@@ -304,7 +386,9 @@ class MailFieldsToolTest extends BcTestCase
         $this->assertEquals(['POST' => "$base/add/1.json"], $manager->getPermissionUrl('addMailField', ['mailContentId' => 1]));
         $this->assertEquals(['POST' => "$base/edit/1.json"], $manager->getPermissionUrl('editMailField', ['id' => 1]));
         $this->assertEquals(['POST' => "$base/delete/1.json"], $manager->getPermissionUrl('deleteMailField', ['id' => 1]));
+        $this->assertEquals(['POST' => "$base/update_sort/1.json"], $manager->getPermissionUrl('sortMailFields', ['mailContentId' => 1]));
         $this->assertFalse($manager->getPermissionUrl('getMailFields', []));
+        $this->assertFalse($manager->getPermissionUrl('sortMailFields', []));
     }
 
     /**
@@ -328,7 +412,7 @@ class MailFieldsToolTest extends BcTestCase
         foreach(['getMailContents', 'getMailContent', 'addMailContent', 'editMailContent', 'deleteMailContent'] as $tool) {
             $this->assertTrue($manager->checkPermission($tool, [2], ['id' => 1]), $tool);
         }
-        foreach(['getMailFields', 'getMailField', 'addMailField', 'editMailField', 'deleteMailField'] as $tool) {
+        foreach(['getMailFields', 'getMailField', 'addMailField', 'editMailField', 'deleteMailField', 'sortMailFields'] as $tool) {
             $this->assertFalse($manager->checkPermission($tool, [2], ['id' => 1, 'mailContentId' => 1]), $tool);
         }
     }
