@@ -448,7 +448,7 @@ class CustomEntriesTool extends BaseMcpTool
 
             if ($result) {
                 return $this->createSuccessResponse(
-                    'カスタムエントリーを削除しました',
+                    ['message' => 'カスタムエントリーを削除しました'],
                     [],
                     sprintf('カスタムエントリー「%s」を削除しました。', $title),
                     $loginUserId

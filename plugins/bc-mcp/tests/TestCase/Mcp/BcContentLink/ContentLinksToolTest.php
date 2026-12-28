@@ -11,23 +11,13 @@ declare(strict_types=1);
 
 namespace BcMcp\Test\TestCase\Mcp\BcContentLink;
 
-use BaserCore\Test\Factory\ContentFactory;
-use BaserCore\Test\Factory\PermissionFactory;
-use BaserCore\Test\Factory\SiteFactory;
-use BaserCore\Test\Factory\UserFactory;
-use BaserCore\Test\Factory\UserGroupFactory;
-use BaserCore\Test\Factory\UsersUserGroupFactory;
-use BaserCore\Test\Scenario\InitAppScenario;
-use BaserCore\Test\Scenario\RootContentScenario;
 use BaserCore\TestSuite\BcTestCase;
 use BcMcp\Mcp\BcContentLink\BcContentLinkServer;
 use BcMcp\Mcp\BcContentLink\ContentLinksTool;
 use BcMcp\Mcp\McpContext;
-use BcMcp\Mcp\ToolAuthorizer;
-use BcMcp\Test\TestSuite\McpTestTrait;
+use BcMcp\Test\TestSuite\McpContentTestTrait;
 use Cake\Core\Plugin;
 use Cake\ORM\TableRegistry;
-use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
 
 /**
  * ContentLinksToolTest
@@ -35,8 +25,7 @@ use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
 class ContentLinksToolTest extends BcTestCase
 {
 
-    use ScenarioAwareTrait;
-    use McpTestTrait;
+    use McpContentTestTrait;
 
     /**
      * Set up
@@ -44,16 +33,7 @@ class ContentLinksToolTest extends BcTestCase
     public function setUp(): void
     {
         parent::setUp();
-        foreach([
-            'sites', 'users', 'user_groups', 'users_user_groups', 'permissions', 'permission_groups',
-            'contents', 'content_folders', 'content_links', 'search_indexes', 'dblogs',
-        ] as $table) {
-            $this->truncateTable($table);
-        }
-        $this->loadFixtureScenario(InitAppScenario::class);
-        $this->loadFixtureScenario(RootContentScenario::class, 1, 1, null, null, '/');
-        TableRegistry::getTableLocator()->get('BaserCore.Contents')->recover();
-        McpContext::setLoginUserId(1);
+        $this->setUpContents(['content_links']);
     }
 
     /**
@@ -63,90 +43,6 @@ class ContentLinksToolTest extends BcTestCase
     {
         McpContext::clear();
         parent::tearDown();
-    }
-
-    /**
-     * ツールを実行し、成功した結果を返す
-     *
-     * @param string $name ツール名
-     * @param array $arguments 引数
-     * @return array
-     */
-    private function callOk(string $name, array $arguments): array
-    {
-        [$result, $isError] = $this->callMcpTool($name, $arguments);
-        $dump = is_string($result)? $result : json_encode($result, JSON_UNESCAPED_UNICODE);
-        $this->assertFalse($isError, $dump);
-        $this->assertIsArray($result, $dump);
-        $this->assertTrue(!is_string($result['content'] ?? null), $dump);
-        return $result;
-    }
-
-    /**
-     * ツールを実行し、エラーメッセージを返す
-     *
-     * @param string $name ツール名
-     * @param array $arguments 引数
-     * @return string
-     */
-    private function callNg(string $name, array $arguments): string
-    {
-        [$result, $isError] = $this->callMcpTool($name, $arguments);
-        if ($isError) return is_string($result)? $result : json_encode($result, JSON_UNESCAPED_UNICODE);
-        $this->assertIsString($result['content'] ?? null, json_encode($result, JSON_UNESCAPED_UNICODE));
-        return $result['content'];
-    }
-
-    /**
-     * アクセスルールで制限されたユーザーに切り替える
-     *
-     * @param array $urls 許可する管理 API の URL をキー、メソッドを値とした配列
-     */
-    private function loginAsOperator(array $urls): void
-    {
-        UserGroupFactory::make([
-            'id' => 2,
-            'name' => 'operators',
-            'title' => 'operators',
-            'auth_prefix' => 'Admin,Api/Admin',
-            'auth_prefix_settings' => json_encode(['Admin' => ['type' => '2'], 'Api/Admin' => ['type' => '2']]),
-        ])->persist();
-        UserFactory::make(['id' => 2, 'name' => 'operator', 'email' => 'operator@example.com', 'status' => true])->persist();
-        UsersUserGroupFactory::make(['user_id' => 2, 'user_group_id' => 2])->persist();
-        foreach($urls as $url => $method) {
-            PermissionFactory::make([
-                'user_group_id' => 2, 'url' => $url, 'method' => $method, 'auth' => true, 'status' => true,
-            ])->persist();
-        }
-        McpContext::setLoginUserId(2);
-    }
-
-    /**
-     * コンテンツをデータベースから取得する
-     *
-     * @param int $contentId コンテンツID
-     * @param bool $withDeleted ゴミ箱も対象にするかどうか
-     * @return \Cake\Datasource\EntityInterface|null
-     */
-    private function findContent(int $contentId, bool $withDeleted = false)
-    {
-        $query = TableRegistry::getTableLocator()->get('BaserCore.Contents')->find();
-        if ($withDeleted) $query->applyOptions(['withDeleted']);
-        return $query->where(['Contents.id' => $contentId])->first();
-    }
-
-    /**
-     * サイトID 2 のサイトと、そのサイトルート（コンテンツID 100）を作成する
-     */
-    private function addOtherSite(): void
-    {
-        SiteFactory::make(['id' => 2, 'main_site_id' => null, 'name' => 'en', 'alias' => 'en', 'title' => 'en', 'status' => true])->persist();
-        ContentFactory::make([
-            'id' => 100, 'plugin' => 'BaserCore', 'type' => 'ContentFolder', 'entity_id' => 100, 'site_id' => 2,
-            'parent_id' => null, 'site_root' => true, 'name' => 'en', 'title' => 'en', 'url' => '/en/', 'status' => true,
-            'self_status' => true, 'lft' => 101, 'rght' => 102, 'level' => 0,
-        ])->persist();
-        TableRegistry::getTableLocator()->get('BaserCore.Contents')->recover();
     }
 
     /**
@@ -345,28 +241,12 @@ class ContentLinksToolTest extends BcTestCase
      */
     public function testPermission()
     {
-        $original = $_ENV['USE_CORE_ADMIN_API'] ?? null;
-        $_ENV['USE_CORE_ADMIN_API'] = 'true';
-        try {
-            $authorizer = new ToolAuthorizer();
-            $write = [['addContentLink', []], ['editContentLink', ['id' => 1]], ['deleteContentLink', ['id' => 1]]];
-            foreach([['getContentLinks', []], ['getContentLink', ['id' => 1]]] as [$tool, $args]) {
-                $this->assertTrue($authorizer->isAuthorized(1, $tool, $args, 'mcp:read'), $tool);
-            }
-            foreach($write as [$tool, $args]) {
-                $this->assertFalse($authorizer->isAuthorized(1, $tool, $args, 'mcp:read'), $tool);
-                $this->assertTrue($authorizer->isAuthorized(1, $tool, $args, 'mcp:write'), $tool);
-            }
-            // 編集だけを許可した場合
-            $this->loginAsOperator(['/baser/api/admin/bc-content-link/content_links/edit/*' => 'POST']);
-            $authorizer = new ToolAuthorizer();
-            foreach($write as [$tool, $args]) {
-                $this->assertSame($tool === 'editContentLink', $authorizer->isAuthorized(2, $tool, $args, 'mcp:write'), $tool);
-            }
-        } finally {
-            if ($original === null) unset($_ENV['USE_CORE_ADMIN_API']);
-            else $_ENV['USE_CORE_ADMIN_API'] = $original;
-        }
+        $this->assertToolPermissions(
+            [['getContentLinks', []], ['getContentLink', ['id' => 1]]],
+            [['addContentLink', []], ['editContentLink', ['id' => 1]], ['deleteContentLink', ['id' => 1]]],
+            '/baser/api/admin/bc-content-link/content_links/edit/*',
+            'editContentLink'
+        );
     }
 
     /**

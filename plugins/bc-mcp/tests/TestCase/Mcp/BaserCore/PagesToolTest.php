@@ -199,15 +199,12 @@ class PagesToolTest extends BcTestCase
         $this->assertFalse($isError, is_string($result)? $result : json_encode($result, JSON_UNESCAPED_UNICODE));
         $this->assertEquals('削除対象', $result['title']);
 
-        // pages のレコードが消えている
-        $this->assertEquals(0, TableRegistry::getTableLocator()->get('BaserCore.Pages')
-            ->find()->where(['Pages.id' => $added['id']])->count());
-        // 紐づく contents のレコードも消えている（ゴミ箱にも残らない）
-        $this->assertEquals(0, TableRegistry::getTableLocator()->get('BaserCore.Contents')
-            ->find()
-            ->where(['Contents.entity_id' => $added['id'], 'Contents.type' => 'Page'])
-            ->applyOptions(['withDeleted'])
-            ->count());
+        // 本文は残り、ゴミ箱に入る
+        $this->assertEquals('<p>削除対象の本文</p>', TableRegistry::getTableLocator()->get('BaserCore.Pages')->get($added['id'])->contents);
+        $contents = TableRegistry::getTableLocator()->get('BaserCore.Contents');
+        $this->assertEquals(0, $contents->find()->where(['Contents.id' => $added['content']['id']])->count());
+        $this->assertNotNull($contents->find()->applyOptions(['withDeleted'])
+            ->where(['Contents.id' => $added['content']['id']])->first()->deleted_date);
         // 削除済みのため取得できない。
         // BaseMcpTool::executeWithErrorHandling() が例外を戻り値へ包むため、
         // MCP レベルの isError にはならず content にエラーメッセージが入る

@@ -123,7 +123,7 @@ class CustomContentsTool extends BaseMcpTool
                 outputSchema: self::OUTPUT_SCHEMA,
                 annotations: self::ANNOTATION_DELETE,
                 name: 'deleteCustomContent',
-                description: 'カスタムテーブルと紐づくカスタムコンテンツをIDを指定して削除します',
+                description: 'カスタムテーブルと紐づくカスタムコンテンツを、IDを指定してゴミ箱へ移します。カスタムテーブルとエントリーは残ります。restoreContent で元に戻せます',
                 inputSchema: [
                     'type' => 'object',
                     'properties' => [
@@ -400,11 +400,11 @@ class CustomContentsTool extends BaseMcpTool
             }
 
             $title = $entity->content->title;
-            $result = $customContentsService->delete($id);
+            $result = $this->moveContentToTrash($entity->content->id);
 
             if ($result) {
                 return $this->createSuccessResponse(
-                    'カスタムコンテンツを削除しました',
+                    ['message' => 'カスタムコンテンツを削除しました'],
                     [],
                     sprintf('カスタムコンテンツ「%s」を削除しました。', $title),
                     $loginUserId

@@ -393,7 +393,7 @@ class CustomFieldsTool extends BaseMcpTool
 
             if ($result) {
                 return $this->createSuccessResponse(
-                    'カスタムフィールドを削除しました',
+                    ['message' => 'カスタムフィールドを削除しました'],
                     [],
                     sprintf('カスタムフィールド「%s」を削除しました。', $title),
                     $loginUserId

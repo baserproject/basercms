@@ -977,6 +977,21 @@ abstract class BaseMcpTool
     }
 
     /**
+     * コンテンツをゴミ箱へ移す
+     *
+     * 種類ごとのサービスの delete() はゴミ箱に残らないため、管理画面と同じ ContentsService::delete() を使う。
+     *
+     * @param int $contentId コンテンツID
+     * @return bool
+     */
+    protected function moveContentToTrash(int $contentId): bool
+    {
+        /** @var ContentsService $contentsService */
+        $contentsService = $this->getService(ContentsServiceInterface::class);
+        return (bool)$contentsService->delete($contentId);
+    }
+
+    /**
      * 認証済みの操作者を、本体のログインユーザーとして参照できるようにする
      *
      * 本体のサービス等は BcUtil::loginUser() でログインユーザーを判定するが、
