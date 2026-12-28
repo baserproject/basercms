@@ -14,6 +14,7 @@ namespace BcMcp\Mcp\BaserCore;
 use BaserCore\Service\PagesService;
 use BaserCore\Service\PagesServiceInterface;
 use BcMcp\Mcp\BaseMcpTool;
+use BcMcp\Mcp\UploadedImageTrait;
 
 /**
  * 固定ページツールクラス
@@ -30,6 +31,8 @@ use BcMcp\Mcp\BaseMcpTool;
  */
 class PagesTool extends BaseMcpTool
 {
+
+    use UploadedImageTrait;
 
     /**
      * 固定ページ関連のツールをサーバーに登録する
@@ -89,7 +92,7 @@ class PagesTool extends BaseMcpTool
                         'publishBegin' => ['type' => 'string', 'format' => 'date-time', 'description' => '公開開始日時（省略時はなし）'],
                         'publishEnd' => ['type' => 'string', 'format' => 'date-time', 'description' => '公開終了日時（省略時はなし）'],
                         'pageTemplate' => ['type' => 'string', 'description' => 'ページテンプレート名（省略時はデフォルト）'],
-                        'eyeCatch' => ['type' => 'string', 'description' => 'アイキャッチ画像。外部画像URLを直接指定'],
+                        'eyeCatch' => ['type' => 'string', 'description' => 'アイキャッチ画像。公開されている画像のURL、または addImageUploadLink が返した image の値（upload:…）'],
                     ],
                     'required' => ['title']
                 ]
@@ -112,7 +115,7 @@ class PagesTool extends BaseMcpTool
                         'publishBegin' => ['type' => 'string', 'format' => 'date-time', 'description' => '公開開始日時'],
                         'publishEnd' => ['type' => 'string', 'format' => 'date-time', 'description' => '公開終了日時'],
                         'pageTemplate' => ['type' => 'string', 'description' => 'ページテンプレート名'],
-                        'eyeCatch' => ['type' => 'string', 'description' => 'アイキャッチ画像。外部画像URLを直接指定'],
+                        'eyeCatch' => ['type' => 'string', 'description' => 'アイキャッチ画像。公開されている画像のURL、または addImageUploadLink が返した image の値（upload:…）。空文字を指定すると外します'],
                     ],
                     'required' => ['id']
                 ]
@@ -310,7 +313,6 @@ class PagesTool extends BaseMcpTool
             if ($name !== null) $contentData['name'] = $name;
             if ($publishBegin !== null) $contentData['self_publish_begin'] = $publishBegin;
             if ($publishEnd !== null) $contentData['self_publish_end'] = $publishEnd;
-            if ($eyeCatch !== null) $contentData['eyecatch'] = $eyeCatch;
 
             $postData = [
                 // ページ本文は pages.contents に保存する
@@ -319,7 +321,14 @@ class PagesTool extends BaseMcpTool
             ];
             if ($pageTemplate !== null) $postData['page_template'] = $pageTemplate;
 
-            $page = $pagesService->create($postData);
+            if ($eyeCatch !== null && $eyeCatch !== '') {
+                $page = $this->saveUploadedImage($eyeCatch, $loginUserId, function($file) use ($pagesService, $postData) {
+                    $postData['content']['eyecatch'] = $file;
+                    return $pagesService->create($postData);
+                }, 'アイキャッチ画像');
+            } else {
+                $page = $pagesService->create($postData);
+            }
 
             return $this->createSuccessResponse(
                 $page->toArray(),
@@ -385,15 +394,23 @@ class PagesTool extends BaseMcpTool
                 $contentData['self_publish_end'] = $publishEnd
                     ?? $target->content->self_publish_end?->format('Y-m-d H:i:s');
             }
-            if ($eyeCatch !== null) $contentData['eyecatch'] = $eyeCatch;
+            // アイキャッチ画像は、空文字の場合は管理画面の「削除する」と同じ扱いでファイルごと外し、省略した場合は変更しない
+            if ($eyeCatch === '') $contentData['eyecatch_delete'] = 1;
 
             $postData = ['id' => $id];
             // ページ本文は pages.contents に保存する
             if ($content !== null) $postData['contents'] = $content;
             if ($pageTemplate !== null) $postData['page_template'] = $pageTemplate;
-            if (count($contentData) > 1) $postData['content'] = $contentData;
 
-            $page = $pagesService->update($target, $postData);
+            if ($eyeCatch !== null && $eyeCatch !== '') {
+                $page = $this->saveUploadedImage($eyeCatch, $loginUserId, function($file) use ($pagesService, $target, $postData, $contentData) {
+                    $postData['content'] = $contentData + ['eyecatch' => $file];
+                    return $pagesService->update($target, $postData);
+                }, 'アイキャッチ画像');
+            } else {
+                if (count($contentData) > 1) $postData['content'] = $contentData;
+                $page = $pagesService->update($target, $postData);
+            }
 
             return $this->createSuccessResponse(
                 $page->toArray(),

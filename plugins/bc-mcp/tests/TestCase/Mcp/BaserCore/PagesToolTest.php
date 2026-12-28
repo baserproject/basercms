@@ -16,9 +16,11 @@ use BaserCore\Test\Scenario\RootContentScenario;
 use BaserCore\TestSuite\BcTestCase;
 use BcMcp\Mcp\BaserCore\PagesTool;
 use BcMcp\Mcp\McpContext;
+use BcMcp\Service\TemporaryImageService;
 use BcMcp\Test\TestSuite\McpTestTrait;
 use Cake\ORM\TableRegistry;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
+use Laminas\Diactoros\UploadedFile;
 
 /**
  * PagesToolTest
@@ -28,6 +30,20 @@ class PagesToolTest extends BcTestCase
 
     use ScenarioAwareTrait;
     use McpTestTrait;
+
+    /**
+     * 作成したアップロード用リンクのトークン
+     *
+     * @var string[]
+     */
+    private $tokens = [];
+
+    /**
+     * テスト前からあるアイキャッチのファイル
+     *
+     * @var string[]
+     */
+    private $existingFiles = [];
 
     /**
      * Set up
@@ -51,6 +67,7 @@ class PagesToolTest extends BcTestCase
         // TreeBehavior が辿れるようツリーを再構築する
         TableRegistry::getTableLocator()->get('BaserCore.Contents')->recover();
         McpContext::setLoginUserId(1);
+        $this->existingFiles = $this->getEyeCatchFiles();
     }
 
     /**
@@ -59,6 +76,8 @@ class PagesToolTest extends BcTestCase
     public function tearDown(): void
     {
         McpContext::clear();
+        foreach($this->tokens as $token) (new TemporaryImageService())->delete($token);
+        foreach($this->getNewEyeCatchFiles() as $file) unlink($file);
         parent::tearDown();
     }
 
@@ -296,6 +315,192 @@ class PagesToolTest extends BcTestCase
         $this->assertEquals('変更後', $content['title']);
         $this->assertStringStartsWith('2026-06-01', (string)$content['self_publish_begin']);
         $this->assertStringStartsWith('2026-12-31', (string)$content['self_publish_end']);
+    }
+
+    /**
+     * アイキャッチの保存先にあるファイルを取得する
+     *
+     * @return string[]
+     */
+    private function getEyeCatchFiles(): array
+    {
+        return glob(WWW_ROOT . 'files' . DS . 'contents' . DS . '*.*') ?: [];
+    }
+
+    /**
+     * テストで増えたアイキャッチのファイルを取得する
+     *
+     * @return string[]
+     */
+    private function getNewEyeCatchFiles(): array
+    {
+        return array_values(array_diff($this->getEyeCatchFiles(), $this->existingFiles));
+    }
+
+    /**
+     * 専用ページから画像を上げ、eyeCatch に指定する値を返す
+     *
+     * @param int $userId
+     * @return string
+     */
+    private function uploadImage(int $userId = 1): string
+    {
+        $service = new TemporaryImageService();
+        $token = $this->tokens[] = $service->create($userId)['token'];
+        $path = tempnam(sys_get_temp_dir(), 'bcmcp');
+        imagepng(imagecreatetruecolor(400, 300), $path);
+        $service->store($token, $userId, new UploadedFile($path, filesize($path), UPLOAD_ERR_OK, 'photo.png', 'image/png'));
+        return TemporaryImageService::VALUE_PREFIX . $token;
+    }
+
+    /**
+     * アイキャッチ付きの固定ページを追加する
+     *
+     * @return array addPage の結果
+     */
+    private function addPageWithEyeCatch(): array
+    {
+        [$page, $isError] = $this->callMcpTool('addPage', [
+            'title' => '会社概要', 'name' => 'about', 'eyeCatch' => $this->uploadImage()
+        ]);
+        $this->assertFalse($isError);
+        return $page;
+    }
+
+    /**
+     * 保存されているコンテンツ情報を取得する
+     *
+     * @param int $pageId
+     * @return \Cake\Datasource\EntityInterface
+     */
+    private function getSavedContent(int $pageId)
+    {
+        return TableRegistry::getTableLocator()->get('BaserCore.Contents')->find()
+            ->where(['type' => 'Page', 'entity_id' => $pageId])->firstOrFail();
+    }
+
+    /**
+     * test 上げた画像をアイキャッチにして、固定ページを追加する
+     */
+    public function testAddPageWithEyeCatch()
+    {
+        $page = $this->addPageWithEyeCatch();
+
+        $eyeCatch = $this->getSavedContent($page['id'])->eyecatch;
+        $this->assertStringEndsWith('.png', $eyeCatch);
+        $this->assertSame($eyeCatch, $page['content']['eyecatch']);
+        // 元の画像と、サムネイル2種類ができる
+        $this->assertFileExists(WWW_ROOT . 'files' . DS . 'contents' . DS . $eyeCatch);
+        $this->assertCount(3, $this->getNewEyeCatchFiles());
+        // 使った画像は片付ける
+        $this->assertNull((new TemporaryImageService())->find($this->tokens[0], 1));
+    }
+
+    /**
+     * test data: URI をアイキャッチにして、固定ページを追加する
+     */
+    public function testAddPageWithBase64EyeCatch()
+    {
+        ob_start();
+        imagepng(imagecreatetruecolor(40, 30));
+        $eyeCatch = 'data:image/png;base64,' . base64_encode(ob_get_clean());
+        [$page, $isError] = $this->callMcpTool('addPage', ['title' => '会社概要', 'name' => 'about', 'eyeCatch' => $eyeCatch]);
+
+        $this->assertFalse($isError);
+        $this->assertFileExists(WWW_ROOT . 'files' . DS . 'contents' . DS . $this->getSavedContent($page['id'])->eyecatch);
+    }
+
+    /**
+     * test アイキャッチを差し替える
+     */
+    public function testEditPageReplacesEyeCatch()
+    {
+        $page = $this->addPageWithEyeCatch();
+        $before = file_get_contents(WWW_ROOT . 'files' . DS . 'contents' . DS . $page['content']['eyecatch']);
+
+        $service = new TemporaryImageService();
+        $token = $this->tokens[] = $service->create(1)['token'];
+        $path = tempnam(sys_get_temp_dir(), 'bcmcp');
+        imagejpeg(imagecreatetruecolor(500, 200), $path);
+        $service->store($token, 1, new UploadedFile($path, filesize($path), UPLOAD_ERR_OK, 'new.jpg', 'image/jpeg'));
+        [, $isError] = $this->callMcpTool('editPage', [
+            'id' => $page['id'], 'eyeCatch' => TemporaryImageService::VALUE_PREFIX . $token
+        ]);
+
+        $this->assertFalse($isError);
+        $content = $this->getSavedContent($page['id']);
+        $this->assertSame('会社概要', $content->title);
+        $this->assertStringEndsWith('.jpg', $content->eyecatch);
+        $this->assertNotSame($before, file_get_contents(WWW_ROOT . 'files' . DS . 'contents' . DS . $content->eyecatch));
+        // 前の画像は残らない
+        $this->assertCount(3, $this->getNewEyeCatchFiles());
+    }
+
+    /**
+     * test アイキャッチは、省略すると変わらず、空文字を指定すると外れる
+     */
+    public function testEditPageKeepsOrRemovesEyeCatch()
+    {
+        $page = $this->addPageWithEyeCatch();
+
+        $this->callMcpTool('editPage', ['id' => $page['id'], 'title' => '会社案内']);
+        $content = $this->getSavedContent($page['id']);
+        $this->assertSame(['会社案内', $page['content']['eyecatch']], [$content->title, $content->eyecatch]);
+        $this->assertCount(3, $this->getNewEyeCatchFiles());
+
+        [$result, $isError] = $this->callMcpTool('editPage', ['id' => $page['id'], 'eyeCatch' => '']);
+        $this->assertFalse($isError);
+        $this->assertEmpty($result['content']['eyecatch']);
+        $content = $this->getSavedContent($page['id']);
+        $this->assertSame('会社案内', $content->title);
+        $this->assertEmpty($content->eyecatch);
+        $this->assertCount(0, $this->getNewEyeCatchFiles());
+    }
+
+    /**
+     * test 使えない画像を指定すると、固定ページを変更せずにエラーを返す
+     *
+     * 以前は、値を捨てたまま保存して成功を返し、編集では元のアイキャッチも外れていた
+     */
+    public function testInvalidEyeCatchDoesNotChangePage()
+    {
+        $page = $this->addPageWithEyeCatch();
+        $used = TemporaryImageService::VALUE_PREFIX . $this->tokens[0];
+        $others = $this->uploadImage(2);
+        $pages = TableRegistry::getTableLocator()->get('BaserCore.Pages');
+        $count = $pages->find()->count();
+
+        foreach([$used, $others, 'photo.png', 'http://127.0.0.1:1/photo.png'] as $eyeCatch) {
+            [$result, ] = $this->callMcpTool('addPage', ['title' => '別のページ', 'eyeCatch' => $eyeCatch]);
+            $this->assertArrayNotHasKey('id', $result, $eyeCatch);
+            [$result, ] = $this->callMcpTool('editPage', ['id' => $page['id'], 'title' => '変更', 'eyeCatch' => $eyeCatch]);
+            $this->assertArrayNotHasKey('id', $result, $eyeCatch);
+        }
+
+        $this->assertSame($count, $pages->find()->count());
+        $content = $this->getSavedContent($page['id']);
+        $this->assertSame(['会社概要', $page['content']['eyecatch']], [$content->title, $content->eyecatch]);
+        $this->assertCount(3, $this->getNewEyeCatchFiles());
+    }
+
+    /**
+     * test 保存に失敗しても、今のアイキャッチは変わらず、同じ画像でやり直せる
+     */
+    public function testRetryEyeCatchAfterSaveError()
+    {
+        $page = $this->addPageWithEyeCatch();
+        $image = $this->uploadImage();
+
+        [$result, ] = $this->callMcpTool('editPage', [
+            'id' => $page['id'], 'title' => str_repeat('あ', 256), 'eyeCatch' => $image
+        ]);
+        $this->assertArrayNotHasKey('id', $result);
+        $this->assertSame($page['content']['eyecatch'], $this->getSavedContent($page['id'])->eyecatch);
+        $this->assertFileExists(WWW_ROOT . 'files' . DS . 'contents' . DS . $page['content']['eyecatch']);
+
+        [, $isError] = $this->callMcpTool('editPage', ['id' => $page['id'], 'eyeCatch' => $image]);
+        $this->assertFalse($isError);
+        $this->assertFileExists(WWW_ROOT . 'files' . DS . 'contents' . DS . $this->getSavedContent($page['id'])->eyecatch);
     }
 
     /**
