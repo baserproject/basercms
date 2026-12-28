@@ -35,6 +35,7 @@ use BcBlog\Test\Scenario\MultiSiteBlogPostScenario;
 use BcBlog\Test\Scenario\MultiSiteBlogScenario;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
 use Cake\Datasource\Paging\NumericPaginator;
+use Cake\Http\Exception\NotFoundException;
 
 /**
  * BlogFrontServiceTest
@@ -729,6 +730,24 @@ class BlogFrontServiceTest extends BcTestCase
 
         $this->assertEquals('/test', $vars['blogContent']->content->url);
         $this->assertEquals('content title', $vars['blogContent']->content->title);
+
+        // リンクから開いた場合（POSTデータなし）は、保存されている内容を表示する
+        $this->BlogFrontService->BlogPostsService->BlogPosts->updateAll(['status' => false, 'detail' => '本文', 'detail_draft' => '草稿'], ['id' => 1]);
+        foreach(['publish' => '本文', 'draft' => '草稿'] as $preview => $detail) {
+            $controller = new BcFrontAppController(
+                $this->getRequest('/test')->withParam('pass', [1])->withQueryParams(['preview' => $preview])
+            );
+            $controller->viewBuilder()->setVar('crumbs', []);
+            $this->BlogFrontService->setupPreviewForArchives($controller);
+            $post = $controller->viewBuilder()->getVar('post');
+            $this->assertEquals(['blog post title', $detail], [$post->title, $post->detail]);
+        }
+
+        // 存在しない記事
+        $controller = new BcFrontAppController($this->getRequest('/test')->withParam('pass', [99]));
+        $controller->viewBuilder()->setVar('crumbs', []);
+        $this->expectException(NotFoundException::class);
+        $this->BlogFrontService->setupPreviewForArchives($controller);
     }
 
     /**

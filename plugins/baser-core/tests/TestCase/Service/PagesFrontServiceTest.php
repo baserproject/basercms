@@ -82,5 +82,14 @@ class PagesFrontServiceTest extends BcTestCase
         $this->PagesFront->setupPreviewForView($controller);
         $this->assertArrayHasKey('page', $controller->viewBuilder()->getVars());
         $this->assertArrayNotHasKey('editLink', $controller->viewBuilder()->getVars());
+
+        // リンクから開いた場合（POSTデータなし）は、保存されている本文か草稿を表示する
+        $id = $controller->viewBuilder()->getVar('page')->id;
+        $this->PagesFront->Pages->updateAll(['contents' => '本文', 'draft' => '草稿'], ['id' => $id]);
+        foreach(['publish' => '本文', 'draft' => '草稿'] as $preview => $contents) {
+            $controller = new PagesController($this->getRequest()->withQueryParams(['preview' => $preview]));
+            $this->PagesFront->setupPreviewForView($controller);
+            $this->assertEquals($contents, $controller->viewBuilder()->getVar('page')->contents);
+        }
     }
 }

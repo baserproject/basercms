@@ -18,6 +18,7 @@ use BaserCore\Test\Scenario\SmallSetContentFoldersScenario;
 use BaserCore\Test\Scenario\SmallSetContentsScenario;
 use BaserCore\TestSuite\BcTestCase;
 use BaserCore\Utility\BcContainerTrait;
+use Cake\ORM\TableRegistry;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
 
 /**
@@ -87,6 +88,13 @@ class ContentFoldersFrontServiceTest extends BcTestCase
         $this->assertArrayHasKey('editLink', $vars);
         $this->assertEquals('edit', $vars['editLink']['action']);
         $this->assertEquals('Admin', $vars['editLink']['prefix']);
+
+        // 公開していないフォルダも表示する
+        $contents = TableRegistry::getTableLocator()->get('BaserCore.Contents');
+        $contents->updateAll(['status' => false, 'self_status' => false], ['type' => 'ContentFolder']);
+        $controller = new ContentFoldersController($this->getRequest());
+        $this->ContentFoldersFrontService->setupPreviewForView($controller);
+        $this->assertEquals($vars['contentFolder']->id, $controller->viewBuilder()->getVar('contentFolder')->id);
     }
 
     /**

@@ -61,6 +61,8 @@ class PreviewController extends BcAdminAppController
             $this->setRequest($request);
             $action = $request->getParam('action');
             $controller = $request->getParam('controller');
+            // 削除されたコンテンツなど、URLに当たるものがない場合
+            if (!$controller) throw new \Cake\Http\Exception\NotFoundException();
             $this->setName($controller);
             $this->viewBuilder()->setLayout('default');
             $this->viewBuilder()->setTemplate($action);

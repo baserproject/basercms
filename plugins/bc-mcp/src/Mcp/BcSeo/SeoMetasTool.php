@@ -13,10 +13,9 @@ namespace BcMcp\Mcp\BcSeo;
 
 use BcMcp\Mcp\BaseMcpTool;
 use BcMcp\Mcp\SeoMetaTrait;
+use BcMcp\Mcp\TargetTypeTrait;
 use BcMcp\Mcp\UploadedImageTrait;
 use Cake\Core\Configure;
-use Cake\Core\Plugin;
-use Cake\ORM\TableRegistry;
 
 /**
  * SEO設定ツールクラス
@@ -28,25 +27,8 @@ class SeoMetasTool extends BaseMcpTool
 {
 
     use SeoMetaTrait;
+    use TargetTypeTrait;
     use UploadedImageTrait;
-
-    /**
-     * 対象の種類
-     *
-     * キーは BcSeo の設定（BcSeo.seoForms と、項目ごとの ignoreTypes）に合わせる。
-     * コンテンツ管理で管理するものの SEO設定は、Contents にひも付く。
-     */
-    private const TYPES = [
-        'site' => ['label' => 'サイト', 'plugin' => 'BaserCore', 'path' => '/baser-core/sites', 'table' => 'Sites', 'title' => 'display_name'],
-        'contentFolder' => ['label' => 'フォルダ', 'plugin' => 'BaserCore', 'path' => '/baser-core/content_folders', 'content' => 'ContentFolder'],
-        'page' => ['label' => '固定ページ', 'plugin' => 'BaserCore', 'path' => '/baser-core/pages', 'content' => 'Page'],
-        'blogContent' => ['label' => 'ブログ', 'plugin' => 'BcBlog', 'path' => '/bc-blog/blog_contents', 'content' => 'BlogContent'],
-        'blogCategory' => ['label' => 'ブログカテゴリ', 'plugin' => 'BcBlog', 'path' => '/bc-blog/blog_categories', 'table' => 'BlogCategories', 'title' => 'title'],
-        'blogPost' => ['label' => 'ブログ記事', 'plugin' => 'BcBlog', 'path' => '/bc-blog/blog_posts', 'table' => 'BlogPosts', 'title' => 'title'],
-        'mailContent' => ['label' => 'メールフォーム', 'plugin' => 'BcMail', 'path' => '/bc-mail/mail_contents', 'content' => 'MailContent'],
-        'customContent' => ['label' => 'カスタムコンテンツ', 'plugin' => 'BcCustomContent', 'path' => '/bc-custom-content/custom_contents', 'content' => 'CustomContent'],
-        'customEntry' => ['label' => 'カスタムエントリー', 'plugin' => 'BcCustomContent', 'path' => '/bc-custom-content/custom_entries', 'table' => 'CustomEntries', 'title' => 'title'],
-    ];
 
     /**
      * 扱う項目
@@ -79,16 +61,7 @@ class SeoMetasTool extends BaseMcpTool
      */
     public function registerTools(\Mcp\Server\McpServer $server): \Mcp\Server\McpServer
     {
-        $target = [
-            'type' => [
-                'type' => 'string',
-                'enum' => array_keys(array_filter(self::TYPES, fn($type) => Plugin::isLoaded($type['plugin']))),
-                'description' => '対象の種類（必須）。site: サイト、contentFolder: フォルダ、page: 固定ページ、blogContent: ブログ、blogCategory: ブログカテゴリ、'
-                    . 'blogPost: ブログ記事、mailContent: メールフォーム、customContent: カスタムコンテンツ、customEntry: カスタムエントリー'
-            ],
-            'id' => ['type' => 'number', 'description' => '対象のID（必須）。getPage や getBlogPost など、対象を取得するツールの id（コンテンツIDではない）'],
-            'customTableId' => ['type' => 'number', 'description' => 'カスタムテーブルID（type が customEntry の場合は必須）'],
-        ];
+        $target = $this->getTargetSchema(array_keys(self::getTargetTypes()));
         return $server
             ->tool(
                 name: 'getSeoMeta',
@@ -139,8 +112,8 @@ class SeoMetasTool extends BaseMcpTool
     {
         if (!in_array($action, ['getSeoMeta', 'editSeoMeta'], true)) return false;
         $type = $args['type'] ?? null;
-        if (!is_string($type) || !isset(self::TYPES[$type]) || empty($args['id'])) return false;
-        $path = self::TYPES[$type]['path'];
+        if (!is_string($type) || !isset(self::getTargetTypes()[$type]) || empty($args['id'])) return false;
+        $path = self::getTargetTypes()[$type]['path'];
         return ($action === 'getSeoMeta')
             ? ['GET' => "{$path}/view/{$args['id']}.json"]
             : ['POST' => "{$path}/edit/{$args['id']}.json"];
@@ -221,7 +194,7 @@ class SeoMetasTool extends BaseMcpTool
                 ['type' => $type, 'id' => $id, 'title' => $target['title'], 'changed' => $changed],
                 [],
                 mb_substr(
-                    sprintf('%s「%s」のSEO設定を変更しました。', self::TYPES[$type]['label'], $target['title']) . implode('、', $logs),
+                    sprintf('%s「%s」のSEO設定を変更しました。', self::getTargetTypes()[$type]['label'], $target['title']) . implode('、', $logs),
                     0,
                     self::MAX_LOG_LENGTH
                 )
@@ -240,38 +213,14 @@ class SeoMetasTool extends BaseMcpTool
      */
     private function getTarget(string $type, int $id, ?int $customTableId): array
     {
-        $config = self::TYPES[$type] ?? null;
-        if (!$config || !Plugin::isLoaded($config['plugin'])) throw new \Exception('対象の種類（type）が正しくありません。');
-
-        $tableId = 0;
-        if (isset($config['content'])) {
-            $alias = 'Contents';
-            $table = TableRegistry::getTableLocator()->get('BaserCore.Contents');
-            // エイリアスは元のコンテンツと同じ entity_id を持つため除く
-            $conditions = [
-                'Contents.plugin' => $config['plugin'],
-                'Contents.type' => $config['content'],
-                'Contents.entity_id' => $id,
-                'Contents.alias_id IS' => null
-            ];
-        } else {
-            $alias = $config['table'];
-            $table = TableRegistry::getTableLocator()->get($config['plugin'] . '.' . $alias);
-            $conditions = [$alias . '.id' => $id];
-            if ($type === 'customEntry') {
-                if (!$customTableId) throw new \Exception('カスタムエントリーの場合は、customTableId を指定してください。');
-                $table->setup($customTableId);
-                $tableId = $customTableId;
-            }
-        }
-
-        $entity = $table->find()->where($conditions)->first();
-        if (!$entity) throw new \Exception(sprintf('指定されたIDの%sがありません。', $config['label']));
+        $config = self::getTargetTypes()[$type] ?? null;
+        $entity = $this->getTargetEntity($type, $id, $customTableId);
         return [
             'title' => (string)$entity->get($config['title'] ?? 'title'),
-            'alias' => $alias,
+            // コンテンツ管理で管理するものの SEO設定は、Contents にひも付く
+            'alias' => $config['table'] ?? 'Contents',
             'entityId' => (int)$entity->id,
-            'tableId' => $tableId,
+            'tableId' => ($type === 'customEntry')? $customTableId : 0,
         ];
     }
 
@@ -324,7 +273,7 @@ class SeoMetasTool extends BaseMcpTool
         $errors = $data = [];
         foreach($values as $name => $value) {
             if (!$this->isAvailable($type, $name)) {
-                $errors[] = $name . ': ' . self::TYPES[$type]['label'] . 'では使えない項目です。';
+                $errors[] = $name . ': ' . self::getTargetTypes()[$type]['label'] . 'では使えない項目です。';
             } elseif ($value === '' || $name === 'ogImage') {
                 continue;
             } elseif (preg_match('/\A[\s\p{Z}]*\z|[^\P{Cc}\r\n\t]/u', $value) !== 0) {

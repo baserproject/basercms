@@ -249,6 +249,13 @@ class MailFrontServiceTest extends BcTestCase
         $this->assertArrayHasKey('currentWidgetAreaId', $vars);
         $this->assertEquals(1, $vars['mailContent']->id);
         $this->assertEquals('お問い合わせ', $vars['title']);
+
+        // リンクから開いた場合（POSTデータなし）は、保存されている内容を表示する
+        $controller = new MailFrontAppController($this->getRequest('/contact/')->withParam('entityId', 1));
+        $this->MailFrontService->setupPreviewForIndex($controller);
+        $this->assertEquals('Mail/default/index', $controller->viewBuilder()->getTemplate());
+        $this->assertEquals('お問い合わせ', $controller->viewBuilder()->getVar('title'));
+        $this->assertEquals(1, $controller->viewBuilder()->getVar('mailContent')->id);
     }
 
     /**

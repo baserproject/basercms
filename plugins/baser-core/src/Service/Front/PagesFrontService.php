@@ -63,6 +63,9 @@ class PagesFrontService extends PagesService implements PagesFrontServiceInterfa
             }
             $page = $this->Pages->patchEntity($page, $pageArray);
             $page->content = $this->Contents->saveTmpFiles($request->getData('content'), mt_rand(0, 99999999));
+        } elseif ($request->getQuery('preview') === 'draft') {
+            // リンクから開いた場合は、保存されている草稿を表示する
+            $page->contents = $page->draft;
         }
         unset($vars['editLink']);
         $controller->set($vars);
