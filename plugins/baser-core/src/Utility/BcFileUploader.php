@@ -628,6 +628,10 @@ class BcFileUploader
     public function deleteFileWhileChecking($setting, $file, $newEntity, $oldEntity, $force = false)
     {
         if ((!empty($file['delete']) || $force) && !empty($oldEntity->{$setting['name']})) {
+            // レコードの削除時、他のレコードが同じファイルを使っている場合は、ファイルを残す
+            if ($force && !empty($setting['shared']) && $this->isUsedByOthers($setting, $oldEntity)) {
+                return $newEntity;
+            }
             $file = $oldEntity->{$setting['name']};
             if (method_exists($oldEntity, 'isLimited') && $oldEntity->isLimited()) {
                 $file = 'limited' . DS . $file;
@@ -636,6 +640,31 @@ class BcFileUploader
             $newEntity->{$setting['name']} = '';
         }
         return $newEntity;
+    }
+
+    /**
+     * 他のレコードが同じファイルを使っているかどうか
+     *
+     * ゴミ箱に入っているレコードも、戻したときにファイルが必要になるため対象に含める
+     *
+     * @param array $setting
+     * @param EntityInterface $entity
+     * @return bool
+     * @checked
+     * @noTodo
+     * @unitTest
+     */
+    public function isUsedByOthers(array $setting, EntityInterface $entity): bool
+    {
+        $alias = $this->table->getAlias();
+        return !$this->table->find()
+            ->applyOptions(['withDeleted'])
+            ->where([
+                $alias . '.' . $setting['name'] => $entity->{$setting['name']},
+                $alias . '.id <>' => $entity->id
+            ])
+            ->all()
+            ->isEmpty();
     }
 
     /**
