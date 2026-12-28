@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 namespace BcMcp\Test\TestCase\Mcp\BcUploader;
 
+use BaserCore\Error\BcException;
 use BaserCore\Test\Factory\PageFactory;
 use BaserCore\Test\Factory\PermissionFactory;
 use BaserCore\Test\Factory\UserFactory;
@@ -280,6 +281,64 @@ class UploaderFilesToolTest extends BcTestCase
             'id' => $id, 'file' => $this->upload(['a.png' => $this->png(1), 'b.png' => $this->png(2)])
         ]));
         $this->assertSame(40, $getWidth('案内.png'));
+    }
+
+    /**
+     * test 公開期間を付けたファイルは、保存の途中でも、直接開ける場所に置かない
+     */
+    public function testNeverExposeLimitedFile()
+    {
+        $table = TableRegistry::getTableLocator()->get('BcUploader.UploaderFiles');
+        $exposed = [];
+        $check = function() use (&$exposed) {
+            foreach(glob($this->dir . '期間*') as $path) {
+                // 差し替える前の画像（幅10）は、はじめから公開しているので除く
+                if (getimagesize($path)[0] !== 10) $exposed[] = basename($path);
+            }
+        };
+        foreach(['Model.beforeSave', 'Model.afterSave', 'Model.afterSaveCommit'] as $event) {
+            foreach([-100, 100] as $priority) $table->getEventManager()->on($event, ['priority' => $priority], $check);
+        }
+
+        // 登録
+        $file = $this->add([
+            'file' => $this->upload(['期間.png' => $this->png(20)]), 'description' => '予告',
+            'publishBegin' => '2040-01-01 00:00:00', 'publishEnd' => '2040-02-01 00:00:00',
+        ]);
+        $this->assertSame('予告', $file['description']);
+        $this->assertStringStartsWith('2040-01-01T00:00:00', $file['publishBegin']);
+        $this->assertFileExists($this->dir . 'limited' . DS . '期間.png');
+        // 同じ名前のファイルを登録しても、上書きしない
+        $second = $this->add(['file' => $this->upload(['期間.png' => $this->png(10)])]);
+        $this->assertNotSame('期間.png', $second['name']);
+        $this->assertFileExists($this->dir . $second['name']);
+        $this->assertSame(20, getimagesize($this->dir . 'limited' . DS . '期間.png')[0]);
+
+        // 公開しているファイルを、公開期間と同時に差し替える
+        $this->success('editUploaderFile', [
+            'id' => $second['id'], 'file' => $this->upload(['b.png' => $this->png(30)]), 'publishBegin' => '2040-01-01 00:00:00',
+        ]);
+        $this->assertSame(30, getimagesize($this->dir . 'limited' . DS . $second['name'])[0]);
+        $this->assertFileDoesNotExist($this->dir . $second['name']);
+        $this->assertSame([], $exposed);
+    }
+
+    /**
+     * test 公開期間と同時の差し替えに失敗した場合は、公開期間も元に戻す
+     */
+    public function testEditUploaderFileRestorePeriod()
+    {
+        $file = $this->add(['file' => $this->upload(['期間.png' => $this->png(10)])]);
+        $table = TableRegistry::getTableLocator()->get('BcUploader.UploaderFiles');
+        $count = 0;
+        $table->getEventManager()->on('Model.beforeSave', ['priority' => -100], function() use (&$count) {
+            if (++$count === 2) throw new BcException('保存の失敗');
+        });
+        $this->assertStringContainsString('保存の失敗', $this->getError('editUploaderFile', [
+            'id' => $file['id'], 'file' => $this->upload(['b.png' => $this->png(30)]), 'publishBegin' => '2040-01-01 00:00:00',
+        ]));
+        $this->assertNull($table->get($file['id'])->publish_begin);
+        $this->assertSame(10, getimagesize($this->dir . '期間.png')[0]);
     }
 
     /**

@@ -341,9 +341,10 @@ class UploaderFilesTool extends BaseMcpTool
                 if (count($this->splitValue($file, $loginUserId)) > 1) {
                     throw new BcException('複数のファイルが上がっています。どれに差し替えるか利用者に確認して、file の末尾に「/番号」を付けて指定してください。');
                 }
-                $entity = $this->withFile($file, $loginUserId, fn($fileData) => $this->replaceFile($entity, $fileData));
+                $entity = $this->withFile($file, $loginUserId, fn($fileData) => $this->replaceFile($entity, $fileData, $data));
+            } else {
+                $entity = $this->updateFile($entity, $data);
             }
-            if ($data) $entity = $this->updateFile($entity, $data);
             return $this->createSuccessResponse(
                 $this->formatFile($entity),
                 [],
@@ -581,12 +582,14 @@ class UploaderFilesTool extends BaseMcpTool
     {
         if ($name !== '') $fileData['name'] = (new TemporaryFileService())->inspect($fileData['tmp_name'], $name . '.' . $fileData['ext'])['name'];
         $service = $this->getFilesService();
-        $entity = $service->create(['file' => $this->createUploadedFileFromArray($fileData)]);
+        // 公開期間は、ファイルを保存する場所が変わるため、登録と同時に付ける
+        $entity = $service->create(['file' => $this->createUploadedFileFromArray($fileData)] + $data);
         try {
             if (!is_file($this->getPath($entity))) throw new BcException('ファイルを保存できませんでした。');
-            return $data? $this->updateFile($entity, $data) : $service->get($entity->id);
+            // 説明は、登録するとファイル名になるため、あとから付ける
+            return isset($data['alt'])? $this->updateFile($entity, ['alt' => $data['alt']]) : $service->get($entity->id);
         } catch (\Throwable $e) {
-            // 説明や公開期間が反映されないまま公開されないよう、登録を取り消す
+            // 説明が反映されないまま公開されないよう、登録を取り消す
             $service->delete($entity->id);
             throw $e;
         }
@@ -608,13 +611,17 @@ class UploaderFilesTool extends BaseMcpTool
     }
 
     /**
-     * URL を変えずに、ファイルの中身を差し替える
+     * URL を変えずに、ファイルの中身を差し替え、ほかの項目も更新する
+     *
+     * 新しい中身と新しい公開期間は、どちらかを先に保存することになる。
+     * いま公開しているファイルは項目を先に、公開していないファイルは中身を先に保存し、途中で公開範囲が広がらないようにする。
      *
      * @param \Cake\Datasource\EntityInterface $entity
      * @param array $fileData アップロード情報の配列
+     * @param array $data 変更する項目
      * @return \Cake\Datasource\EntityInterface
      */
-    private function replaceFile(EntityInterface $entity, array $fileData): EntityInterface
+    private function replaceFile(EntityInterface $entity, array $fileData, array $data): EntityInterface
     {
         $extension = strtolower(pathinfo($entity->name, PATHINFO_EXTENSION));
         $normalize = fn($extension) => $extension === 'jpeg'? 'jpg' : $extension;
@@ -622,8 +629,32 @@ class UploaderFilesTool extends BaseMcpTool
             throw new BcException(sprintf('差し替えられるのは、拡張子が同じファイル（%s）だけです。', $extension));
         }
         $service = $this->getFilesService();
-        $service->update($entity, ['overwrite' => true, 'file' => $this->createUploadedFileFromArray($fileData)]);
+        $file = ['overwrite' => true, 'file' => $this->createUploadedFileFromArray($fileData)];
+        if (!$data || !$this->isPublished($entity)) {
+            $service->update($entity, $file);
+            return $data? $this->updateFile($entity, $data) : $service->get($entity->id);
+        }
+        $before = $entity->extract(array_keys($data));
+        $entity = $this->updateFile($entity, $data);
+        try {
+            $service->update($entity, $file);
+        } catch (\Throwable $e) {
+            $this->updateFile($entity, $before);
+            throw $e;
+        }
         return $service->get($entity->id);
+    }
+
+    /**
+     * ファイルが、いま公開されているかどうか
+     *
+     * @param \Cake\Datasource\EntityInterface $entity
+     * @return bool
+     */
+    private function isPublished(EntityInterface $entity): bool
+    {
+        $now = new DateTime();
+        return (!$entity->publish_begin || $entity->publish_begin <= $now) && (!$entity->publish_end || $entity->publish_end >= $now);
     }
 
     /**

@@ -311,6 +311,31 @@ class UploadFilesServiceTest extends BcTestCase
     }
 
     /**
+     * test create - 公開期間を付けて登録したファイルは、はじめから limited フォルダに保存する
+     */
+    public function test_create_limitedFile()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $this->loginAdmin($this->getRequest());
+        $dir = WWW_ROOT . 'files' . DS . 'uploads' . DS;
+        $tmp = TMP . 'limited_create_src.txt';
+        foreach([true, false] as $limited) {
+            file_put_contents($tmp, 'new');
+            $entity = $this->UploaderFilesService->create([
+                'file' => new UploadedFile($tmp, 3, UPLOAD_ERR_OK, 'limited_create.txt', 'text/plain'),
+                'publish_begin' => $limited? '2040-01-01 00:00:00' : '',
+                'publish_end' => '',
+            ]);
+            $this->assertSame($limited, file_exists($dir . 'limited' . DS . $entity->name));
+            $this->assertSame(!$limited, file_exists($dir . $entity->name));
+            $this->UploaderFilesService->delete($entity->id);
+        }
+        $this->assertFileExists($dir . 'limited' . DS . '.htaccess');
+        $this->assertSame([], array_merge(glob($dir . 'limited_create*'), glob($dir . 'limited' . DS . 'limited_create*')));
+        if (file_exists($tmp)) unlink($tmp);
+    }
+
+    /**
      * test update - 公開期間を付けたファイルを上書きしても、名前を変えず、公開フォルダに出さない
      */
     public function test_update_overwriteLimitedFile()

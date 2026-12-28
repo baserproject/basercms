@@ -14,6 +14,8 @@ namespace BcUploader\Model\Table;
 use ArrayObject;
 use BaserCore\Model\Table\AppTable;
 use BaserCore\Utility\BcContainerTrait;
+use BaserCore\Utility\BcFile;
+use BaserCore\Utility\BcFolder;
 use BaserCore\Utility\BcUtil;
 use BcUploader\Service\UploaderConfigsService;
 use BcUploader\Service\UploaderConfigsServiceInterface;
@@ -182,8 +184,8 @@ class UploaderFilesTable extends AppTable
      */
     public function beforeSave(EventInterface $event, EntityInterface $entity, ArrayObject $options)
     {
-        // 公開期間を付けたファイルを上書きアップロードする場合は、limited フォルダのファイルを置き換える
-        $this->setupSavePath($entity->id && $entity->isLimited());
+        // 公開期間を付けたファイルは、新規でも上書きでも、はじめから limited フォルダに保存する
+        $this->setupSavePath((bool)$entity->isLimited());
         if ($entity->id) {
             $savePath = $this->getBehavior('BcUpload')->getFileUploader()->getSaveDir();
             $sizes = ['large', 'midium', 'small', 'mobile_large', 'mobile_small'];
@@ -272,6 +274,10 @@ class UploaderFilesTable extends AppTable
     {
         $fileUploader = $this->getFileUploader();
         $fileUploader->savePath = $fileUploader->getSaveDir() . ($limited? 'limited' . DS : '');
+        if ($limited && !is_dir($fileUploader->savePath)) {
+            (new BcFolder($fileUploader->savePath))->create();
+            (new BcFile($fileUploader->savePath . '.htaccess'))->write("Order allow,deny\nDeny from all");
+        }
     }
 
 }
