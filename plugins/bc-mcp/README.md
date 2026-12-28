@@ -7,7 +7,11 @@ baserCMS用のMCP（Model Context Protocol）サーバープラグインです�
 
 - 固定ページの作成、取得、編集、削除
 - コンテンツフォルダの作成、取得、編集、削除
+- コンテンツ一覧に置くリンクの作成、取得、編集、削除
 - コンテンツの並べ替え
+- ゴミ箱にあるコンテンツの取得と復元
+- 固定ページ、ブログ、ブログ記事、メールフォームの複製
+- エイリアスの作成、編集、削除
 - ブログ関連データの作成、取得、編集、削除
 - カスタムコンテンツ関連データの作成、取得、編集、削除
 - メールフォームと入力項目の作成、取得、編集、削除、入力項目の並べ替え
@@ -360,14 +364,26 @@ NODE_TLS_REJECT_UNAUTHORIZED=0 \
 - `getPage`: 単一の固定ページを取得
 - `addPage`: 固定ページを追加
 - `editPage`: 固定ページを編集
-- `deletePage`: 固定ページを削除
+- `deletePage`: 固定ページをゴミ箱へ移動
 
 ### コンテンツ関連
 
 - `getContents`: フォルダの直下にあるコンテンツを、種類を問わず今の並び順で取得
 - `sortContents`: 同じフォルダの中で、コンテンツの並び順を変更
+- `getTrashContents`: ゴミ箱の中のコンテンツ一覧を取得
+- `restoreContent`: ゴミ箱の中のコンテンツを1件、元に戻す
+- `copyContent`: 固定ページ、ブログ、メールフォームを複製
+- `addContentAlias` / `editContentAlias` / `deleteContentAlias`: エイリアス
 
-メインサイトと連携しているサブサイトでは、対応するコンテンツも同じ順番に並びます。
+`sortContents` で並べ替えると、メインサイトと連携しているサブサイトでは、対応するコンテンツも同じ順番に並びます。
+
+固定ページ、ブログ、メールフォーム、カスタムコンテンツ、フォルダ、リンクを削除すると、ゴミ箱に入り、`restoreContent` で戻せます。
+サイトルートの直下に、非公開で戻ることがあるので、戻したあとに場所と公開状態を確かめてください。ゴミ箱を空にすることはできません。
+
+`copyContent` は、同じサイトの中に、非公開の状態で複製します。ブログは記事ごと、メールフォームは入力項目ごと複製します。受信メールは複製しません。
+
+エイリアスは、元のコンテンツを別のURLでも表示するものです。元のコンテンツが非公開のあいだは、エイリアスも表示されません。
+`deleteContentAlias` で削除したエイリアスはゴミ箱に入らず、すぐに削除されます。元のコンテンツはそのまま残ります。
 
 ### コンテンツフォルダ関連
 
@@ -380,9 +396,17 @@ NODE_TLS_REJECT_UNAUTHORIZED=0 \
 中にコンテンツがあるフォルダは、`includeChildren` を指定したときだけ、中身ごとゴミ箱へ移動します。
 ゴミ箱から戻すと、1件ずつサイトルートの直下に戻ります。中にあるエイリアスはゴミ箱に入らず、すぐに削除されます。
 
+### リンク関連
+
+- `getContentLinks` / `getContentLink` / `addContentLink` / `editContentLink` / `deleteContentLink`: コンテンツ一覧に置くリンク
+
+外部サイトなどへのリンクを、メニューに出せます。BcContentLink が有効になっている必要があります。
+`deleteContentLink` は、リンクをゴミ箱へ移動します。
+
 ### ブログ関連
 
 - `getBlogPosts` / `getBlogPost` / `addBlogPost` / `editBlogPost` / `deleteBlogPost`: ブログ記事
+- `copyBlogPost`: ブログ記事を、同じブログの中に非公開の状態で複製
 - `getBlogContents` / `getBlogContent` / `addBlogContent` / `editBlogContent` / `deleteBlogContent`: ブログ
 - `getBlogCategories` / `getBlogCategory` / `addBlogCategory` / `editBlogCategory` / `deleteBlogCategory`: ブログカテゴリ
 - `getBlogTags` / `getBlogTag` / `addBlogTag` / `editBlogTag` / `deleteBlogTag`: ブログタグ

@@ -378,7 +378,7 @@ class MailContentsToolTest extends BcTestCase
     }
 
     /**
-     * test deleteMailContent は入力項目と受信データのテーブルも削除する
+     * test deleteMailContent はゴミ箱へ移し、入力項目と受信データのテーブルは残す
      */
     public function testDeleteMailContent()
     {
@@ -387,11 +387,15 @@ class MailContentsToolTest extends BcTestCase
 
         $result = $this->callOk('deleteMailContent', ['id' => $added['id']]);
         $this->assertEquals('お問い合わせ', $result['title']);
-        $this->assertNull($this->getMessageColumns($added['id']));
-        $this->assertEquals(0, TableRegistry::getTableLocator()->get('BcMail.MailContents')->find()->count());
-        $this->assertEquals(0, TableRegistry::getTableLocator()->get('BcMail.MailFields')->find()->count());
+        $this->assertNotNull($this->getMessageColumns($added['id']));
+        $this->assertEquals(1, TableRegistry::getTableLocator()->get('BcMail.MailContents')->find()->count());
+        $this->assertGreaterThan(0, TableRegistry::getTableLocator()->get('BcMail.MailFields')->find()->count());
         $this->assertEquals(0, TableRegistry::getTableLocator()->get('BaserCore.Contents')->find()->where(['type' => 'MailContent'])->count());
         $this->callNg('getMailContent', ['id' => $added['id']]);
+
+        // ゴミ箱から戻すと、入力項目ごと元に戻る
+        $this->callOk('restoreContent', ['id' => $added['content']['id']]);
+        $this->assertEquals('お問い合わせ', $this->callOk('getMailContent', ['id' => $added['id']])['content']['title']);
     }
 
     /**

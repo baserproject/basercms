@@ -139,7 +139,7 @@ class BlogContentsTool extends BaseMcpTool
                 outputSchema: self::OUTPUT_SCHEMA,
                 annotations: self::ANNOTATION_DELETE,
                 name: 'deleteBlogContent',
-                description: 'baserCMSは複数のブログを持つことができます。一つ一つのブログをブログコンテンツと呼び、指定されたIDのブログコンテンツを削除します',
+                description: 'baserCMSは複数のブログを持つことができます。一つ一つのブログをブログコンテンツと呼び、指定されたIDのブログコンテンツを、記事ごとゴミ箱へ移します。restoreContent で元に戻せます',
                 inputSchema: [
                     'type' => 'object',
                     'properties' => [
@@ -463,7 +463,7 @@ class BlogContentsTool extends BaseMcpTool
             }
 
             $title = $entity->content->title;
-            $result = $blogContentsService->delete($id);
+            $result = $this->moveContentToTrash($entity->content->id);
 
             if ($result) {
                 return $this->createSuccessResponse(
