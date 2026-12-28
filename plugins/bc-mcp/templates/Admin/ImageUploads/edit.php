@@ -1,42 +1,47 @@
 <?php
 /**
- * 画像アップロード画面
+ * 画像・ファイルのアップロード画面
  *
  * @var \BaserCore\View\BcAdminAppView $this
- * @var array $images 預かっている画像
+ * @var array $images 預かっている画像・ファイル
+ * @var string $label 呼び名（画像・ファイル）
+ * @var string $unit 数え方（枚・個）
+ * @var string[] $extensions 選べる拡張子
+ * @var string $formats 選べる形式の表示
  * @var int $maxSize
  * @var string $maxSizeLabel
  * @var int $maxImages
  */
-$this->BcBaser->setTitle('画像のアップロード');
+$this->BcBaser->setTitle($label . 'のアップロード');
 ?>
 
 
 <div class="mcp-image-upload">
   <p class="mcp-image-upload__done" id="McpImageDone" role="status"<?= $images? '' : ' hidden' ?>>
     アップロードしました。<br>
-    AI との会話に戻って、画像を上げたことを伝えてください。
+    AI との会話に戻って、<?= h($label) ?>を上げたことを伝えてください。
   </p>
-  <p id="McpImageLead">AI との会話で使う画像を選んで、アップロードしてください。</p>
+  <p id="McpImageLead">AI との会話で使う<?= h($label) ?>を選んで、アップロードしてください。</p>
 
   <?= $this->BcAdminForm->create(null, ['type' => 'file', 'id' => 'McpImageUploadForm']) ?>
   <?php // 入力欄を直接書いているため、フォームの改ざん検知の対象から外す（中身はコントローラーで検査する） ?>
   <?php $this->BcAdminForm->unlockField('images') ?>
   <?php $this->BcAdminForm->unlockField('remove') ?>
   <label class="mcp-image-upload__drop" id="McpImageDrop" for="McpImage">
-    <span class="mcp-image-upload__drop-text">ここに画像をドラッグ＆ドロップ</span>
-    <span class="mcp-image-upload__select">画像を選ぶ</span>
-    <input type="file" name="images[]" id="McpImage" accept="image/jpeg,image/png,image/gif" multiple
+    <span class="mcp-image-upload__drop-text">ここに<?= h($label) ?>をドラッグ＆ドロップ</span>
+    <span class="mcp-image-upload__select"><?= h($label) ?>を選ぶ</span>
+    <input type="file" name="images[]" id="McpImage" accept="<?= h('.' . implode(',.', $extensions)) ?>" multiple
+      data-label="<?= h($label) ?>" data-unit="<?= h($unit) ?>" data-formats="<?= h($formats) ?>"
       data-max-size="<?= h($maxSize) ?>" data-max-size-label="<?= h($maxSizeLabel) ?>" data-max-images="<?= h($maxImages) ?>">
   </label>
-  <p class="mcp-image-upload__note">JPEG・PNG・GIF、1枚<?= h($maxSizeLabel) ?>まで、<?= h($maxImages) ?>枚まで</p>
+  <p class="mcp-image-upload__note"><?= h($formats) ?>、1<?= h($unit . $maxSizeLabel) ?>まで、<?= h($maxImages . $unit) ?>まで</p>
   <p class="mcp-image-upload__error" id="McpImageError" role="alert" hidden></p>
 
   <ul class="mcp-image-upload__list" id="McpImageList">
     <?php foreach($images as $no => $image): ?>
       <li class="mcp-image-upload__item" data-no="<?= h($no) ?>">
         <span class="mcp-image-upload__thumb"></span>
-        <span class="mcp-image-upload__name"><?= h($image['name'] ?: '画像' . $no) ?></span>
+        <span class="mcp-image-upload__name"><?= h($image['name'] ?: $label . $no) ?></span>
         <span class="mcp-image-upload__status">アップロード済み</span>
         <button type="submit" name="remove" value="<?= h($no) ?>" class="mcp-image-upload__remove">取り消す</button>
       </li>
@@ -78,7 +83,7 @@ $this->BcBaser->setTitle('画像のアップロード');
   @media (hover: none) {
     .mcp-image-upload__drop-text { display: none; }
   }
-  /* 画像を選ぶだけの画面なので、幅の狭い端末ではメニューを出さない */
+  /* 選んで送るだけの画面なので、幅の狭い端末ではメニューを出さない */
   @media (max-width: 767px) {
     .bca-nav { display: none !important; }
   }
@@ -94,9 +99,11 @@ $this->BcBaser->setTitle('画像のアップロード');
     const done = document.getElementById('McpImageDone');
     const submit = document.getElementById('McpImageSubmit');
     const lead = document.getElementById('McpImageLead');
+    const label = input.dataset.label;
+    const extensions = input.accept.split(',');
     const maxSize = Number(input.dataset.maxSize);
     const maxImages = Number(input.dataset.maxImages);
-    // まだ送っていない画像。キーは一覧の行
+    // まだ送っていない画像・ファイル。キーは一覧の行
     const files = new Map();
     let sending = false;
 
@@ -130,7 +137,9 @@ $this->BcBaser->setTitle('画像のアップロード');
       button.textContent = '取り消す';
       item.append(button);
       item.querySelector('.mcp-image-upload__name').textContent = file.name;
-      item.querySelector('.mcp-image-upload__thumb').style.backgroundImage = 'url("' + URL.createObjectURL(file) + '")';
+      if (file.type.startsWith('image/')) {
+        item.querySelector('.mcp-image-upload__thumb').style.backgroundImage = 'url("' + URL.createObjectURL(file) + '")';
+      }
       return item;
     };
 
@@ -139,11 +148,11 @@ $this->BcBaser->setTitle('画像のアップロード');
       const messages = [];
       Array.from(selected).forEach(function(file) {
         if (list.children.length >= maxImages) {
-          messages.push('上げられる画像は' + maxImages + '枚までです。');
+          messages.push('上げられる' + label + 'は' + maxImages + input.dataset.unit + 'までです。');
         } else if (file.size > maxSize) {
-          messages.push(file.name + '：画像が大きすぎます。' + input.dataset.maxSizeLabel + '以下の画像を選んでください。');
-        } else if (!['image/jpeg', 'image/png', 'image/gif'].includes(file.type)) {
-          messages.push(file.name + '：対応していない形式です。JPEG・PNG・GIF の画像を選んでください。');
+          messages.push(file.name + '：' + label + 'が大きすぎます。' + input.dataset.maxSizeLabel + '以下の' + label + 'を選んでください。');
+        } else if (!extensions.some((extension) => file.name.toLowerCase().endsWith(extension))) {
+          messages.push(file.name + '：対応していない形式です。' + input.dataset.formats + ' の' + label + 'を選んでください。');
         } else {
           const item = createItem(file);
           files.set(item, file);
@@ -185,7 +194,7 @@ $this->BcBaser->setTitle('画像のアップロード');
         }
       }
       sending = false;
-      if (files.size) showError('送信できなかった画像があります。');
+      if (files.size) showError('送信できなかった' + label + 'があります。');
       update();
     };
 
@@ -204,7 +213,7 @@ $this->BcBaser->setTitle('画像のアップロード');
 
     input.addEventListener('change', function() {
       add(input.files);
-      // 同じ画像を取り消したあとに、もう一度選べるようにする
+      // 同じものを取り消したあとに、もう一度選べるようにする
       input.value = '';
     });
     form.addEventListener('submit', function(event) {
@@ -217,7 +226,7 @@ $this->BcBaser->setTitle('画像のアップロード');
       event.preventDefault();
       remove(button.closest('li'));
     });
-    // 枠の外に落としても、画像を開いて画面が切り替わらないようにする
+    // 枠の外に落としても、ファイルを開いて画面が切り替わらないようにする
     ['dragover', 'drop'].forEach(function(name) {
       document.addEventListener(name, function(event) {
         event.preventDefault();
