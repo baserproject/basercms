@@ -33,6 +33,8 @@ class McpServerTest extends BcTestCase
         'get' => ['readOnlyHint' => true, 'openWorldHint' => false],
         'add' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false],
         'edit' => ['readOnlyHint' => false, 'destructiveHint' => true, 'idempotentHint' => true, 'openWorldHint' => false],
+        'restore' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false],
+        'copy' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false],
         'sort' => ['readOnlyHint' => false, 'destructiveHint' => true, 'idempotentHint' => true, 'openWorldHint' => false],
         'delete' => ['readOnlyHint' => false, 'destructiveHint' => true, 'idempotentHint' => true, 'openWorldHint' => false],
     ];
@@ -100,7 +102,20 @@ class McpServerTest extends BcTestCase
         $this->assertContains('getSite', $names);
         $this->assertContains('addSite', $names);
         $this->assertContains('editSite', $names);
+        // BcContentLink
+        $this->assertContains('getContentLinks', $names);
+        $this->assertContains('getContentLink', $names);
+        $this->assertContains('addContentLink', $names);
+        $this->assertContains('editContentLink', $names);
+        $this->assertContains('deleteContentLink', $names);
         $this->assertContains('getContents', $names);
+        $this->assertContains('getTrashContents', $names);
+        $this->assertContains('restoreContent', $names);
+        $this->assertContains('copyContent', $names);
+        $this->assertContains('addContentAlias', $names);
+        $this->assertContains('editContentAlias', $names);
+        $this->assertContains('deleteContentAlias', $names);
+        $this->assertContains('copyBlogPost', $names);
         $this->assertContains('sortContents', $names);
         $this->assertContains('sortMailFields', $names);
         // BcSeo
@@ -251,7 +266,7 @@ class McpServerTest extends BcTestCase
     {
         $response = $this->listTools();
 
-        $this->assertCount(87, $response['result']['tools']);
+        $this->assertCount(99, $response['result']['tools']);
     }
 
     /**
@@ -264,7 +279,7 @@ class McpServerTest extends BcTestCase
         Configure::write('BcMcp.allowUserManagement', true);
         try {
             $names = array_column($this->listTools()['result']['tools'], 'name');
-            $this->assertCount(89, $names);
+            $this->assertCount(101, $names);
             foreach(['getUsers', 'getUser', 'getUserGroups', 'addUser', 'editUser'] as $name) {
                 $this->assertContains($name, $names);
             }
