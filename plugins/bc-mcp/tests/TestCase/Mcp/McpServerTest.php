@@ -100,6 +100,12 @@ class McpServerTest extends BcTestCase
         $this->assertContains('getSite', $names);
         $this->assertContains('addSite', $names);
         $this->assertContains('editSite', $names);
+        // BcContentLink
+        $this->assertContains('getContentLinks', $names);
+        $this->assertContains('getContentLink', $names);
+        $this->assertContains('addContentLink', $names);
+        $this->assertContains('editContentLink', $names);
+        $this->assertContains('deleteContentLink', $names);
         $this->assertContains('getContents', $names);
         $this->assertContains('sortContents', $names);
         $this->assertContains('sortMailFields', $names);
@@ -247,7 +253,7 @@ class McpServerTest extends BcTestCase
     {
         $response = $this->listTools();
 
-        $this->assertCount(81, $response['result']['tools']);
+        $this->assertCount(86, $response['result']['tools']);
     }
 
     /**
@@ -260,7 +266,7 @@ class McpServerTest extends BcTestCase
         Configure::write('BcMcp.allowUserManagement', true);
         try {
             $names = array_column($this->listTools()['result']['tools'], 'name');
-            $this->assertCount(83, $names);
+            $this->assertCount(88, $names);
             foreach(['getUsers', 'getUser', 'getUserGroups', 'addUser', 'editUser'] as $name) {
                 $this->assertContains($name, $names);
             }
