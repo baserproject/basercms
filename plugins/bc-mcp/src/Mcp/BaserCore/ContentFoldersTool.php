@@ -19,6 +19,7 @@ use BaserCore\Service\SitesServiceInterface;
 use BaserCore\Service\UsersServiceInterface;
 use BaserCore\Utility\BcUtil;
 use BcMcp\Mcp\BaseMcpTool;
+use BcMcp\Mcp\ContentPlacementTrait;
 use Cake\Core\Configure;
 use Cake\Core\Plugin;
 use Cake\Database\Driver\Sqlite;
@@ -39,6 +40,8 @@ use Cake\Utility\Inflector;
  */
 class ContentFoldersTool extends BaseMcpTool
 {
+
+    use ContentPlacementTrait;
 
     /**
      * 引数名と content_folders の列名の対応
@@ -306,24 +309,7 @@ class ContentFoldersTool extends BaseMcpTool
             'publishEnd', 'folderTemplate', 'pageTemplate'
         );
         return $this->executeWithErrorHandling(function() use ($args, $siteId, $loginUserId) {
-            if ($args['parentId'] !== null) {
-                $parent = $this->getParentFolder($args['parentId']);
-                $siteId = $siteId ?? $parent->site_id;
-                if ($parent->site_id !== $siteId) {
-                    return $this->createErrorResponse('親フォルダには、siteId と同じサイトのフォルダを指定してください。');
-                }
-            } else {
-                $siteId = $siteId ?? $this->getMainSiteId();
-                if (!$siteId) {
-                    return $this->createErrorResponse('サイトを特定できませんでした。siteId を指定してください。');
-                }
-                $args['parentId'] = $this->getSiteRootContentId($siteId);
-                if (!$args['parentId']) {
-                    return $this->createErrorResponse(
-                        sprintf('サイトID %s のルートフォルダを特定できませんでした。parentId を指定してください。', $siteId)
-                    );
-                }
-            }
+            [$args['parentId'], $siteId] = $this->resolvePlacement($args['parentId'], $siteId);
             $error = $this->validateTemplates($args, $siteId);
             if ($error) return $this->createErrorResponse($error);
 
@@ -394,30 +380,12 @@ class ContentFoldersTool extends BaseMcpTool
                     return $this->createErrorResponse('サイトルートのフォルダで編集できるのは、テンプレートだけです。');
                 }
             }
-            if ($args['parentId'] !== null) {
-                $parent = $this->getParentFolder($args['parentId']);
-                if ($parent->site_id !== $content->site_id) {
-                    return $this->createErrorResponse('別のサイトのフォルダへは移動できません。');
-                }
-                if ($parent->lft >= $content->lft && $parent->rght <= $content->rght) {
-                    return $this->createErrorResponse('自分自身や、自分の中にあるフォルダへは移動できません。');
-                }
-            }
+            if ($args['parentId'] !== null) $this->assertMovable($content, $args['parentId']);
             $error = $this->validateTemplates($args, $content->site_id);
             if ($error) return $this->createErrorResponse($error);
 
             $postData = $this->toPostData($args);
-            // 同じ階層でのスラッグの重複は、親フォルダとスラッグの両方がないと確認できない
-            if ($args['name'] !== null || $args['parentId'] !== null) {
-                $postData['content'] += ['name' => $content->name, 'parent_id' => $content->parent_id];
-            }
-            // 終了日時の前後関係の確認には、開始日時も必要になる
-            if ($args['publishBegin'] !== null || $args['publishEnd'] !== null) {
-                foreach(['self_publish_begin', 'self_publish_end'] as $column) {
-                    $postData['content'][$column] = $postData['content'][$column]
-                        ?? $content->{$column}?->format('Y-m-d H:i:s');
-                }
-            }
+            $postData['content'] = $this->complementContentData($postData['content'], $content);
             if ($postData['content']) {
                 $postData['content']['id'] = $content->id;
             } else {
@@ -508,24 +476,6 @@ class ContentFoldersTool extends BaseMcpTool
     {
         $children = $this->getService(ContentsServiceInterface::class)->getChildren($contentFolder->content->id);
         return $children? $children->all()->toList() : [];
-    }
-
-    /**
-     * 親フォルダに指定できるコンテンツを取得する
-     *
-     * @param int $contentId コンテンツID
-     * @return \Cake\Datasource\EntityInterface
-     * @throws \BaserCore\Error\BcException
-     */
-    private function getParentFolder(int $contentId): EntityInterface
-    {
-        $parent = TableRegistry::getTableLocator()->get('BaserCore.Contents')->find()
-            ->where(['Contents.id' => $contentId, 'Contents.type' => 'ContentFolder', 'Contents.alias_id IS' => null])
-            ->first();
-        if (!$parent) {
-            throw new BcException('親フォルダが見つかりません。parentId には、フォルダの id ではなく content.id を指定してください。');
-        }
-        return $parent;
     }
 
     /**

@@ -7,6 +7,7 @@ baserCMS用のMCP（Model Context Protocol）サーバープラグインです�
 
 - 固定ページの作成、取得、編集、削除
 - コンテンツフォルダの作成、取得、編集、削除
+- コンテンツ一覧に置くリンクの作成、取得、編集、削除
 - コンテンツの並べ替え
 - ブログ関連データの作成、取得、編集、削除
 - カスタムコンテンツ関連データの作成、取得、編集、削除
@@ -378,6 +379,13 @@ NODE_TLS_REJECT_UNAUTHORIZED=0 \
 
 中にコンテンツがあるフォルダは、`includeChildren` を指定したときだけ、中身ごとゴミ箱へ移動します。
 ゴミ箱から戻すと、1件ずつサイトルートの直下に戻ります。中にあるエイリアスはゴミ箱に入らず、すぐに削除されます。
+
+### リンク関連
+
+- `getContentLinks` / `getContentLink` / `addContentLink` / `editContentLink` / `deleteContentLink`: コンテンツ一覧に置くリンク
+
+外部サイトなどへのリンクを、メニューに出せます。BcContentLink が有効になっている必要があります。
+`deleteContentLink` は、リンクをゴミ箱へ移動します。
 
 ### ブログ関連
 
