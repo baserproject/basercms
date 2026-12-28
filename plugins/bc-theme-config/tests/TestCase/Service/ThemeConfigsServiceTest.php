@@ -119,6 +119,34 @@ class ThemeConfigsServiceTest extends BcTestCase
     }
 
     /**
+     * test update
+     * 一部の項目だけを渡しても、ほかの色が消えず、画像の削除の指定が設定として残らないこと
+     */
+    public function test_updatePartial()
+    {
+        SiteFactory::make(['id' => 1, 'status' => true, 'theme' => 'BcColumn'])->persist();
+        $this->loadFixtureScenario(ThemeConfigsScenario::class);
+        $outputPath = WWW_ROOT . 'files' . DS . 'theme_configs' . DS . 'config.css';
+        $outputBackup = file_exists($outputPath) ? file_get_contents($outputPath) : null;
+        try {
+            $this->ThemeConfigsService->update(['color_main' => 'ff0000']);
+            $css = file_get_contents($outputPath);
+            $this->assertStringContainsString('#ff0000', $css);
+            $this->assertStringContainsString('#2B7BB9', $css);
+
+            $this->ThemeConfigsService->update(['logo_alt' => 'baserCMS', 'main_image_1_delete' => 1, 'logo_delete' => 1]);
+            $this->assertStringEqualsFile($outputPath, $css);
+            $stored = $this->ThemeConfigsService->ThemeConfigs->getKeyValue();
+            $this->assertSame('', $stored['logo']);
+            $this->assertArrayNotHasKey('logo_delete', $stored);
+            $this->assertArrayNotHasKey('main_image_1_delete', $stored);
+        } finally {
+            if (file_exists($outputPath)) unlink($outputPath);
+            if ($outputBackup !== null) file_put_contents($outputPath, $outputBackup);
+        }
+    }
+
+    /**
      * test saveImage
      */
     public function test_saveImage()

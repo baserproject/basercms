@@ -88,6 +88,7 @@ return [
             'BcMail' => \BcMcp\Mcp\BcMail\BcMailServer::class,
             'BcBurgerEditor' => \BcMcp\Mcp\BcBurgerEditor\BcBurgerEditorServer::class,
             'BcSeo' => \BcMcp\Mcp\BcSeo\BcSeoServer::class,
+            'BcThemeConfig' => \BcMcp\Mcp\BcThemeConfig\BcThemeConfigServer::class,
         ],
         /**
          * ユーザーを追加・編集するツールを提供するかどうか

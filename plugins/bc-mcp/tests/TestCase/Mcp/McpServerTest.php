@@ -106,6 +106,9 @@ class McpServerTest extends BcTestCase
         // BcSeo
         $this->assertContains('getSeoMeta', $names);
         $this->assertContains('editSeoMeta', $names);
+        // BcThemeConfig
+        $this->assertContains('getThemeConfigs', $names);
+        $this->assertContains('editThemeConfigs', $names);
     }
 
     /**
@@ -247,7 +250,7 @@ class McpServerTest extends BcTestCase
     {
         $response = $this->listTools();
 
-        $this->assertCount(81, $response['result']['tools']);
+        $this->assertCount(83, $response['result']['tools']);
     }
 
     /**
@@ -260,7 +263,7 @@ class McpServerTest extends BcTestCase
         Configure::write('BcMcp.allowUserManagement', true);
         try {
             $names = array_column($this->listTools()['result']['tools'], 'name');
-            $this->assertCount(83, $names);
+            $this->assertCount(85, $names);
             foreach(['getUsers', 'getUser', 'getUserGroups', 'addUser', 'editUser'] as $name) {
                 $this->assertContains($name, $names);
             }
