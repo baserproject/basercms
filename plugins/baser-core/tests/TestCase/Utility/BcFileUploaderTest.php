@@ -1300,6 +1300,23 @@ class BcFileUploaderTest extends BcTestCase
     }
 
     /**
+     * test isUsedByOthers
+     */
+    public function testIsUsedByOthers()
+    {
+        $this->loadFixtureScenario(ContentsScenario::class);
+        $entity = $this->ContentsService->get(6);
+        // 同じファイルを使うレコードが他にない場合
+        $this->assertFalse($this->BcFileUploader->isUsedByOthers($this->eyecatchField, $entity));
+        // 他にある場合
+        $this->table->updateAll(['eyecatch' => $entity->eyecatch], ['id' => 5]);
+        $this->assertTrue($this->BcFileUploader->isUsedByOthers($this->eyecatchField, $entity));
+        // ゴミ箱に入っているレコードも対象に含める
+        $this->table->updateAll(['deleted_date' => '2026-01-01 00:00:00'], ['id' => 5]);
+        $this->assertTrue($this->BcFileUploader->isUsedByOthers($this->eyecatchField, $entity));
+    }
+
+    /**
      * 既に存在するデータのファイルを削除する
      */
     public function testDeleteExistingFiles()
