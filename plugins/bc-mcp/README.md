@@ -7,9 +7,10 @@ baserCMS用のMCP（Model Context Protocol）サーバープラグインです�
 
 - 固定ページの作成、取得、編集、削除
 - コンテンツフォルダの作成、取得、編集、削除
+- コンテンツの並べ替え
 - ブログ関連データの作成、取得、編集、削除
 - カスタムコンテンツ関連データの作成、取得、編集、削除
-- メールフォームと入力項目の作成、取得、編集、削除
+- メールフォームと入力項目の作成、取得、編集、削除、入力項目の並べ替え
 - BurgerEditor の画像の登録、検索、削除
 - ユーザーの取得、無効な状態での作成、名前の編集（初期状態ではオフ）
 - サイト名、サイトタイトル、説明文の取得、変更
@@ -360,6 +361,13 @@ NODE_TLS_REJECT_UNAUTHORIZED=0 \
 - `editPage`: 固定ページを編集
 - `deletePage`: 固定ページを削除
 
+### コンテンツ関連
+
+- `getContents`: フォルダの直下にあるコンテンツを、種類を問わず今の並び順で取得
+- `sortContents`: 同じフォルダの中で、コンテンツの並び順を変更
+
+メインサイトと連携しているサブサイトでは、対応するコンテンツも同じ順番に並びます。
+
 ### コンテンツフォルダ関連
 
 - `getContentFolders`: コンテンツフォルダ一覧を取得
@@ -389,7 +397,7 @@ NODE_TLS_REJECT_UNAUTHORIZED=0 \
 ### メールフォーム関連
 
 - `getMailContents` / `getMailContent` / `addMailContent` / `editMailContent` / `deleteMailContent`: メールフォーム
-- `getMailFields` / `getMailField` / `addMailField` / `editMailField` / `deleteMailField`: メールフォームの入力項目
+- `getMailFields` / `getMailField` / `addMailField` / `editMailField` / `deleteMailField` / `sortMailFields`: メールフォームの入力項目
 
 `addMailContent` は、`fields` に入力項目を渡すと、フォームと入力項目をまとめて作成します。
 受信メールの閲覧には対応していません。
