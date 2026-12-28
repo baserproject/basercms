@@ -28,6 +28,7 @@ class BaserCoreServer
             ImageUploadsTool::class,
             ServerInfoTool::class,
             SiteConfigsTool::class,
+            SitesTool::class,
         ];
     }
 
