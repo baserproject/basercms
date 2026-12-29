@@ -157,6 +157,26 @@ class BcDatabaseServiceTest extends BcTestCase
     }
 
     /**
+     * Test getMigrationsTable 未インストール時
+     *
+     * 新規インストール中は、コンストラクタでは初期化せず、利用するタイミングで初期化すること
+     */
+    public function test_getMigrationsTableNotInstalled()
+    {
+        $isInstalled = Configure::read('BcEnv.isInstalled');
+        Configure::write('BcEnv.isInstalled', false);
+        try {
+            $service = new BcDatabaseService();
+            $this->assertFalse(isset($service->_adapter));
+            $rs = $service->getMigrationsTable('sites');
+            $this->assertNotNull($rs->getAdapter());
+            $this->assertTrue($rs->exists());
+        } finally {
+            Configure::write('BcEnv.isInstalled', $isInstalled);
+        }
+    }
+
+    /**
      * Test addColumn
      */
     public function test_addColumn()

@@ -84,7 +84,9 @@ class BcDatabaseService implements BcDatabaseServiceInterface
      */
     public function __construct()
     {
-        $this->initAdapter();
+        // 新規インストール中は、まだデータベースに接続できない場合があるため、
+        // 実際に利用するタイミング（getMigrationsTable）で初期化する
+        if (BcUtil::isInstalled()) $this->initAdapter();
     }
 
     /**
@@ -98,7 +100,6 @@ class BcDatabaseService implements BcDatabaseServiceInterface
      */
     protected function initAdapter()
     {
-        if(!BcUtil::isInstalled()) return;
         $db = TableRegistry::getTableLocator()
             ->get('BaserCore.App')
             ->getConnection();
@@ -137,6 +138,7 @@ class BcDatabaseService implements BcDatabaseServiceInterface
      */
     public function getMigrationsTable(string $tableName)
     {
+        if (!isset($this->_adapter)) $this->initAdapter();
         return new \Migrations\Table($tableName, [], $this->_adapter);
     }
 
