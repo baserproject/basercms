@@ -558,7 +558,8 @@ class ThemesService implements ThemesServiceInterface
         $folder->create();
         BcUtil::emptyFolder($tmpDir);
         BcUtil::clearAllCache();
-        $excludes = ['plugins', 'dblogs', 'users'];
+        // ユーザーの情報や、認証に使うキーを持つテーブルは出力しない
+        $excludes = ['plugins', 'dblogs', 'users', 'login_stores', 'password_requests', 'two_factor_authentications'];
         // プラグインのCSVを生成
         $plugins = Plugin::loaded();
         foreach($plugins as $plugin) {

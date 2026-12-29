@@ -453,6 +453,9 @@ class ThemesServiceTest extends \BaserCore\TestSuite\BcTestCase
         $baserCoreFolder = new BcFolder($tmpDir . 'BaserCore' . DS);
         $csvFiles = $baserCoreFolder->find('.*\.csv');
         $this->assertNotEmpty($csvFiles);
+        // ユーザーの情報や、認証に使うキーを持つテーブルが含まれない事を確認
+        $excludes = ['plugins.csv', 'dblogs.csv', 'users.csv', 'login_stores.csv', 'password_requests.csv', 'two_factor_authentications.csv'];
+        $this->assertEmpty(array_intersect($excludes, $csvFiles));
         // 作成されたディレクトリを削除
         (new BcFolder($tmpDir))->delete();
     }
