@@ -81,6 +81,9 @@ return [
         'allowedOrigins' => [],
         /**
          * 利用可能なMCPサーバー
+         *
+         * プラグインからツールを追加する場合は、プラグインの config/setting.php で、
+         * プラグイン名をキーにしてサーバーのクラスを追加する。作り方は README.md を参照。
          */
         'availableServers' => [
             'BaserCore' => \BcMcp\Mcp\BaserCore\BaserCoreServer::class,
@@ -93,6 +96,13 @@ return [
             'BcThemeConfig' => \BcMcp\Mcp\BcThemeConfig\BcThemeConfigServer::class,
             'BcUploader' => \BcMcp\Mcp\BcUploader\BcUploaderServer::class,
         ],
+        /**
+         * ツールを公開しないMCPサーバー
+         *
+         * サイトの config/setting.php で、availableServers のキーを指定する。
+         * 例： ['MyPlugin']
+         */
+        'disabledServers' => [],
         /**
          * ユーザーを追加・編集するツールを提供するかどうか
          *

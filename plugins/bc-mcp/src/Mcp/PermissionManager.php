@@ -18,6 +18,12 @@ class PermissionManager
     use BcContainerTrait;
 
     /**
+     * 公開するツールの一覧
+     * @var \BcMcp\Mcp\McpToolRegistry|null
+     */
+    private ?McpToolRegistry $registry = null;
+
+    /**
      * 権限チェックを行う
      * @param $action
      * @param $loginGroupIds
@@ -47,27 +53,31 @@ class PermissionManager
      */
     public function getPermissionUrl($action, $arguments): array|false
     {
-        foreach(Configure::read('BcMcp.availableServers') as $serverClass) {
+        // ほかのプラグインが同じ名前を使っていても、実行するツール自身の権限で判定する
+        $toolClass = $this->getRegistry()->getToolClass((string)$action);
+        if (!$toolClass) return false;
+        $permissionUrl = $toolClass::getPermissionUrl($action, $arguments);
+        if (!$permissionUrl) return false;
 
-            $resourceClasses = $serverClass::getToolClasses();
-            foreach($resourceClasses as $resourceClass) {
-                if (!method_exists($resourceClass, 'getPermissionUrl')) {
-                    throw new \RuntimeException(sprintf('Tool class %s must implement getPermissionUrls method.', $resourceClass));
-                }
-                $permissionUrl = $resourceClass::getPermissionUrl($action, $arguments);
-                if($permissionUrl) {
-                    // 管理 API のパスは管理画面のプレフィックス（ADMIN_PREFIX）に依存しないため、
-                    // Api/Admin の alias から組み立てる
-                    $prefix = '/' . BcUtil::getBaserCorePrefix() . Configure::read('BcPrefixAuth.Api/Admin.alias');
-                    $urls = $permissionUrl[key($permissionUrl)];
-                    $permissionUrl[key($permissionUrl)] = is_array($urls)
-                        ? array_map(fn($url) => $prefix . $url, $urls)
-                        : $prefix . $urls;
-                    return $permissionUrl;
-                }
-            }
-        }
-        return false;
+        // 管理 API のパスは管理画面のプレフィックス（ADMIN_PREFIX）に依存しないため、
+        // Api/Admin の alias から組み立てる
+        $prefix = '/' . BcUtil::getBaserCorePrefix() . Configure::read('BcPrefixAuth.Api/Admin.alias');
+        $method = key($permissionUrl);
+        $urls = $permissionUrl[$method];
+        $permissionUrl[$method] = is_array($urls)
+            ? array_map(fn($url) => $prefix . $url, $urls)
+            : $prefix . $urls;
+        return $permissionUrl;
+    }
+
+    /**
+     * 公開するツールの一覧を取得する
+     *
+     * @return \BcMcp\Mcp\McpToolRegistry
+     */
+    private function getRegistry(): McpToolRegistry
+    {
+        return $this->registry ??= new McpToolRegistry();
     }
 
     /**

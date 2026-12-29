@@ -48,6 +48,10 @@ class McpServerManagerControllerTest extends BcTestCase
             $this->assertNotEmpty($tool['name']);
             $this->assertNotEmpty($tool['description'], "ツール {$tool['name']} の説明が空です");
         }
+        // 提供元のプラグイン名も表示する
+        $servers = array_column($tools, 'server', 'name');
+        $this->assertSame('BcBlog', $servers['addBlogPost']);
+        $this->assertSame('BaserCore', $servers['serverInfo']);
     }
 
     /**

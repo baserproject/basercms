@@ -255,6 +255,7 @@ $scopeLabels = [
         <thead>
         <tr>
           <th class="bca-table-listup__thead-th">ツール名</th>
+          <th class="bca-table-listup__thead-th">提供元</th>
           <th class="bca-table-listup__thead-th">説明</th>
         </tr>
         </thead>
@@ -262,6 +263,7 @@ $scopeLabels = [
         <?php foreach($tools as $tool): ?>
           <tr>
             <td class="bca-table-listup__tbody-td"><code><?= h($tool['name']) ?></code></td>
+            <td class="bca-table-listup__tbody-td"><?= h($tool['server']) ?></td>
             <td class="bca-table-listup__tbody-td"><?= h($tool['description'] ?? '') ?></td>
           </tr>
         <?php endforeach; ?>
