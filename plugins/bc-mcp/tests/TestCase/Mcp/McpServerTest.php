@@ -31,6 +31,8 @@ class McpServerTest extends BcTestCase
      */
     private const EXPECTED = [
         'get' => ['readOnlyHint' => true, 'openWorldHint' => false],
+        'check' => ['readOnlyHint' => true, 'openWorldHint' => false],
+        'diagnose' => ['readOnlyHint' => true, 'openWorldHint' => false],
         'add' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false],
         'edit' => ['readOnlyHint' => false, 'destructiveHint' => true, 'idempotentHint' => true, 'openWorldHint' => false],
         'restore' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false],
@@ -273,7 +275,7 @@ class McpServerTest extends BcTestCase
     {
         $response = $this->listTools();
 
-        $this->assertCount(104, $response['result']['tools']);
+        $this->assertCount(107, $response['result']['tools']);
     }
 
     /**
@@ -286,7 +288,7 @@ class McpServerTest extends BcTestCase
         Configure::write('BcMcp.allowUserManagement', true);
         try {
             $names = array_column($this->listTools()['result']['tools'], 'name');
-            $this->assertCount(106, $names);
+            $this->assertCount(109, $names);
             foreach(['getUsers', 'getUser', 'getUserGroups', 'addUser', 'editUser'] as $name) {
                 $this->assertContains($name, $names);
             }
