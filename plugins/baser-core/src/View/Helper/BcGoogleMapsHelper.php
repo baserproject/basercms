@@ -50,13 +50,14 @@ class BcGoogleMapsHelper extends Helper
      * @param array $options オプション
      *  - `title` : タイトル（初期値 : 現在のサイトのタイトル）
      *  - `address` : 住所（初期値 : システム基本設定の値）
-     *  - `latitude` / `longitude` : 緯度と経度（初期値 : ''）
+     *  - `latitude` / `longitude` : 緯度と経度。両方を指定した場合は、住所がなくても表示できる（初期値 : ''）
+     *  - `markerText` : マーカーの吹き出しに表示する HTML。スクリプトなどの危険な記述は取り除く
+     *    （初期値 : google_maps_marker エレメントで `title` と `address` から生成したもの）
      *  - `width` : 横幅（初期値 : 600）
      *  - `height` : 高さ（初期値 : 400）
      *  - `zoom` : ズーム（初期値 : 16）
      *  - `mapId` : 地図を表示する要素の id 属性（初期値 : map）
      *  - `apiKey` : Google Maps の APIキー（初期値 : システム基本設定の値）
-     *  ※ `markerText` は、`title` と `address` から生成するため指定しても反映されない
      * @return string Google マップの HTML
      * @throws BcException 住所も緯度・経度も指定されていない場合
      * @checked
@@ -79,12 +80,11 @@ class BcGoogleMapsHelper extends Helper
             'apiUrl' => null,
         ], $options);
 
-        if (empty($options['address']) && empty($options['latitude'] && empty($options['longitude'])) ) {
-            if(empty($options['address'])) {
-                throw new BcException(__d('baser_core', 'システム基本設定で住所を指定するか、パラーメーター address を指定してください。'));
-            }
+        $hasLocation = !empty($options['latitude']) && !empty($options['longitude']);
+        if (empty($options['address']) && !$hasLocation) {
+            throw new BcException(__d('baser_core', 'システム基本設定で住所を指定するか、パラーメーター address を指定してください。'));
         }
-        if(empty($options['latitude']) || empty($options['longitude'])) {
+        if (!$hasLocation) {
             try {
                 $location = $this->getLocation($options['address'], $options['apiKey']);
             } catch (\Throwable $e){
@@ -98,9 +98,30 @@ class BcGoogleMapsHelper extends Helper
             $options['apiBaseUrl'] = 'https://maps.google.com/maps/api/js';
         }
         $options['apiUrl'] = $options['apiBaseUrl'] . '?key=' . rawurlencode((string)$options['apiKey']);
-        $options['markerText'] = $this->getMarker($options['title'], $options['address']);
+        if (empty($options['markerText'])) {
+            $options['markerText'] = $this->getMarker((string)$options['title'], (string)$options['address']);
+        } else {
+            // 吹き出しでは HTML として表示されるため、ショートコードの引数から
+            // スクリプトを実行できないように危険な記述を取り除く
+            $options['markerText'] = $this->purifyMarkerText((string)$options['markerText']);
+        }
 
         return $this->BcBaser->getElement('google_maps', $options);
+    }
+
+    /**
+     * マーカーの吹き出しに表示する HTML から、スクリプトなどの危険な記述を取り除く
+     *
+     * @param string $markerText
+     * @return string
+     * @checked
+     * @noTodo
+     */
+    protected function purifyMarkerText(string $markerText): string
+    {
+        $config = \HTMLPurifier_Config::createDefault();
+        $config->set('Cache.DefinitionImpl', null);
+        return (new \HTMLPurifier($config))->purify($markerText);
     }
 
     /**
