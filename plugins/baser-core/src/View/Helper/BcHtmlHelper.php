@@ -62,10 +62,11 @@ class BcHtmlHelper extends HtmlHelper
      * JavaScript に変数を引き渡す
      *
      * @param string $variable 変数名（グローバル変数）
-     * @param mixed $value 値
-     * @param array $options
-     *  - `block` : ビューブロックを指定（初期値 : false）
+     * @param mixed $value 値（JSON に変換して出力する）
+     * @param array $options オプション（初期値 : []）
+     *  - `block` : 追加先のビューブロック。true で script ブロック、false の場合は文字列で返す（初期値 : true）
      *  - `declaration` : var 宣言を行うかどうか（初期値 : true）
+     * @return string script タグ。ビューブロックに追加した場合は空文字
      * @checked
      * @noTodo
      * @unitTest
@@ -106,11 +107,15 @@ class BcHtmlHelper extends HtmlHelper
 
     /**
      * JavaScript に、翻訳データを引き渡す
+     *
      * `bcI18n.キー名` で参照可能
      * （例）bcI18n.alertMessage
+     * 事前に BcHtmlHelper::declarationI18n() で変数を宣言しておく必要がある。
      *
-     * @param array $value 値（連想配列）
-     *  - `inline` : インラインに出力するかどうか。（初期値 : false）
+     * @param array $data 値（連想配列）
+     * @param array $options オプション（初期値 : []）
+     *  - `block` : 追加先のビューブロック。true で script ブロック、false の場合は文字列で返す（初期値 : true）
+     * @return string script タグ。ビューブロックに追加した場合は空文字
      * @checked
      * @noTodo
      */

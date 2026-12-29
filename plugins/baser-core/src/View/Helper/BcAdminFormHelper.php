@@ -45,10 +45,15 @@ class BcAdminFormHelper extends BcFormHelper
     ];
 
     /**
-     * control
-     * @param string $fieldName
-     * @param array $options
-     * @return string
+     * 管理画面用のフォームコントロールを取得する
+     *
+     * `type` に応じて、管理画面用の CSS クラス（bca-）と囲みのタグを付ける。フロントのテンプレートでは BcFormHelper::control() を利用する。
+     *
+     * @param string $fieldName フィールド名
+     * @param array $options オプション
+     *  - `type` : コントロールの種類（text / password / textarea / select / radio / checkbox / file / datePicker / dateTimePicker など）。省略時はフィールドから判定する
+     *  ※ その他のオプションについては、BcFormHelper::control() を参照
+     * @return string フォームコントロールの HTML
      * @checked
      * @noTodo
      * @unitTest

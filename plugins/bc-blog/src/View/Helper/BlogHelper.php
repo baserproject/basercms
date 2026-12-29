@@ -129,7 +129,8 @@ class BlogHelper extends Helper
      *
      * アイキャッチを利用する場合に必ず設定が必要
      *
-     * @param int $blogContentId ブログコンテンツID
+     * @param int|null $blogContentId ブログコンテンツID（初期値 : null）※ 省略した場合は、ビューにセットされているブログコンテンツ
+     * @param int|null $contentId コンテンツID。エイリアスなど、特定のコンテンツを利用する場合に指定（初期値 : null）
      * @return void
      * @checked
      * @noTodo
@@ -308,8 +309,13 @@ class BlogHelper extends Helper
     /**
      * 記事のタイトルを出力する
      *
+     * テンプレートでは、$this->BcBaser->blogPostTitle() で呼び出す。
+     *
      * @param BlogPost $post ブログ記事データ
      * @param boolean $link 詳細ページへのリンクをつける場合には、true を指定する（初期値 : true）
+     * @param array $options オプション（初期値 : []）
+     *  - `escape` : エスケープ処理を行うかどうか（初期値 : true）
+     *  ※ その他のオプションについては、BlogHelper::getPostLink() を参照
      * @return void
      * @checked
      * @noTodo
@@ -354,8 +360,10 @@ class BlogHelper extends Helper
      *
      * @param BlogPost $post ブログ記事データ
      * @param string $title タイトル
-     * @param array $options オプション（初期値 : array()）
-     *    ※ オプションについては、 HtmlHelper::link() を参照
+     * @param array $options オプション（初期値 : []）
+     *  - `escape` : タイトルとHTML属性をエスケープするかどうか（初期値 : true）
+     *  - `full` : URLをフルパスで出力するかどうか（初期値 : 現在のサイトと別のサイトの記事の場合は true）
+     *  ※ その他のオプションについては、BcBaserHelper::getLink() を参照
      * @return string 記事へのリンク
      * @checked
      * @noTodo
@@ -402,10 +410,12 @@ class BlogHelper extends Helper
     /**
      * ブログ記事のURLを取得する
      *
+     * テンプレートでは、$this->BcBaser->getBlogPostLinkUrl() で呼び出す。
+     *
      * @param BlogPost $post ブログ記事データ
-     * @param bool $base ベースとなるURLを付与するかどうか
-     * @param bool $full
-     * @return string ブログ記事のURL
+     * @param bool $base ベースとなるURLを付与するかどうか（初期値 : true）※ $full が false の場合のみ有効
+     * @param bool $full http からのフルのURLかどうか（初期値 : true）
+     * @return string ブログ記事のURL。コンテンツを特定できない場合は空文字
      * @checked
      * @noTodo
      * @unitTest
@@ -428,8 +438,8 @@ class BlogHelper extends Helper
      *
      * @param BlogPost $post ブログ記事データ
      * @param string $title タイトル
-     * @param array $options オプション（初期値 : array()）
-     *    ※ オプションについては、 HtmlHelper::link() を参照
+     * @param array $options オプション（初期値 : []）
+     *  ※ BlogHelper::getPostLink() を参照
      * @return void
      * @checked
      * @noTodo
@@ -528,7 +538,8 @@ class BlogHelper extends Helper
      * 記事の詳細を表示する
      *
      * @param BlogPost $post ブログ記事データ
-     * @param array $options オプション（初期値 : array()）getPostDetailを参照
+     * @param array $options オプション（初期値 : []）
+     *  - `cut` : 表示する文字数。指定した場合はHTMLタグを取り除く（初期値 : false）
      * @return void
      * @checked
      * @noTodo
@@ -701,12 +712,13 @@ class BlogHelper extends Helper
     /**
      * カテゴリ一覧へのURLを取得する
      *
-     * [注意] リンク関数でラップする前提のためベースURLは考慮されない
+     * [注意] BcBaserHelper::link() などのリンク関数に渡す場合は、`base` に false を指定する
      *
-     * @param string $blogCategoyId ブログカテゴリID
-     * @param array $options オプション（初期値 : array()）
-     *    `named` : URLの名前付きパラメータ
-     * @return string カテゴリ一覧へのURL
+     * @param int $blogCategoryId ブログカテゴリID
+     * @param array $options オプション（初期値 : []）
+     *  - `query` : URLに付けるクエリパラメータの連想配列（初期値 : []）
+     *  - `base` : ベースとなるURLを付与するかどうか（初期値 : true）
+     * @return string カテゴリ一覧へのURL。コンテンツを特定できない場合は空文字
      * @checked
      * @noTodo
      * @unitTest
@@ -924,6 +936,7 @@ class BlogHelper extends Helper
      *
      * コンボボックスのソースとして利用
      *
+     * @param int $siteId サイトID（初期値 : 1）
      * @return array ブログテンプレート一覧
      * @checked
      * @noTodo
@@ -961,10 +974,10 @@ class BlogHelper extends Helper
     }
 
     /**
-     * 公開状態を取得する
+     * 記事が公開状態かどうか判定する
      *
-     * @param EntityInterface $post
-     * @return boolean 公開状態
+     * @param EntityInterface $post ブログ記事
+     * @return boolean 公開状態の場合は true を返す
      * @checked
      * @noTodo
      * @unitTest ラッパーメソッドのためテスト不要
@@ -1093,12 +1106,13 @@ class BlogHelper extends Helper
     /**
      * 同じタグの関連投稿を取得する
      *
-     * @param array $post ブログ記事
-     * @param EntityInterface $options オプション（初期値 : array()）
-     *    - `recursive` : 関連データを取得する場合の階層（初期値 : -1）
-     *    - `limit` : 件数（初期値 : 5）
-     *    - `order` : 並び順指定（初期値 : BlogPost.posted DESC）
-     * @return array
+     * 同じブログの公開中の記事が対象。
+     *
+     * @param EntityInterface $post ブログ記事
+     * @param array $options オプション（初期値 : []）
+     *  - `limit` : 件数（初期値 : 5）
+     *  - `order` : 並び順指定（初期値 : BlogPosts.posted DESC）
+     * @return \Cake\ORM\Query|array 関連投稿。記事にタグがない場合などは空の配列
      * @checked
      * @noTodo
      * @unitTest ラッパーメソッドのためユニットテストは不要
@@ -1241,20 +1255,22 @@ class BlogHelper extends Helper
     /**
      * アイキャッチ画像を出力する
      *
+     * テンプレートでは、$this->BcBaser->blogPostEyeCatch() で呼び出す。
+     *
      * @param BlogPost $post ブログ記事
-     * @param array $options オプション（初期値 : array()）
-     *    - `imgsize` : 画像サイズ[default|thumb|mobile_thumb]（初期値 : thumb）
+     * @param array $options オプション（初期値 : []）
+     *  - `imgsize` : 画像サイズ[default|thumb|mobile_thumb]（初期値 : thumb）
      *  - `link` : 大きいサイズの画像へのリンク有無（初期値 : true）
-     *  - `escape` : タイトルについてエスケープする場合に true を指定（初期値 : false）
-     *    - `mobile` : モバイルの画像を表示する場合に true を指定（初期値 : false）
-     *    - `alt` : alt属性（初期値 : ''）
-     *    - `width` : 横幅（初期値 : ''）
-     *    - `height` : 高さ（初期値 : ''）
-     *    - `noimage` : 画像が存在しない場合に表示する画像（初期値 : ''）
-     *    - `tmp` : 一時保存データの場合に true を指定（初期値 : false）
-     *    - `class` : タグの class を指定（初期値 : img-eye-catch）
-     *    - `force` : 画像が存在しない場合でも強制的に出力する場合に true を指定する（初期値 : false）
-     *  ※ その他のオプションについては、リンクをつける場合、HtmlHelper::link() を参照、つけない場合、Html::image() を参照
+     *  - `mobile` : モバイルの画像を表示する場合に true を指定（初期値 : false）
+     *  - `alt` : alt属性（初期値 : ''）
+     *  - `width` : 横幅（初期値 : ''）
+     *  - `height` : 高さ（初期値 : ''）
+     *  - `noimage` : 画像が存在しない場合に表示する画像（初期値 : ''）
+     *  - `tmp` : 一時保存データの場合に true を指定（初期値 : false）
+     *  - `class` : タグの class を指定（初期値 : img-eye-catch）
+     *  - `force` : 画像が存在しない場合でも強制的に出力する場合に true を指定する（初期値 : false）
+     *  - `output` : 出力形式。url でURL、tag で画像タグだけを出力する（初期値 : ''）
+     *  ※ その他のオプションについては、リンクをつける場合、HtmlHelper::link() を参照、つけない場合、HtmlHelper::image() を参照
      * @return void
      * @checked
      * @noTodo
@@ -1269,10 +1285,9 @@ class BlogHelper extends Helper
      * アイキャッチ画像を取得する
      *
      * @param BlogPost|EntityInterface $post ブログ記事
-     * @param array $options オプション（初期値 : array()）
+     * @param array $options オプション（初期値 : []）
      *  - `imgsize` : 画像サイズ[default|thumb|mobile_thumb]（初期値 : thumb）
      *  - `link` : 大きいサイズの画像へのリンク有無（初期値 : true）
-     *  - `escape` : タイトルについてエスケープする場合に true を指定（初期値 : false）
      *  - `mobile` : モバイルの画像を表示する場合に true を指定（初期値 : false）
      *  - `alt` : alt属性（初期値 : ''）
      *  - `width` : 横幅（初期値 : ''）
@@ -1281,9 +1296,9 @@ class BlogHelper extends Helper
      *  - `tmp` : 一時保存データの場合に true を指定（初期値 : false）
      *  - `class` : タグの class を指定（初期値 : img-eye-catch）
      *  - `force` : 画像が存在しない場合でも強制的に出力する場合に true を指定する（初期値 : false）
-     *  - `output` : 出力形式 tag, url のを指定できる（初期値 : ''）
-     *  ※ その他のオプションについては、リンクをつける場合、HtmlHelper::link() を参照、つけない場合、Html::image() を参照
-     * @return string アイキャッチ画像のHTML
+     *  - `output` : 出力形式。url でURL、tag で画像タグだけを返す（初期値 : ''）
+     *  ※ その他のオプションについては、リンクをつける場合、HtmlHelper::link() を参照、つけない場合、HtmlHelper::image() を参照
+     * @return string アイキャッチ画像のHTML、またはURL。画像が設定されていない場合は空文字
      * @checked
      * @noTodo
      * @unitTest
@@ -1310,13 +1325,13 @@ class BlogHelper extends Helper
     }
 
     /**
-     * メールフォームプラグインのフォームへのリンクを生成する
+     * メールフォームプラグインのフォームへのリンクを出力する
      *
      * @param string $title リンクのタイトル
      * @param string $contentsName メールフォームのコンテンツ名
-     * @param array $datas メールフォームに引き継ぐデータ（初期値 : array()）
-     * @param array $options a タグの属性（初期値 : array()）
-     *    ※ オプションについては、HtmlHelper::link() を参照
+     * @param array $datas メールフォームに引き継ぐデータ（初期値 : []）
+     * @param array $options オプション（初期値 : []）
+     *  ※ BcBaserHelper::link() を参照
      * @return void
      */
     public function mailFormLink($title, $contentsName, $datas = [], $options = [])
@@ -1327,7 +1342,11 @@ class BlogHelper extends Helper
 
     /**
      * 文字列から制御文字を取り除く
-     * @return string
+     *
+     * 改行（LF・CR）は残し、タブは取り除く。
+     *
+     * @param string $string 対象の文字列
+     * @return string 制御文字を取り除いた文字列
      * @checked
      * @noTodo
      * @unitTest
@@ -1368,10 +1387,12 @@ class BlogHelper extends Helper
     }
 
     /**
-     * 記事が属するカテゴリ名を取得
+     * 記事が属するカテゴリ名（スラッグ）を取得
      *
-     * @param BlogPost $post
-     * @return string
+     * 表示用のタイトルは BlogHelper::getCategoryTitle() で取得する。
+     *
+     * @param BlogPost $post ブログ記事
+     * @return string カテゴリ名。カテゴリがない場合は空文字
      * @checked
      * @noTodo
      * @unitTest
@@ -1388,8 +1409,8 @@ class BlogHelper extends Helper
     /**
      * 記事が属するカテゴリタイトルを取得
      *
-     * @param BlogPost $post
-     * @return string
+     * @param BlogPost $post ブログ記事
+     * @return string カテゴリタイトル。カテゴリがない場合は空文字
      * @checked
      * @noTodo
      * @unitTest
@@ -1406,8 +1427,8 @@ class BlogHelper extends Helper
     /**
      * 記事のIDを取得
      *
-     * @param BlogPost $post
-     * @return string
+     * @param BlogPost $post ブログ記事
+     * @return int|string 記事ID。IDがない場合は空文字
      * @checked
      * @noTodo
      * @unitTest
@@ -1422,10 +1443,20 @@ class BlogHelper extends Helper
     }
 
     /**
-     * カテゴリを取得する
+     * カテゴリの一覧を取得する
      *
-     * @param array $options
-     * @return mixed
+     * テンプレートでは、$this->BcBaser->getBlogCategories() で呼び出す。
+     *
+     * @param array $options オプション（初期値 : []）
+     *  - `blogContentId` : ブログコンテンツIDで絞り込む（初期値 : null）
+     *  - `siteId` : サイトIDで絞り込む（初期値 : null）
+     *  - `parentId` : 親カテゴリIDで絞り込む（初期値 : null）
+     *  - `depth` : 取得する階層数（初期値 : 1）
+     *  - `viewCount` : 記事数を取得するかどうか（初期値 : false）
+     *  - `type` : year を指定した場合、記事の投稿年ごとにカテゴリをまとめて取得する（初期値 : null）
+     *  - `limit` : `type` が year の場合の件数（初期値 : false）
+     *  - `fields` : 取得するフィールドの配列（初期値 : id, name, title, lft, rght）
+     * @return mixed カテゴリの一覧
      * @checked
      * @noTodo
      * @unitTest
@@ -1445,8 +1476,10 @@ class BlogHelper extends Helper
     /**
      * 子カテゴリを持っているかどうか
      *
-     * @param int $id
-     * @return mixed
+     * テンプレートでは、$this->BcBaser->hasChildBlogCategory() で呼び出す。
+     *
+     * @param int $id ブログカテゴリID
+     * @return mixed 子カテゴリを持っている場合は true と評価できる値を返す
      */
     public function hasChildCategory($id)
     {
@@ -1457,14 +1490,17 @@ class BlogHelper extends Helper
     /**
      * ブログタグリストを取得する
      *
-     * @param mixed $name
-     * @param array $options
-     *    - `conditions` : CakePHP形式の検索条件
-     *  - `direction` : 並び順の方向
-     *  - `sort` : 並び順の対象フィールド
-     *  - `siteId` : サイトIDでフィルタリングする場合に指定する
-     *  - `postCount` : 記事件数を表示するかどうか
-     * @return array|null
+     * テンプレートでは、$this->BcBaser->getBlogTagList() で呼び出す。
+     *
+     * @param mixed $name ブログのコンテンツ名（２階層目以降はURL）、またはコンテンツID。配列で複数指定できる。空の場合は全てのブログ
+     * @param array $options オプション（初期値 : []）
+     *  - `conditions` : CakePHP形式の検索条件（初期値 : []）
+     *  - `direction` : 並び順の方向（初期値 : ASC）
+     *  - `sort` : 並び順の対象フィールド（初期値 : name）
+     *  - `siteId` : サイトIDでフィルタリングする場合に指定する（初期値 : null）
+     *  - `postCount` : 公開記事数を取得するかどうか。取得した値は `post_count` で参照する（初期値 : false）
+     *  - `limit` : 件数（初期値 : null）
+     * @return \Cake\Datasource\ResultSetInterface|array ブログタグの一覧
      * @checked
      * @noTodo
      * @checked
@@ -1505,9 +1541,14 @@ class BlogHelper extends Helper
     /**
      * タグリストを出力する
      *
-     * @param mixed $name
-     * @param array $options
-     *    ※ オプションのパラーメーターは、BlogHelper::getTagList() に準ずる
+     * BcBlog.blog_tag_list エレメントを読み込む。
+     * テンプレートでは、$this->BcBaser->blogTagList() で呼び出す。
+     *
+     * @param mixed $name ブログのコンテンツ名（２階層目以降はURL）、またはコンテンツID。配列で複数指定できる。空の場合は全てのブログ
+     * @param array $options オプション（初期値 : []）
+     *  - `postCount` : 公開記事数を表示するかどうか（初期値 : false）
+     *  ※ その他のオプションについては、BlogHelper::getTagList() を参照
+     * @return void
      * @checked
      * @noTodo
      * @unitTest
@@ -1547,10 +1588,10 @@ class BlogHelper extends Helper
     /**
      * タグ一覧へのURLを取得する
      *
-     * @param int $blogContentId
-     * @param BlogTag $tag
-     * @param bool $base
-     * @return string
+     * @param int|null $blogContentId ブログコンテンツID。null の場合は、サイト全体のタグ一覧（/tags/タグ名）のURLとなる
+     * @param BlogTag $tag ブログタグ
+     * @param bool $base ベースとなるURLを付与するかどうか（初期値 : true）
+     * @return string タグ一覧へのURL
      * @checked
      * @noTodo
      * @unitTest
@@ -1586,10 +1627,11 @@ class BlogHelper extends Helper
     /**
      * タグ一覧へのリンクタグを取得する
      *
-     * @param int $blogContentId
-     * @param BlogTag $tag
-     * @param array $options
-     * @return string
+     * @param int|null $blogContentId ブログコンテンツID。null の場合は、サイト全体のタグ一覧（/tags/タグ名）へのリンクとなる
+     * @param BlogTag $tag ブログタグ
+     * @param array $options オプション（初期値 : []）
+     *  ※ BcBaserHelper::getLink() を参照
+     * @return string タグ一覧へのリンクタグ
      * @checked
      * @noTodo
      * @unitTest
@@ -1603,9 +1645,10 @@ class BlogHelper extends Helper
     /**
      * タグ一覧へのリンクタグを出力する
      *
-     * @param int $blogContentId
-     * @param BlogTag $tag
-     * @param array $options
+     * @param int|null $blogContentId ブログコンテンツID。null の場合は、サイト全体のタグ一覧（/tags/タグ名）へのリンクとなる
+     * @param BlogTag $tag ブログタグ
+     * @param array $options オプション（初期値 : []）
+     *  ※ BcBaserHelper::getLink() を参照
      * @return void
      * @checked
      * @noTodo
@@ -1692,44 +1735,46 @@ class BlogHelper extends Helper
      * ブログ記事一覧出力
      *
      * ページ編集画面等で利用する事ができる。
-     * ビュー: lib/Baser/Plugin/Blog/View/blog/{コンテンツテンプレート名}/posts.php
+     * テンプレートでは、$this->BcBaser->blogPosts() で呼び出す。
+     *
+     * ビュー: {テーマ}/templates/plugin/BcBlog/Blog/{コンテンツテンプレート名}/posts.php
      *
      * 《利用例》
      * $this->BcBaser->blogPosts('news', 3)
      *
      * 複数のコンテンツを指定する場合：配列にて複数のコンテンツ名を指定
      *                                    コンテンツテンプレート名は配列の先頭を利用する
-     * $this->BcBaser->blogPosts(array('news', 'work'), 3)
+     * $this->BcBaser->blogPosts(['news', 'work'], 3)
      *
      * 全てのコンテンツを指定する場合：nullを指定
      *                                    contentsTemplateオプションにて
      *                                    コンテンツテンプレート名を指定する（必須）
-     * $this->BcBaser->blogPosts(null, 3, array('contentsTemplate' => 'news'))
+     * $this->BcBaser->blogPosts(null, 3, ['contentsTemplate' => 'news'])
      *
-     * @param string | array $contentsName 管理システムで指定したコンテンツ名（初期値 : null）２階層目以降はURLで指定
+     * @param string|array|null $contentsName 管理システムで指定したコンテンツ名（初期値 : []）２階層目以降はURLで指定
      * @param int $num 記事件数（初期値 : 5）
-     * @param array $options オプション（初期値 : array()）
-     *  - `conditions` : CakePHP形式の検索条件（初期値 : array()）
-     *  - `category` : カテゴリで絞り込む（初期値 : null）
-     *  - `tag` : タグで絞り込む（初期値 : null）
+     * @param array $options オプション（初期値 : []）
+     *  - `category` : カテゴリ名（スラッグ）で絞り込む（初期値 : null）
+     *  - `tag` : タグ名で絞り込む。配列で複数指定した場合は、いずれかに該当するもの（初期値 : null）
      *  - `year` : 年で絞り込む（初期値 : null）
      *  - `month` : 月で絞り込む（初期値 : null）
      *  - `day` : 日で絞り込む（初期値 : null）
-     *  - `id` : 記事NO で絞り込む（初期値 : null）※ 後方互換のため id を維持
+     *  - `id` : 記事ID で絞り込む。配列で複数指定できる（初期値 : null）
      *  - `no` : 記事NO で絞り込む（初期値 : null）
-     *  - `keyword` : キーワードで絞り込む場合にキーワードを指定（初期値 : null）
-     *  - `postId` : 記事ID で絞り込む（初期値 : null）
+     *  - `keyword` : キーワードで絞り込む場合にキーワードを指定。スペース区切りで複数指定した場合は、すべてに該当するもの（初期値 : null）
+     *  - `postId` : 記事ID で絞り込む。`id` より優先する（初期値 : null）
      *  - `siteId` : サイトID で絞り込む（初期値 : null）
      *  - `preview` : 非公開の記事も見る場合に指定（初期値 : false）
      *  - `contentsTemplate` : コンテンツテンプレート名を指定（初期値 : null）
-     *  - `template` : 読み込むテンプレート名を指定する場合にテンプレート名を指定（初期値 : null）
-     *  - `direction` : 並び順の方向を指定 [昇順:ASC or 降順:DESC or ランダム:RANDOM]（初期値 : null）
-     *  - `page` : ページ数を指定（初期値 : null）
-     *  - `sort` : 並び替えの基準となるフィールドを指定（初期値 : null）
+     *  - `template` : 読み込むテンプレート名を指定する場合にテンプレート名を指定（初期値 : posts）
+     *  - `direction` : 並び順の方向を指定 [昇順:ASC or 降順:DESC or ランダム:RANDOM]（初期値 : DESC）
+     *  - `page` : ページ数を指定（初期値 : 1）
+     *  - `sort` : 並び替えの基準となるフィールドを指定（初期値 : posted）
      *  - `autoSetCurrentBlog` : $contentsName を指定していない場合、現在のコンテンツより自動でブログを指定する（初期値：true）
-     *  - `data` : エレメントに渡したい変数（初期値 : array）
+     *  - `data` : エレメントに渡したい変数（初期値 : []）
      *  - `return` : 出力結果を echo せずに返す場合に true を指定（初期値 : false）
      * @return void|string
+     * @throws BcException $contentsName と `contentsTemplate` の両方を省略した場合
      * @checked
      * @noTodo
      * @unitTest
@@ -1790,11 +1835,13 @@ class BlogHelper extends Helper
     /**
      * ブログ記事を取得する
      *
-     * @param array $contentsName
-     * @param int $num
-     * @param array $options
-     *    ※ パラメーターは、contentTemplate / template 以外、BlogBaserHelper::blogPosts() に準ずる
-     * @return mixed
+     * テンプレートでは、$this->BcBaser->getBlogPosts() で呼び出す。
+     *
+     * @param string|array $contentsName ブログのコンテンツ名（初期値 : []）２階層目以降はURLで指定
+     * @param int $num 記事件数（初期値 : 5）
+     * @param array $options オプション（初期値 : []）
+     *  ※ contentsTemplate / template / data / return 以外は、BlogHelper::posts() に準ずる
+     * @return \Cake\ORM\Query ブログ記事を取得するクエリ。foreach で繰り返し処理ができる
      * @checked
      * @noTodo
      * @unitTest
@@ -1818,9 +1865,12 @@ class BlogHelper extends Helper
     /**
      * コンテンツ名を解析して検索条件を設定する
      *
-     * @param mixed $contentsName
-     * @param array $options
-     * @return mixed
+     * @param mixed $contentsName ブログのコンテンツ名（２階層目以降はURL）、またはコンテンツID。配列で複数指定できる
+     * @param array $options 検索条件のベースとなるオプション
+     *  - `contentUrl` : コンテンツのURLの配列（初期値 : []）
+     *  - `contentId` : コンテンツIDの配列（初期値 : []）
+     *  - `autoSetCurrentBlog` : ブログを指定していない場合、現在のブログを対象にするかどうか（初期値 : true）
+     * @return array `contentUrl` と `contentId` を設定したオプション
      * @checked
      * @noTodo
      * @unitTest
@@ -1860,14 +1910,16 @@ class BlogHelper extends Helper
     }
 
     /**
-     * Blogの基本情報を全て取得する
+     * 公開中のブログの基本情報を取得する
      *
-     * @param string $name ブログのコンテンツ名を指定するとそのブログのみの基本情報を返す。空指定(default)で、全てのブログの基本情報。 ex) 'news' （初期値 : ''）
-     * @param array $options オプション（初期値 :array()）
-     *    - `sort` : データのソート順 取得出来るフィールドのどれかでソートができる ex) 'created DESC'（初期値 : 'id'）
-     *  - `siteId` : サブサイトIDで絞り込む場合に指定する（初期値：0）
-     *  - `postCount` : 公開記事数を取得するかどうか (初期値:false)
-     * @return mixed false|array Blogの基本情報
+     * テンプレートでは、$this->BcBaser->getBlogs() で呼び出す。
+     *
+     * @param string|int $name ブログのコンテンツ名、またはブログコンテンツIDを指定するとそのブログのみの基本情報を返す。空指定(default)で、全てのブログの基本情報。 ex) 'news' （初期値 : ''）
+     * @param array $options オプション（初期値 : []）
+     *  - `sort` : データのソート順 取得出来るフィールドのどれかでソートができる ex) 'BlogContents.created DESC'（初期値 : 'BlogContents.id'）
+     *  - `siteId` : サイトIDで絞り込む場合に指定する（初期値 : null）※ null の場合は全サイト
+     *  - `postCount` : 公開記事数を取得するかどうか (初期値 : false)
+     * @return mixed Blogの基本情報の配列。$name を指定した場合は1件のみ。存在しない場合は false
      */
     public function getContents($name = '', $options = [])
     {
@@ -2003,9 +2055,11 @@ class BlogHelper extends Helper
      * ブログコンテンツのURLを取得する
      *
      * 別ドメインの場合はフルパスで取得する
+     * テンプレートでは、$this->BcBaser->getBlogContentsUrl() で呼び出す。
      *
      * @param int $blogContentId ブログコンテンツID
-     * @return string
+     * @param bool $base ベースとなるURLを付与するかどうか（初期値 : true）
+     * @return string ブログコンテンツのURL
      * @checked
      * @noTodo
      * @unitTest
@@ -2068,14 +2122,15 @@ class BlogHelper extends Helper
     }
 
     /**
-     * ブログのカテゴリを取得する
-     * - 例: $this->Blog->getBlogArchiveCategoryData($this->Blog->getCurrentBlogId());
+     * カテゴリ名からブログのカテゴリを取得する
+     *
+     * - 例: $this->Blog->getCategoryByName($this->Blog->getCurrentBlogId());
      * 現在のページがカテゴリ一覧の場合、$categoryName は省略可
      *
-     * @param int $blogContentId
-     * @param string $categoryName
-     * @param array $options
-     * @return EntityInterface
+     * @param int $blogContentId ブログコンテンツID
+     * @param string $categoryName カテゴリ名（スラッグ）（初期値 : ''）
+     * @param array $options テーブルの find() に引き渡すオプション（初期値 : []）
+     * @return EntityInterface|null カテゴリ
      * @checked
      * @noTodo
      * @unitTest
@@ -2127,9 +2182,9 @@ class BlogHelper extends Helper
     /**
      * ブログ投稿者一覧ウィジェット用の View 変数を取得する
      *
-     * @param int $blogContentId
-     * @param bool $viewCount
-     * @return array|false
+     * @param int $blogContentId ブログコンテンツID
+     * @param bool $viewCount 記事数を取得するかどうか
+     * @return array|false `blogContent`（ブログコンテンツ）、`authors`（投稿者の一覧）。取得できない場合は false
      * @checked
      * @noTodo
      * @unitTest ラッパーメソッドのためユニットテストは実装しない
@@ -2144,10 +2199,10 @@ class BlogHelper extends Helper
     /**
      * ブログカレンダーウィジェット用の View 変数を取得する
      *
-     * @param int $blogContentId
-     * @param string $year
-     * @param string $month
-     * @return array
+     * @param int $blogContentId ブログコンテンツID
+     * @param string $year 年（初期値 : ''）※ 省略した場合は今年
+     * @param string $month 月（初期値 : ''）※ 省略した場合は今月
+     * @return array `blogContent`（ブログコンテンツ）、`entryDates`（記事のある日付の一覧）、`next`（翌月の記事の有無）、`prev`（前月の記事の有無）
      * @checked
      * @noTodo
      * @unitTest ラッパーメソッドのためユニットテストは実装しない
@@ -2162,12 +2217,12 @@ class BlogHelper extends Helper
     /**
      * ブログカテゴリウィジェット用の View 変数を取得する
      *
-     * @param int $blogContentId
-     * @param bool $limit
-     * @param bool $viewCount
-     * @param int $depth
-     * @param string|null $contentType
-     * @return array
+     * @param int $blogContentId ブログコンテンツID
+     * @param bool $limit 件数を制限するかどうか（初期値 : false）※ $contentType が year の場合のみ有効
+     * @param bool $viewCount 記事数を取得するかどうか（初期値 : false）
+     * @param int $depth 取得する階層数（初期値 : 1）
+     * @param string|null $contentType year を指定した場合、記事の投稿年ごとにカテゴリをまとめる（初期値 : null）
+     * @return array `blogContent`（ブログコンテンツ）、`categories`（カテゴリの一覧）
      * @checked
      * @noTodo
      * @unitTest ラッパーメソッドのためユニットテストは実装しない
@@ -2188,10 +2243,10 @@ class BlogHelper extends Helper
     /**
      * ブログ年別アーカイブウィジェット用の View 変数を取得する
      *
-     * @param int $blogContentId
-     * @param bool $limit
-     * @param bool $viewCount
-     * @return array
+     * @param int $blogContentId ブログコンテンツID
+     * @param bool $limit 件数を制限するかどうか（初期値 : false）
+     * @param bool $viewCount 記事数を取得するかどうか（初期値 : false）
+     * @return array `blogContent`（ブログコンテンツ）、`postedDates`（年の一覧）
      * @checked
      * @noTodo
      * @unitTest ラッパーメソッドのためユニットテストは実装しない
@@ -2207,10 +2262,10 @@ class BlogHelper extends Helper
     /**
      * ブログ月別アーカイブウィジェット用の View 変数を取得する
      *
-     * @param int $blogContentId
-     * @param int $limit
-     * @param bool $viewCount
-     * @return array
+     * @param int $blogContentId ブログコンテンツID
+     * @param int $limit 件数（初期値 : 12）※ 0 の場合は制限なし
+     * @param bool $viewCount 記事数を取得するかどうか（初期値 : false）
+     * @return array `blogContent`（ブログコンテンツ）、`postedDates`（年月の一覧）
      * @checked
      * @noTodo
      * @unitTest ラッパーメソッドのためユニットテストは実装しない
@@ -2228,9 +2283,10 @@ class BlogHelper extends Helper
 
     /**
      * 最近の投稿ウィジェット用 View 変数を取得する
-     * @param int $blogContentId
-     * @param int $limit
-     * @return array
+     *
+     * @param int $blogContentId ブログコンテンツID
+     * @param int $limit 件数（初期値 : 5）※ 0 の場合は制限なし
+     * @return array `blogContent`（ブログコンテンツ）、`recentEntries`（公開中の記事の一覧）
      * @checked
      * @noTodo
      * @unitTest ラッパーメソッドのためユニットテストは実装しない

@@ -104,6 +104,7 @@ class MailHelper extends Helper
      *
      * コンボボックスのソースとして利用
      *
+     * @param int $siteId サイトID（初期値 : 1）
      * @return array フォームテンプレート一覧データ
      * @todo 他のヘルパーに移動する
      * @checked
@@ -135,6 +136,7 @@ class MailHelper extends Helper
      *
      * コンボボックスのソースとして利用
      *
+     * @param int $siteId サイトID（初期値 : 1）
      * @return array メールテンプレート一覧データ
      * @todo 他のヘルパに移動する
      * @checked
@@ -293,14 +295,15 @@ class MailHelper extends Helper
     }
 
     /**
-     * メールフォームへのリンクを生成する
+     * メールフォームへのリンクを出力する
+     *
      * $contentsNameはコンテンツ管理上の１階層のみ対応
      *
      * @param string $title リンクのタイトル
      * @param string $contentsName メールフォームのコンテンツ名
-     * @param array $datas メールフォームに引き継ぐデータ（初期値 : array()）
-     * @param array $options a タグの属性（初期値 : array()）
-     *    ※ オプションについては、HtmlHelper::link() を参照
+     * @param array $datas メールフォームに引き継ぐデータ（初期値 : []）
+     * @param array $options オプション（初期値 : []）
+     *  ※ BcBaserHelper::link() を参照
      * @return void
      * @checked
      * @noTodo
@@ -362,8 +365,10 @@ class MailHelper extends Helper
     /**
      * メールフォームを取得する
      *
-     * @param $id
-     * @return mixed
+     * 受付中のメールフォームが対象。固定ページなど、メールフォーム以外のページに埋め込む場合に利用する。
+     *
+     * @param int|null $id メールコンテンツID（初期値 : null）※ 省略した場合は、受付中のメールフォームのうちの1件
+     * @return \Cake\View\Cell|false メールフォーム。echo で出力できる。存在しない場合は false
      */
     public function getForm($id = null)
     {
@@ -409,8 +414,8 @@ class MailHelper extends Helper
     /**
      * 公開状態のメールコンテンツを取得する
      *
-     * @param int $siteId
-     * @return mixed
+     * @param int $siteId サイトID
+     * @return mixed メールコンテンツの一覧
      * @checked
      * @noTodo
      * @unitTest

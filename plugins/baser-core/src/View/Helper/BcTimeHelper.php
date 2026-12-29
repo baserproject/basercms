@@ -110,10 +110,12 @@ class BcTimeHelper extends TimeHelper
 
     /**
      * 西暦を和暦の年に変換する
-     * 西暦をまたがる場合があるので配列で返す
      *
-     * @param int $year
-     * @return array|false
+     * 年の途中で改元された年は複数の和暦に該当するため、配列で返す
+     * （例）2019 : ['h-31', 'r-1']
+     *
+     * @param int $year 西暦の年
+     * @return array|false 和暦の年の配列。1868年より前の場合は false
      * @checked
      * @noTodo
      * @unitTest
@@ -145,10 +147,11 @@ class BcTimeHelper extends TimeHelper
 
     /**
      * 和暦の年を西暦に変換する
+     *
      * 和暦のフォーマット例：s-48
      *
-     * @param string $year
-     * @return int|false
+     * @param string $year 和暦の年。年号の頭文字（m / t / s / h / r）と年を - でつないだもの
+     * @return int|false 西暦の年。変換できない場合は false
      * @checked
      * @noTodo
      * @unitTest
@@ -292,13 +295,16 @@ class BcTimeHelper extends TimeHelper
     }
 
     /**
-     * format 拡張
+     * 日付を指定した形式の文字列に変換する
      *
-     * @param array $format
-     * @param string $date String Datetime string
-     * @param boolean $invalid flag to ignore results of fromString == false
-     * @param int $timezone User's timezone string or DateTimeZone
-     * @return string Formatted date string
+     * CakePHP の TimeHelper::format() を拡張し、`Y-m-d` `Y/m/d` `Y.m.d` `Y年m月d日` `Y年n月j日` は PHP の形式でも指定できる。
+     * それ以外は ICU の形式（例：yyyy/MM/dd HH:mm）で指定する。
+     *
+     * @param ChronosDate|DateTimeInterface|string|int|null $date 日付
+     * @param array|string|int|null $format フォーマット（初期値 : null）※ 省略した場合はロケールの標準の形式
+     * @param string|false $invalid 日付として解析できない場合に返す値（初期値 : false）
+     * @param DateTimeZone|string|null $timezone タイムゾーン（初期値 : null）
+     * @return string|int|false 変換後の文字列。日付が空の場合は空文字
      * @checked
      * @noTodo
      * @unitTest
@@ -338,11 +344,13 @@ class BcTimeHelper extends TimeHelper
 
     /**
      * 指定した日数が経過しているか確認する
-     * 経過していない場合はtrueを返す
-     * 日付が確認できなかった場合もtrueを返す
+     *
+     * 経過している場合は true、経過していない場合は false を返す
+     * 日付が確認できなかった場合は true を返す
      *
      * @param string $date 日付
      * @param int $days 経過日数
+     * @param int|null $now 比較する日時のタイムスタンプ（初期値 : null）※ 省略した場合は現在の日時
      * @return boolean 経過有無
      * @checked
      * @noTodo
@@ -368,12 +376,13 @@ class BcTimeHelper extends TimeHelper
 
     /**
      * 日本の曜日名を1文字 + $suffixの形式で取得する
+     *
      * - 引数により、指定しない場合は本日の曜日
      * - 文字列で、strtotime関数で解析可能な場合は解析された日付の曜日
      *
-     * @param string $dataStr (null|string) 日付文字列 "+1 day" / "yyyy/MM/DD"など
-     * @param string $suffix 接尾語(曜日 など)
-     * @return string 曜日 | 空白
+     * @param string|null $dateStr 日付文字列 "+1 day" / "yyyy/MM/DD"など（初期値 : null）
+     * @param string $suffix 接尾語(曜日 など)（初期値 : ''）
+     * @return string 曜日。日付として解析できない場合は空文字
      * @checked
      * @noTodo
      * @unitTest
