@@ -628,8 +628,10 @@ class BcFileUploader
     public function deleteFileWhileChecking($setting, $file, $newEntity, $oldEntity, $force = false)
     {
         if ((!empty($file['delete']) || $force) && !empty($oldEntity->{$setting['name']})) {
-            // レコードの削除時、他のレコードが同じファイルを使っている場合は、ファイルを残す
-            if ($force && !empty($setting['shared']) && $this->isUsedByOthers($setting, $oldEntity)) {
+            // 他のレコードが同じファイルを使っている場合は、ファイルを残す
+            if (!empty($setting['shared']) && $this->isUsedByOthers($setting, $oldEntity)) {
+                // レコードの削除時は値もそのまま残し、画像だけの削除時は値を空にする
+                if (!$force) $newEntity->{$setting['name']} = '';
                 return $newEntity;
             }
             $file = $oldEntity->{$setting['name']};
@@ -665,6 +667,38 @@ class BcFileUploader
             ])
             ->all()
             ->isEmpty();
+    }
+
+    /**
+     * 共有しているファイルの変更を、同じファイルを使う参照側のレコードに反映する
+     *
+     * フィールドの設定 `shared` には、参照元の ID を持つカラム名を配列で指定する（例: エイリアスの alias_id）
+     * 参照元でファイルを差し替え・削除したとき、変更前と同じファイルを使う参照側のレコードの値を変更後の値にそろえ、
+     * 使うレコードがなくなった変更前のファイルを削除する
+     *
+     * @param EntityInterface $oldEntity 変更前のエンティティ
+     * @param EntityInterface $newEntity 変更後のエンティティ
+     * @return void
+     * @checked
+     * @noTodo
+     * @unitTest
+     */
+    public function syncSharedFiles(EntityInterface $oldEntity, EntityInterface $newEntity): void
+    {
+        foreach($this->settings['fields'] as $setting) {
+            if (empty($setting['shared'])) continue;
+            $name = $setting['name'];
+            $oldValue = $oldEntity->{$name};
+            $newValue = $newEntity->{$name} ?? '';
+            if (!$oldValue || !is_string($newValue) || $oldValue === $newValue) continue;
+            $this->table->updateAll([$name => $newValue], [
+                $name => $oldValue,
+                'OR' => array_fill_keys((array)$setting['shared'], $newEntity->id)
+            ]);
+            if (!$this->isUsedByOthers($setting, $oldEntity)) {
+                $this->deleteFile($setting, $oldValue);
+            }
+        }
     }
 
     /**
@@ -1322,7 +1356,10 @@ class BcFileUploader
     public function deleteExistingFile(string $name, array $file, EntityInterface $entity, bool $force = false)
     {
         if ((!empty($file['tmp_name']) || $force) && $entity->{$name}) {
-            $this->deleteFile($this->settings['fields'][$name], $entity->{$name});
+            $setting = $this->settings['fields'][$name];
+            // 他のレコードが同じファイルを使っている場合は、ファイルを残す
+            if (!empty($setting['shared']) && $this->isUsedByOthers($setting, $entity)) return;
+            $this->deleteFile($setting, $entity->{$name});
         }
     }
 

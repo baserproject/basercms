@@ -69,8 +69,9 @@ class ContentsTable extends AppTable
                     'namefield' => 'id',
                     'nameadd' => true,
                     'nameformat' => '%08d',
-                    // エイリアスは元のコンテンツと同じファイルを使う
-                    'shared' => true,
+                    // エイリアスと連携サイトのコンテンツは、元のコンテンツと同じファイルを使う
+                    // 元のコンテンツの ID を持つカラムを指定する
+                    'shared' => ['alias_id', 'main_site_content_id'],
                     'imagecopy' => [
                         'thumb' => ['suffix' => '_thumb', 'width' => '300', 'height' => '300'],
                         'medium' => ['suffix' => '_midium', 'width' => '800', 'height' => '800']

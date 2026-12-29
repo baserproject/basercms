@@ -309,6 +309,69 @@ class ContentsServiceTest extends BcTestCase
     }
 
     /**
+     * エイリアスと元のコンテンツが同じアイキャッチ画像を使っている場合の、画像の差し替え・削除
+     *
+     * @param int $targetId 編集するコンテンツの ID（100: 元のコンテンツ、101: エイリアス）
+     * @param string|null $ext 差し替える画像の拡張子（null の場合は画像の削除）
+     * @param array $expected コンテンツの ID ごとの保存後の画像
+     * @param bool $remains 変更前の画像ファイルが残るかどうか
+     * @return void
+     * @dataProvider updateWithSharedEyecatchDataProvider
+     */
+    public function testUpdateWithSharedEyecatch(int $targetId, ?string $ext, array $expected, bool $remains): void
+    {
+        $common = ['plugin' => 'BaserCore', 'type' => 'Page', 'site_id' => 1, 'eyecatch' => '00000100_eyecatch.png'];
+        ContentFactory::make(['id' => 100, 'name' => 'origin', 'title' => 'origin', 'url' => '/origin', 'alias_id' => null, 'main_site_content_id' => null, 'lft' => 1, 'rght' => 2] + $common)->persist();
+        ContentFactory::make(['id' => 101, 'name' => 'alias', 'title' => 'alias', 'url' => '/alias', 'alias_id' => 100, 'main_site_content_id' => null, 'lft' => 3, 'rght' => 4] + $common)->persist();
+        // 連携サイトのフォルダのように、alias_id を持たずに元の画像を使うコンテンツ
+        ContentFactory::make(['id' => 102, 'name' => 'related', 'title' => 'related', 'url' => '/related', 'alias_id' => null, 'main_site_content_id' => 100, 'lft' => 5, 'rght' => 6] + $common)->persist();
+        // 別の画像を登録しているエイリアス
+        ContentFactory::make(['id' => 103, 'name' => 'other', 'title' => 'other', 'url' => '/other', 'alias_id' => 100, 'main_site_content_id' => null, 'lft' => 7, 'rght' => 8, 'eyecatch' => '00000103_eyecatch.png'] + $common)->persist();
+
+        $contents = $this->ContentsService->Contents;
+        $contents->disableUpdatingSystemData();
+        $contents->updatingRelated = false;
+        $savePath = $contents->getSaveDir();
+        foreach(['', '_thumb', '_midium'] as $suffix) touch($savePath . '00000100_eyecatch' . $suffix . '.png');
+
+        $data = ['id' => $targetId, 'name' => ($targetId === 100)? 'origin' : 'alias', 'title' => 'edited'];
+        if ($ext) {
+            $tmp = tempnam(sys_get_temp_dir(), 'eyecatch');
+            $image = imagecreatetruecolor(10, 10);
+            ($ext === 'png')? imagepng($image, $tmp) : imagejpeg($image, $tmp);
+            $data['eyecatch'] = new \Laminas\Diactoros\UploadedFile($tmp, filesize($tmp), UPLOAD_ERR_OK, 'new.' . $ext, 'image/' . (($ext === 'png')? 'png' : 'jpeg'));
+        } else {
+            $data['eyecatch_delete'] = 1;
+        }
+
+        try {
+            $this->ContentsService->update($this->ContentsService->get($targetId), $data);
+            foreach($expected as $id => $eyecatch) {
+                $this->assertEquals($eyecatch, $contents->get($id)->eyecatch);
+                if ($eyecatch && $id !== 103) $this->assertFileExists($savePath . $eyecatch);
+            }
+            foreach(['', '_thumb', '_midium'] as $suffix) {
+                $this->assertSame($remains, file_exists($savePath . '00000100_eyecatch' . $suffix . '.png'));
+            }
+        } finally {
+            foreach(glob($savePath . '0000010[01]_eyecatch*') as $file) @unlink($file);
+        }
+    }
+
+    public static function updateWithSharedEyecatchDataProvider(): array
+    {
+        $old = '00000100_eyecatch.png';
+        $other = '00000103_eyecatch.png';
+        return [
+            '元のコンテンツで同じ拡張子の画像に差し替え' => [100, 'png', [100 => $old, 101 => $old, 102 => $old, 103 => $other], true],
+            '元のコンテンツで違う拡張子の画像に差し替え' => [100, 'jpg', [100 => '00000100_eyecatch.jpg', 101 => '00000100_eyecatch.jpg', 102 => '00000100_eyecatch.jpg', 103 => $other], false],
+            '元のコンテンツで画像を削除' => [100, null, [100 => '', 101 => '', 102 => '', 103 => $other], false],
+            'エイリアスで画像を差し替え' => [101, 'png', [100 => $old, 101 => '00000101_eyecatch.png', 102 => $old, 103 => $other], true],
+            'エイリアスで画像を削除' => [101, null, [100 => $old, 101 => '', 102 => $old, 103 => $other], true],
+        ];
+    }
+
+    /**
      * testHardDelete
      *
      * @return void
