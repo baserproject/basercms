@@ -78,8 +78,8 @@ use BaserCore\Annotation\Doc;
  * @method string getWidgetArea(?int $no = null, array $options = [])
  *
  * ### BlogHelper
- * @method void blogPosts(string|array $contentsName = [], int $num = 5, array $options = [])
- * @method \Cake\ORM\Query getBlogPosts(string|array $contentsName = [], int $num = 5, array $options = [])
+ * @method void blogPosts(string|int|array $contentsName = [], int $num = 5, array $options = [])
+ * @method \Cake\ORM\Query getBlogPosts(string|int|array $contentsName = [], int $num = 5, array $options = [])
  * @method bool isBlogCategory()
  * @method bool isBlogTag()
  * @method bool isBlogDate()
@@ -2909,19 +2909,22 @@ class BcBaserHelper extends Helper
     /**
      * JavaScript に変数を引き渡す
      *
-     * ※ 現在は $value が HtmlHelper::scriptBlock() のオプションとして扱われ、変数として引き渡されない。
-     * 変数を引き渡す場合は、BcHtmlHelper::setScript() を利用する。
+     * 《利用例》
+     * $this->BcBaser->setScript('siteInfo', ['name' => 'サイト名'])
      *
      * @param string $variable 変数名（グローバル変数）
-     * @param array $value 値（連想配列）
-     * @return string|null script タグ
+     * @param mixed $value 値（JSON に変換して出力する）
+     * @param array $options オプション（初期値 : []）
+     *  - `block` : 追加先のビューブロック。true で script ブロック、false の場合は文字列で返す（初期値 : true）
+     *  - `declaration` : var 宣言を行うかどうか（初期値 : true）
+     * @return string script タグ。ビューブロックに追加した場合は空文字
      * @checked
      * @noTodo
-     * @unitTest ラッパーメソッドのためユニットテスト不要
+     * @unitTest
      */
-    public function setScript($variable, $value)
+    public function setScript($variable, $value, $options = [])
     {
-        return $this->BcHtml->scriptBlock($variable, $value);
+        return $this->BcHtml->setScript($variable, $value, $options);
     }
 
     /**

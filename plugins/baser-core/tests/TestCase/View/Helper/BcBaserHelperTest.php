@@ -440,6 +440,26 @@ class BcBaserHelperTest extends BcTestCase
     }
 
     /**
+     * Test setScript
+     *
+     * @return void
+     */
+    public function testSetScript()
+    {
+        // 初期値では script ブロックに追加し、空文字を返す
+        $this->assertSame('', $this->BcBaser->setScript('siteInfo', ['name' => '日本語', 'id' => 1]));
+        $this->assertSame(
+            '<script>var siteInfo = {"name":"日本語","id":1};</script>',
+            $this->BcBaser->getView()->fetch('script')
+        );
+        // block に false を指定した場合は文字列で返す
+        $this->assertSame(
+            '<script>var test = "<\/script>";</script>',
+            $this->BcBaser->setScript('test', '</script>', ['block' => false])
+        );
+    }
+
+    /**
      * Test i18nScript
      *
      * @return void

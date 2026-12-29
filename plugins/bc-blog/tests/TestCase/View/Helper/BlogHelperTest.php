@@ -1428,6 +1428,38 @@ class BlogHelperTest extends BcTestCase
         //$contentsNameを間違った場合、
         $rs = $this->Blog->getPosts(['news5'])->toArray();
         $this->assertCount(0, $rs);
+
+        // ブログコンテンツIDを指定した場合
+        $ids = fn($query) => array_values(array_unique(array_column($query->toArray(), 'blog_content_id')));
+        $this->assertEquals([7], $ids($this->Blog->getPosts(7, 100)));
+        // ブログコンテンツIDを複数指定した場合
+        $this->assertEqualsCanonicalizing([6, 7], $ids($this->Blog->getPosts([6, 7], 100)));
+        // ブログコンテンツIDとカテゴリを指定した場合
+        BlogCategoryFactory::make(['id' => 100, 'blog_content_id' => 7, 'name' => 'category-7', 'lft' => 3, 'rght' => 4])->persist();
+        BlogPostFactory::make(['id' => 100, 'blog_content_id' => 7, 'blog_category_id' => 100, 'title' => 'カテゴリの記事', 'status' => 1])->persist();
+        $this->assertEquals([100], array_column($this->Blog->getPosts([6, 7], 100, ['category' => 'category-7'])->toArray(), 'id'));
+        $this->assertEquals([100], array_column($this->Blog->getPosts(7, 100, ['category' => 'category-7'])->toArray(), 'id'));
+        // 存在しないブログコンテンツIDを指定した場合
+        $this->assertCount(0, $this->Blog->getPosts(999)->toArray());
+    }
+
+    /**
+     * ブログコンテンツIDを指定してブログ記事を出力する
+     */
+    public function testPostsWithBlogContentId()
+    {
+        $this->truncateTable('contents');
+        $this->truncateTable('blog_contents');
+        $this->truncateTable('blog_posts');
+        $this->loadFixtureScenario(MultiSiteBlogPostScenario::class);
+
+        $result = $this->Blog->posts(7, 5, ['return' => true]);
+        $this->assertTextContains('スマホサイトリリース', $result);
+        $this->assertTextNotContains('プレスリリース', $result);
+
+        // 存在しない場合
+        $result = $this->Blog->posts(999, 5, ['return' => true]);
+        $this->assertTextNotContains('プレスリリース', $result);
     }
 
     /**

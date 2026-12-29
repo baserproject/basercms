@@ -438,6 +438,13 @@ class CustomContentHelperTest extends BcTestCase
         //戻り値を確認
         $this->assertFalse($rs);
 
+        //続けて別のテーブルを指定した場合、
+        $this->assertFalse($this->CustomContentHelper->getLink(2, 'recruit_category'));
+        CustomLinkFactory::make(['id' => 3, 'custom_table_id' => 2, 'custom_field_id' => 1, 'name' => 'recruit_category', 'title' => '別テーブルの分類'])->persist();
+        $this->CustomContentHelper->clearCacheLinks();
+        $this->assertEquals('求人分類', $this->CustomContentHelper->getLink(1, 'recruit_category')->title);
+        $this->assertEquals('別テーブルの分類', $this->CustomContentHelper->getLink(2, 'recruit_category')->title);
+
         //不要なテーブルを削除
         $dataBaseService->dropTable('custom_entry_1_contact');
     }
@@ -637,7 +644,7 @@ class CustomContentHelperTest extends BcTestCase
         //getLink()メソッドを使ってcacheLinksをセット
         $this->CustomContentHelper->getLink(1, 'recruit_category');
         //関連リンクのエンティティキャッシュがあるか確認すること
-        $this->assertCount(2, $this->getPrivateProperty($this->CustomContentHelper, 'cacheLinks'));
+        $this->assertCount(2, $this->getPrivateProperty($this->CustomContentHelper, 'cacheLinks')[1]);
 
         //関連リンクのエンティティキャッシュを削除するメソッドをコール
         $this->CustomContentHelper->clearCacheLinks();
@@ -727,6 +734,13 @@ class CustomContentHelperTest extends BcTestCase
             '<a href="/test/archives/category/1">Webエンジニア・Webプログラマー</a>'
         ], $result);
 
+        // コンテンツがフォルダの配下にある場合
+        $contents = $this->getTableLocator()->get('BaserCore.Contents');
+        $contents->updateAll(['url' => '/company/test/'], ['id' => 100]);
+        $result = $this->CustomContentHelper->getFieldItemList(100, 'category');
+        $this->assertEquals(['<a href="/company/test/archives/category/1">Webエンジニア・Webプログラマー</a>'], $result);
+        $contents->updateAll(['url' => '/test/'], ['id' => 100]);
+
         // 存在するフィールド（リンクなし）
         $result = $this->CustomContentHelper->getFieldItemList(100, 'category', ['link' => false]);
         $this->assertEquals([
@@ -782,9 +796,23 @@ class CustomContentHelperTest extends BcTestCase
         // 存在する場合
         $result = $this->CustomContentHelper->getYearList(100);
         $this->assertEquals([
-            '<a href="/recruit_categories/year/2023">2023</a>',
-            '<a href="/recruit_categories/year/2025">2025</a>'
+            '<a href="/test/year/2023">2023</a>',
+            '<a href="/test/year/2025">2025</a>'
         ], $result);
+
+        // 公開日が未設定のエントリーは対象外
+        $entries = $this->getTableLocator()->get('BcCustomContent.CustomEntries');
+        $entries->setup(1);
+        $entries->updateAll(['published' => null], ['id' => 1]);
+        $this->assertEquals(['<a href="/test/year/2025">2025</a>'], $this->CustomContentHelper->getYearList(100));
+
+        // エントリーが存在しない場合
+        $entries->deleteAll([]);
+        $this->assertSame([], $this->CustomContentHelper->getYearList(100));
+
+        // カスタムテーブルが紐付けられていない場合
+        $this->getTableLocator()->get('BcCustomContent.CustomContents')->updateAll(['custom_table_id' => null], ['id' => 1]);
+        $this->assertSame([], $this->CustomContentHelper->getYearList(100));
 
         // 存在しないコンテンツIDを指定した場合
         $result = $this->CustomContentHelper->getYearList(999);

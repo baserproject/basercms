@@ -281,7 +281,7 @@ class CustomContentHelper extends CustomContentAppHelper
     /**
      * フィールド名を指定して、関連リンク（テーブルに設定されたフィールドの情報）のエンティティを取得する
      *
-     * 最初に取得したテーブルの内容を保持するため、別のテーブルを扱う場合は、先に clearCacheLinks() を呼び出す。
+     * 取得した内容はテーブルごとに保持する。フィールドの設定を変更した後に取得し直す場合は、先に clearCacheLinks() を呼び出す。
      *
      * @param int $tableId カスタムテーブルID
      * @param string $fieldName フィールド名
@@ -292,15 +292,12 @@ class CustomContentHelper extends CustomContentAppHelper
      */
     public function getLink(int $tableId, string $fieldName)
     {
-        if (!$this->cacheLinks) {
+        if (!isset($this->cacheLinks[$tableId])) {
             $links = $this->getLinks($tableId, false)->toArray();
             $arrayLinks = array_combine(Hash::extract($links, '{n}.name'), array_values($links));
-            $this->cacheLinks = $arrayLinks;
+            $this->cacheLinks[$tableId] = $arrayLinks;
         }
-        if (isset($this->cacheLinks[$fieldName])) {
-            return $this->cacheLinks[$fieldName];
-        }
-        return false;
+        return $this->cacheLinks[$tableId][$fieldName] ?? false;
     }
 
     /**
@@ -485,7 +482,7 @@ class CustomContentHelper extends CustomContentAppHelper
         if ($options['link'] == true) {
             $linkValues = [];
             foreach ($values as $key => $value) {
-                $linkValues[] = $this->BcBaser->getLink($value, '/' . $customContent->content->name . '/archives/' . $fieldName . '/' . $targets[$key]);
+                $linkValues[] = $this->BcBaser->getLink($value, $customContent->content->url . 'archives/' . $fieldName . '/' . $targets[$key]);
             }
             return $linkValues;
         }
@@ -496,16 +493,19 @@ class CustomContentHelper extends CustomContentAppHelper
     /**
      * カスタムエントリーが存在する年のリストを取得する
      *
-     * 各年は、年別アーカイブページへのリンクタグとして取得する。
+     * 各年は、年別アーカイブページへのリンクタグとして取得する。公開日が未設定のエントリーは対象外とする。
      *
      * @param int $contentId コンテンツID（カスタムコンテンツIDではなく、コンテンツ管理上のID）
-     * @return array 年別アーカイブページへのリンクタグのリスト
+     * @return array 年別アーカイブページへのリンクタグのリスト。エントリーが存在しない場合は空の配列
+     * @checked
+     * @noTodo
+     * @unitTest
      */
     public function getYearList(Int $contentId)
     {
         $contentTable = TableRegistry::getTableLocator()->get('BaserCore.Contents');
         $content = $contentTable->find()
-            ->select(['entity_id'])
+            ->select(['entity_id', 'url'])
             ->where(['id' => $contentId])
             ->first();
         if (!$content) return [];
@@ -518,25 +518,23 @@ class CustomContentHelper extends CustomContentAppHelper
             ->where(['id' => $entityId])
             ->first();
 
+        if (!$customTable?->custom_table_id) return [];
+
         // カスタムテーブルのIDを取得
         $targetEntries = TableRegistry::getTableLocator()->get('BcCustomContent.CustomEntries');
         $targetEntries->setup($customTable->custom_table_id);
-        // カスタムテーブルの情報を取得
-        $tables = TableRegistry::getTableLocator()->get('BcCustomContent.CustomTables');
-        // カスタムテーブルのIDを指定して、テーブル情報を取得
-        $targetTable = $tables->find()
-            ->where(['id' => $targetEntries->tableId])
-            ->first();
 
         $query = $targetEntries->find();
         $records = $query
             ->select(['year' => $query->func()->extract('YEAR', 'published')])
+            ->where(['published IS NOT' => null])
             ->distinct(['year'])
             ->all()
             ->toArray();
 
+        $years = [];
         foreach ($records as $record) {
-            $years[] = $this->BcBaser->getLink($record->year, '/' . $targetTable->name . '/year/' . $record->year);
+            $years[] = $this->BcBaser->getLink($record->year, $content->url . 'year/' . $record->year);
         }
         return $years;
     }

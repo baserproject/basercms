@@ -1751,7 +1751,7 @@ class BlogHelper extends Helper
      *                                    コンテンツテンプレート名を指定する（必須）
      * $this->BcBaser->blogPosts(null, 3, ['contentsTemplate' => 'news'])
      *
-     * @param string|array|null $contentsName 管理システムで指定したコンテンツ名（初期値 : []）２階層目以降はURLで指定
+     * @param string|int|array|null $contentsName 管理システムで指定したコンテンツ名、またはブログコンテンツID（初期値 : []）２階層目以降はURLで指定。配列の場合、コンテンツ名とIDの混在は不可
      * @param int $num 記事件数（初期値 : 5）
      * @param array $options オプション（初期値 : []）
      *  - `category` : カテゴリ名（スラッグ）で絞り込む（初期値 : null）
@@ -1797,6 +1797,17 @@ class BlogHelper extends Helper
 
         /** @var BlogContentsService $BlogContent */
         $blogContentsService = $this->getService(BlogContentsServiceInterface::class);
+        $blogContent = null;
+        if (!empty($options['contentUrl'])) {
+            $blogContent = $blogContentsService->findByUrl($options['contentUrl'][0]);
+        } elseif (!empty($options['contentId'])) {
+            // contentId は、ブログコンテンツID（BlogContents.id）
+            $blogContent = $blogContentsService->BlogContents->find()
+                ->where(['BlogContents.id' => $options['contentId'][0]])
+                ->contain('Contents')
+                ->first();
+            $options['contentUrl'] = [$blogContent->content->url ?? ''];
+        }
         $template = $blogContentsService->getContentsTemplateRelativePath($options);
 
         if (is_array($options['data'])) {
@@ -1810,11 +1821,6 @@ class BlogHelper extends Helper
             $currentBlogContentId = $this->currentBlogContent->id;
         }
 
-        if(!empty($options['contentUrl'])) {
-            $blogContent = $blogContentsService->findByUrl($options['contentUrl'][0]);
-        } elseif(!empty($options['contentId'])) {
-            $blogContent = $blogContentsService->findByContentId($options['contentId'][0]);
-        }
         if (isset($blogContent->id)) {
             $this->setContent($blogContent->id, $blogContent->content->id);
         }
@@ -1837,7 +1843,7 @@ class BlogHelper extends Helper
      *
      * テンプレートでは、$this->BcBaser->getBlogPosts() で呼び出す。
      *
-     * @param string|array $contentsName ブログのコンテンツ名（初期値 : []）２階層目以降はURLで指定
+     * @param string|int|array $contentsName ブログのコンテンツ名、またはブログコンテンツID（初期値 : []）２階層目以降はURLで指定。配列で複数指定できる（コンテンツ名とIDの混在は不可）
      * @param int $num 記事件数（初期値 : 5）
      * @param array $options オプション（初期値 : []）
      *  ※ contentsTemplate / template / data / return 以外は、BlogHelper::posts() に準ずる
@@ -1859,16 +1865,19 @@ class BlogHelper extends Helper
         }
 
         $options = $this->parseContentName($contentsName, $options);
+        if ($options['contentId'] && !$options['contentUrl']) {
+            $options['blog_content_id'] = $options['contentId'];
+        }
         return $this->getService(BlogPostsServiceInterface::class)->getIndex($options);
     }
 
     /**
      * コンテンツ名を解析して検索条件を設定する
      *
-     * @param mixed $contentsName ブログのコンテンツ名（２階層目以降はURL）、またはコンテンツID。配列で複数指定できる
+     * @param mixed $contentsName ブログのコンテンツ名（２階層目以降はURL）、またはブログコンテンツID。配列で複数指定できる
      * @param array $options 検索条件のベースとなるオプション
      *  - `contentUrl` : コンテンツのURLの配列（初期値 : []）
-     *  - `contentId` : コンテンツIDの配列（初期値 : []）
+     *  - `contentId` : ブログコンテンツIDの配列（初期値 : []）
      *  - `autoSetCurrentBlog` : ブログを指定していない場合、現在のブログを対象にするかどうか（初期値 : true）
      * @return array `contentUrl` と `contentId` を設定したオプション
      * @checked
