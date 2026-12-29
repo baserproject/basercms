@@ -7,6 +7,7 @@ use BaserCore\Controller\Admin\BcAdminAppController;
 use BaserCore\Service\UserGroupsServiceInterface;
 use BaserCore\Utility\BcContainerTrait;
 use BcMcp\Mcp\McpRequestHandler;
+use BcMcp\Mcp\McpToolRegistry;
 use BcMcp\Mcp\NegotiationLogger;
 use Cake\Core\Configure;
 use Cake\Routing\Router;
@@ -65,7 +66,7 @@ class McpServerManagerController extends BcAdminAppController
      * tools/list を実行して取得する。テンプレートへの手書きをやめる事で、
      * ツールを追加すれば表示にも反映される。
      *
-     * @return array ツールの配列（name / description を含む）
+     * @return array ツールの配列（name / description / server を含む）。server は提供元のプラグイン名
      */
     public function getRegisteredTools(): array
     {
@@ -94,7 +95,11 @@ class McpServerManagerController extends BcAdminAppController
         $response = (new McpRequestHandler())->handle($request);
         $decoded = json_decode((string)$response->getBody(), true);
 
-        return $decoded['result']['tools'] ?? [];
+        $registry = new McpToolRegistry();
+        return array_map(
+            fn($tool) => $tool + ['server' => (string)$registry->getServerName($tool['name'])],
+            $decoded['result']['tools'] ?? []
+        );
     }
 
     /**
