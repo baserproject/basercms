@@ -151,8 +151,10 @@ class BcMcpPlugin extends BcPlugin
                 // 常駐プロセスを廃止したため、起動・停止・再起動・設定のルートは持たない
                 $routes->get('/mcp-server-manager', ['controller' => 'McpServerManager', 'action' => 'index']);
 
-                // MCP の会話で使う画像の受け付け
+                // MCP の会話で使う画像とファイルの受け付け
                 $routes->connect('/image_uploads/{token}', ['controller' => 'ImageUploads', 'action' => 'edit'])
+                    ->setMethods(['GET', 'POST'])->setPass(['token']);
+                $routes->connect('/file_uploads/{token}', ['controller' => 'FileUploads', 'action' => 'edit'])
                     ->setMethods(['GET', 'POST'])->setPass(['token']);
             });
         });
