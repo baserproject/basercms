@@ -96,6 +96,7 @@ class McpServerTest extends BcTestCase
         $this->assertContains('deleteContentFolder', $names);
         // BaserCore
         $this->assertContains('serverInfo', $names);
+        $this->assertContains('getOperationLogs', $names);
         $this->assertContains('getSiteConfigs', $names);
         $this->assertContains('editSiteConfigs', $names);
         $this->assertContains('getSites', $names);
@@ -270,7 +271,7 @@ class McpServerTest extends BcTestCase
     {
         $response = $this->listTools();
 
-        $this->assertCount(102, $response['result']['tools']);
+        $this->assertCount(103, $response['result']['tools']);
     }
 
     /**
@@ -283,7 +284,7 @@ class McpServerTest extends BcTestCase
         Configure::write('BcMcp.allowUserManagement', true);
         try {
             $names = array_column($this->listTools()['result']['tools'], 'name');
-            $this->assertCount(104, $names);
+            $this->assertCount(105, $names);
             foreach(['getUsers', 'getUser', 'getUserGroups', 'addUser', 'editUser'] as $name) {
                 $this->assertContains($name, $names);
             }

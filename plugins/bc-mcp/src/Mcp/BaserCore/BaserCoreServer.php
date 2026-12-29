@@ -32,6 +32,7 @@ class BaserCoreServer
             ImageUploadsTool::class,
             PreviewsTool::class,
             ServerInfoTool::class,
+            OperationLogsTool::class,
             SiteConfigsTool::class,
             SitesTool::class,
         ];
