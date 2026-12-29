@@ -33,8 +33,13 @@ use BcBlog\Test\Factory\BlogTagFactory;
 use BcBlog\Test\Scenario\BlogContentScenario;
 use BcBlog\Test\Scenario\MultiSiteBlogPostScenario;
 use BcBlog\Test\Scenario\MultiSiteBlogScenario;
+use Cake\Routing\Router;
+use Cake\Core\Configure;
+use Cake\ORM\TableRegistry;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
 use Cake\Datasource\Paging\NumericPaginator;
+use Cake\Http\Exception\ForbiddenException;
+use Cake\Http\Exception\NotFoundException;
 
 /**
  * BlogFrontServiceTest
@@ -226,6 +231,24 @@ class BlogFrontServiceTest extends BcTestCase
 
         $this->BlogFrontService->setupPreviewForIndex($controller);
         $this->assertEquals('Blog/default-2/index', $controller->viewBuilder()->getTemplate());
+
+        // リンクから開いた場合（POSTデータなし）は、保存されている内容を表示する
+        $contents = TableRegistry::getTableLocator()->get('BaserCore.Contents');
+        $contents->updateAll(['publish_begin' => null, 'publish_end' => null], ['id' => 1]);
+        $this->BlogFrontService->BlogContentsService->clearGetCache();
+        $linkController = new ContentFoldersController($this->getRequest('/test')->withParam('entityId', 1));
+        $this->BlogFrontService->setupPreviewForIndex($linkController);
+        $this->assertEquals('Blog/default/index', $linkController->viewBuilder()->getTemplate());
+
+        // 公開していない場合は、編集画面を使えなければ表示しない
+        $request = $this->getRequest('/test');
+        $contents->updateAll(['status' => false], ['id' => 1]);
+        $this->BlogFrontService->BlogContentsService->clearGetCache();
+        try {
+            $this->BlogFrontService->setupPreviewForIndex(new ContentFoldersController($request->withParam('entityId', 1)));
+            $this->fail('公開していないブログが表示されました。');
+        } catch (ForbiddenException) {
+        }
 
         $vars = $controller->viewBuilder()->getVars();
         $this->assertArrayHasKey('blogContent', $vars);
@@ -729,6 +752,33 @@ class BlogFrontServiceTest extends BcTestCase
 
         $this->assertEquals('/test', $vars['blogContent']->content->url);
         $this->assertEquals('content title', $vars['blogContent']->content->title);
+
+        // リンクから開いた場合（POSTデータなし）は、保存されている内容を表示する
+        $this->BlogFrontService->BlogPostsService->BlogPosts->updateAll(['status' => false, 'detail' => '本文', 'detail_draft' => '草稿'], ['id' => 1]);
+        foreach(['publish' => '本文', 'draft' => '草稿'] as $preview => $detail) {
+            $request = $this->getRequest('/test')->withParam('pass', [1])->withQueryParams(['preview' => $preview]);
+            $request->getSession()->write(Configure::read('BcPrefixAuth.Admin.sessionKey'), $this->getUser(1));
+            Router::setRequest($request);
+            $controller = new BcFrontAppController($request);
+            $controller->viewBuilder()->setVar('crumbs', []);
+            $this->BlogFrontService->setupPreviewForArchives($controller);
+            $post = $controller->viewBuilder()->getVar('post');
+            $this->assertEquals(['blog post title', $detail], [$post->title, $post->detail]);
+        }
+
+        // 草稿は、編集画面を使えない場合は表示しない
+        $request->getSession()->delete(Configure::read('BcPrefixAuth.Admin.sessionKey'));
+        try {
+            $this->BlogFrontService->setupPreviewForArchives($controller);
+            $this->fail('草稿が表示されました。');
+        } catch (ForbiddenException) {
+        }
+
+        // 存在しない記事
+        $controller = new BcFrontAppController($this->getRequest('/test')->withParam('pass', [99]));
+        $controller->viewBuilder()->setVar('crumbs', []);
+        $this->expectException(NotFoundException::class);
+        $this->BlogFrontService->setupPreviewForArchives($controller);
     }
 
     /**

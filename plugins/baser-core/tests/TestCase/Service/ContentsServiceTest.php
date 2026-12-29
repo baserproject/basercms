@@ -271,6 +271,44 @@ class ContentsServiceTest extends BcTestCase
     }
 
     /**
+     * エイリアスと元のコンテンツが同じアイキャッチ画像を使っている場合の削除
+     *
+     * @return void
+     */
+    public function testDeleteWithSharedEyecatch(): void
+    {
+        $common = ['type' => 'Page', 'eyecatch' => '00000100_eyecatch.png'];
+        ContentFactory::make(['id' => 100, 'alias_id' => null, 'lft' => 1, 'rght' => 2] + $common)->persist();
+        ContentFactory::make(['id' => 101, 'alias_id' => 100, 'lft' => 3, 'rght' => 4] + $common)->persist();
+        ContentFactory::make(['id' => 102, 'alias_id' => 100, 'lft' => 5, 'rght' => 6] + $common)->persist();
+        $savePath = $this->ContentsService->Contents->getSaveDir();
+        $files = [
+            $savePath . '00000100_eyecatch.png',
+            $savePath . '00000100_eyecatch_thumb.png',
+            $savePath . '00000100_eyecatch_midium.png'
+        ];
+        array_map('touch', $files);
+
+        try {
+            // エイリアスを削除しても、元のコンテンツの画像は残る
+            $this->assertTrue($this->ContentsService->delete(101));
+            foreach($files as $file) $this->assertFileExists($file);
+
+            // 元のコンテンツをゴミ箱に入れると残りのエイリアスも削除されるが、ゴミ箱から戻せるよう画像は残る
+            $this->assertTrue($this->ContentsService->delete(100));
+            $this->assertFalse($this->ContentsService->Contents->exists(['id' => 102]));
+            $this->assertEquals('00000100_eyecatch.png', $this->ContentsService->getTrash(100)->eyecatch);
+            foreach($files as $file) $this->assertFileExists($file);
+
+            // 画像を使うコンテンツがなくなると、画像も削除される
+            $this->assertTrue($this->ContentsService->hardDelete(100));
+            foreach($files as $file) $this->assertFileDoesNotExist($file);
+        } finally {
+            foreach($files as $file) @unlink($file);
+        }
+    }
+
+    /**
      * testHardDelete
      *
      * @return void

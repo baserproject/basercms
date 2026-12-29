@@ -21,6 +21,32 @@ class ImageUploadsController extends BcAdminAppController
 {
 
     /**
+     * 画面で使う呼び名と、選べる形式
+     *
+     * @param \BcMcp\Service\TemporaryImageService $service
+     * @return array
+     */
+    protected function getLabels(TemporaryImageService $service): array
+    {
+        return [
+            'label' => '画像',
+            'unit' => '枚',
+            'extensions' => ['jpg', 'jpeg', 'png', 'gif'],
+            'formats' => 'JPEG・PNG・GIF',
+        ];
+    }
+
+    /**
+     * 一時保管のサービスを作る
+     *
+     * @return \BcMcp\Service\TemporaryImageService
+     */
+    protected function createService(): TemporaryImageService
+    {
+        return new TemporaryImageService();
+    }
+
+    /**
      * 画像を受け付ける
      *
      * 画面の JavaScript は画像を1枚ずつ送り、JSON で結果を受け取る。
@@ -32,7 +58,9 @@ class ImageUploadsController extends BcAdminAppController
     public function edit(string $token): ?Response
     {
         $this->getRequest()->allowMethod(['get', 'post']);
-        $service = new TemporaryImageService();
+        $service = $this->createService();
+        $this->viewBuilder()->setTemplatePath('Admin/ImageUploads');
+        $this->set($this->getLabels($service));
         $userId = BcUtil::loginUser()?->id;
         $isJson = $this->getRequest()->is('json');
 
@@ -66,7 +94,7 @@ class ImageUploadsController extends BcAdminAppController
             'images' => $service->find($token, $userId)['images'],
             'maxSize' => $service->getMaxSize(),
             'maxSizeLabel' => $service->getMaxSizeLabel(),
-            'maxImages' => TemporaryImageService::MAX_IMAGES_PER_LINK,
+            'maxImages' => $service::MAX_IMAGES_PER_LINK,
         ]);
         return null;
     }

@@ -25,6 +25,7 @@ use BcBlog\Test\Factory\BlogPostFactory;
 use BcBlog\Test\Scenario\BlogContentScenario;
 use BcBlog\Test\Scenario\BlogPostsAdminServiceScenario;
 use Cake\ORM\TableRegistry;
+use Cake\Routing\Router;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
 use BcMcp\Mcp\BcBlog\BlogPostsTool;
 use BcMcp\Mcp\McpContext;
@@ -1032,6 +1033,50 @@ class BlogPostsToolTest extends BcTestCase
         $this->assertEquals('コメントの本文', $posts[1]['blog_comments'][0]['message']);
         // 投稿者がいない記事も、これまでどおり返す
         $this->assertNull($posts[2]['user']);
+    }
+
+    /**
+     * test copyBlogPost
+     */
+    public function testCopyBlogPost()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        ContentFactory::make(['name' => 'news', 'type' => 'BlogContent', 'plugin' => 'BcBlog', 'site_id' => 1, 'entity_id' => 1000])->persist();
+        BlogContentFactory::make([
+            'id' => 1000, 'eye_catch_size_thumb_width' => 150, 'eye_catch_size_thumb_height' => 150,
+            'eye_catch_size_mobile_thumb_width' => 100, 'eye_catch_size_mobile_thumb_height' => 100,
+        ])->persist();
+        Router::setRequest($this->getRequest());
+        McpContext::setLoginUserId(1);
+        $files = [];
+        try {
+            $post = $this->BlogPostsTool->addBlogPost('元の記事', '本文', 'news', status: 1, eyeCatch: $this->eyeCatchBase64(), loginUserId: 1);
+            $this->assertArrayHasKey('id', $post, json_encode($post, JSON_UNESCAPED_UNICODE));
+            foreach([[null, '元の記事_copy'], ['新しい記事', '新しい記事']] as [$title, $expected]) {
+                $copied = $this->BlogPostsTool->copyBlogPost($post['id'], $title);
+                $this->assertArrayHasKey('id', $copied, json_encode($copied, JSON_UNESCAPED_UNICODE));
+                $this->assertNotEquals($post['id'], $copied['id']);
+                $this->assertEquals($expected, $copied['title']);
+                $this->assertEquals('本文', $copied['detail']);
+                $this->assertEquals(1000, $copied['blog_content_id']);
+                $this->assertFalse($copied['status']);
+                $this->assertNotEmpty($copied['eye_catch']);
+                $files[] = $copied['eye_catch'];
+            }
+            $files[] = $post['eye_catch'];
+            $this->assertCount(3, array_unique($files));
+            foreach($files as $file) $this->assertFileExists(WWW_ROOT . 'files' . DS . 'blog' . DS . '1000' . DS . 'blog_posts' . DS . $file);
+
+            $source = TableRegistry::getTableLocator()->get('BcBlog.BlogPosts')->get($post['id']);
+            $this->assertEquals('元の記事', $source->title);
+            $this->assertTrue($source->status);
+            $this->assertStringContainsString('見つかりません', $this->BlogPostsTool->copyBlogPost(999)['content']);
+            $this->assertStringContainsString('title には', $this->BlogPostsTool->copyBlogPost($post['id'], '')['content']);
+            $this->assertEquals(['POST' => '/bc-blog/blog_posts/copy/3.json'], BlogPostsTool::getPermissionUrl('copyBlogPost', ['id' => 3]));
+        } finally {
+            McpContext::clear();
+            (new BcFolder(WWW_ROOT . 'files' . DS . 'blog' . DS . '1000'))->delete();
+        }
     }
 
 }

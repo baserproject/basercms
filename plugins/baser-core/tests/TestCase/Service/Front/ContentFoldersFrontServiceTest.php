@@ -18,6 +18,10 @@ use BaserCore\Test\Scenario\SmallSetContentFoldersScenario;
 use BaserCore\Test\Scenario\SmallSetContentsScenario;
 use BaserCore\TestSuite\BcTestCase;
 use BaserCore\Utility\BcContainerTrait;
+use Cake\ORM\TableRegistry;
+use Cake\Routing\Router;
+use Cake\Core\Configure;
+use Cake\Http\Exception\ForbiddenException;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
 
 /**
@@ -87,6 +91,21 @@ class ContentFoldersFrontServiceTest extends BcTestCase
         $this->assertArrayHasKey('editLink', $vars);
         $this->assertEquals('edit', $vars['editLink']['action']);
         $this->assertEquals('Admin', $vars['editLink']['prefix']);
+
+        // 公開していないフォルダも表示する
+        $contents = TableRegistry::getTableLocator()->get('BaserCore.Contents');
+        $contents->updateAll(['status' => false, 'self_status' => false], ['type' => 'ContentFolder']);
+        $request = $this->getRequest();
+        $request->getSession()->write(Configure::read('BcPrefixAuth.Admin.sessionKey'), $this->getUser(1));
+        Router::setRequest($request);
+        $controller = new ContentFoldersController($request);
+        $this->ContentFoldersFrontService->setupPreviewForView($controller);
+        $this->assertEquals($vars['contentFolder']->id, $controller->viewBuilder()->getVar('contentFolder')->id);
+
+        // 編集画面を使えない場合は表示しない
+        $request->getSession()->delete(Configure::read('BcPrefixAuth.Admin.sessionKey'));
+        $this->expectException(ForbiddenException::class);
+        $this->ContentFoldersFrontService->setupPreviewForView($controller);
     }
 
     /**

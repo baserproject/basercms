@@ -349,7 +349,9 @@ class MailFieldsTable extends MailAppTable
         $data->modified = null;
         $data->created = null;
 
-        $result = $this->save($this->patchEntity($this->newEmptyEntity(), $data->toArray()));
+        // 未設定（null）の項目は、入力チェックで必須扱いになり複製できないため渡さない
+        $newData = array_filter($data->toArray(), fn($value) => !is_null($value));
+        $result = $this->save($this->patchEntity($this->newEmptyEntity(), $newData));
         if (!$result) return false;
 
         // EVENT MailFields.afterCopy
