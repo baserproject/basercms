@@ -277,27 +277,38 @@ class BcContentsHelper extends Helper
     /**
      * 現在のURLを元に指定したサイトのURLを取得する
      *
-     * ※ baserCMS 4系のクラス（ClassRegistry）に依存しているため、現在は利用できない。
+     * 《利用例》
+     * // /about を表示中に、英語サイト（エイリアス : en）のURLを取得する場合。/en/about を返す
+     * $this->BcContents->getCurrentRelatedSiteUrl('english')
      *
-     * @param string $siteName サイトの識別名称
-     * @return string URL。サイトが存在しない場合は空文字
+     * コンテンツ管理上のURLを返し、クエリーは含まない。指定したサイトに同じURLのコンテンツが存在するかどうかは確認しない。
+     * サブドメインや別ドメインを利用するサイトの場合は、BcContentsHelper::getUrl($url, true, true) で正式なURLに変換する。
+     *
+     * @param string $siteName サイトの識別名称。メインサイトの場合は空文字
+     * @return string URL。サイトが存在しない場合、現在のサイトを特定できない場合は空文字
+     * @checked
+     * @noTodo
+     * @unitTest
      */
     public function getCurrentRelatedSiteUrl($siteName)
     {
-        if (empty($this->request->getAttribute('currentSite'))) {
+        $request = $this->getView()->getRequest();
+        $currentSite = $request->getAttribute('currentSite');
+        if (!$currentSite) {
             return '';
         }
-        $url = $this->getPureUrl('/' . $this->request->url, $this->request->getAttribute('currentSite')->id);
-        $Site = ClassRegistry::init('Site');
-        $site = $Site->find('first', ['conditions' => ['Site.name' => $siteName], 'recursive' => -1]);
+        $sites = TableRegistry::getTableLocator()->get('BaserCore.Sites');
+        /** @var Site $site */
+        $site = $sites->find()
+            ->where(['Sites.name' => $siteName])
+            ->orderBy(['Sites.id' => 'ASC'])
+            ->first();
         if (!$site) {
             return '';
         }
-        $prefix = $Site->getPrefix($site);
-        if ($prefix) {
-            $url = '/' . $prefix . $url;
-        }
-        return $url;
+        $url = $this->getPureUrl($request->getPath(), $currentSite->id);
+        // エイリアスが未設定の場合は識別名称となる
+        return $site->alias? '/' . $site->alias . $url : $url;
     }
 
     /**
