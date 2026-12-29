@@ -29,6 +29,18 @@ class TemporaryImageService
     public const VALUE_PREFIX = 'upload:';
 
     /**
+     * 預かるものの呼び名と数え方、リンクを作るツールの名前
+     */
+    protected const LABEL = '画像';
+    protected const UNIT = '枚';
+    protected const LINK_TOOL = 'addImageUploadLink';
+
+    /**
+     * 保管場所のフォルダ名
+     */
+    protected const DIR_NAME = 'uploads';
+
+    /**
      * リンクの有効期間（秒）
      */
     public const LINK_LIFETIME = 3600;
@@ -59,6 +71,11 @@ class TemporaryImageService
     public const MAX_SIZE = 10 * 1024 * 1024;
 
     /**
+     * 1人が同時に預けられる大きさの合計（バイト）
+     */
+    public const MAX_TOTAL_SIZE = 500 * 1024 * 1024;
+
+    /**
      * 画像の名前の最大文字数
      */
     public const NAME_MAX_LENGTH = 50;
@@ -84,16 +101,16 @@ class TemporaryImageService
      *
      * @var string
      */
-    private string $dir;
+    protected string $dir;
 
     /**
      * Constructor
      *
-     * @param string|null $dir 保管場所（省略時は tmp/bc_mcp/uploads/）
+     * @param string|null $dir 保管場所（省略時は tmp/bc_mcp/ の下）
      */
     public function __construct(?string $dir = null)
     {
-        $this->dir = $dir ?? TMP . 'bc_mcp' . DS . 'uploads' . DS;
+        $this->dir = $dir ?? TMP . 'bc_mcp' . DS . static::DIR_NAME . DS;
     }
 
     /**
@@ -106,16 +123,17 @@ class TemporaryImageService
     public function create(int $userId): array
     {
         if (!is_dir($this->dir) && !@mkdir($this->dir, 0770, true) && !is_dir($this->dir)) {
-            throw new BcException('画像の一時保管場所を作成できませんでした。tmp フォルダの書き込み権限を確認してください。');
+            throw new BcException(static::LABEL . 'の一時保管場所を作成できませんでした。tmp フォルダの書き込み権限を確認してください。');
         }
         $this->clean();
         $token = bin2hex(random_bytes(32));
-        $expires = time() + self::LINK_LIFETIME;
+        $expires = time() + static::LINK_LIFETIME;
         $this->withLock(function() use ($token, $userId, $expires) {
-            if (count($this->findByUser($userId)) >= self::MAX_PER_USER) {
+            if (count($this->findByUser($userId)) >= static::MAX_PER_USER) {
                 throw new BcException(sprintf(
-                    '同時に作成できるアップロード用リンクは%d件までです。上げた画像を使うか、期限が切れるまでお待ちください。',
-                    self::MAX_PER_USER
+                    '同時に作成できるアップロード用リンクは%d件までです。上げた%sを使うか、期限が切れるまでお待ちください。',
+                    static::MAX_PER_USER,
+                    static::LABEL
                 ));
             }
             $this->writeRecord($token, ['user_id' => $userId, 'link_expires' => $expires, 'last_no' => 0, 'images' => []]);
@@ -171,9 +189,9 @@ class TemporaryImageService
             throw new BcException('このリンクは使えません。');
         }
         if (!$file || $file->getError() === UPLOAD_ERR_NO_FILE) {
-            throw new BcException('画像を選んでください。');
+            throw new BcException(static::LABEL . 'を選んでください。');
         }
-        $tooLarge = sprintf('画像が大きすぎます。%s以下の画像を選んでください。', $this->getMaxSizeLabel());
+        $tooLarge = sprintf('%1$sが大きすぎます。%2$s以下の%1$sを選んでください。', static::LABEL, $this->getMaxSizeLabel());
         if (in_array($file->getError(), [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) {
             throw new BcException($tooLarge);
         }
@@ -187,35 +205,33 @@ class TemporaryImageService
         $work = $this->getPath($token, bin2hex(random_bytes(8)) . '.tmp');
         try {
             $file->moveTo($work);
-            // 拡張子と申告された種類は信用せず、内容から判定する
-            $info = @getimagesize($work);
-            if (!$info || !$info[0] || !$info[1] || !isset(self::TYPES[$info[2]])) {
-                throw new BcException('対応していない形式です。JPEG・PNG・GIF の画像を選んでください。');
-            }
-            return $this->withLock(function() use ($token, $userId, $file, $work, $info) {
+            $info = $this->inspect($work, (string)$file->getClientFilename());
+            return $this->withLock(function() use ($token, $userId, $work, $info) {
                 $record = $this->find($token, $userId);
                 if (!$record) throw new BcException('このリンクは使えません。');
-                if (count($record['images']) >= self::MAX_IMAGES_PER_LINK) {
-                    throw new BcException(sprintf('1つのリンクで上げられる画像は%d枚までです。', self::MAX_IMAGES_PER_LINK));
+                if (count($record['images']) >= static::MAX_IMAGES_PER_LINK) {
+                    throw new BcException(sprintf('1つのリンクで上げられる%sは%d%sまでです。', static::LABEL, static::MAX_IMAGES_PER_LINK, static::UNIT));
                 }
-                $count = array_sum(array_map(fn($record) => count($record['images']), $this->findByUser($userId)));
-                if ($count >= self::MAX_IMAGES_PER_USER) {
+                $kept = array_merge(...array_column($this->findByUser($userId), 'images'));
+                $size = filesize($work);
+                if (count($kept) >= static::MAX_IMAGES_PER_USER
+                    || array_sum(array_column($kept, 'size')) + $size > static::MAX_TOTAL_SIZE) {
                     throw new BcException(sprintf(
-                        '同時に預けられる画像は%d枚までです。上げた画像を使うか、期限が切れるまでお待ちください。',
-                        self::MAX_IMAGES_PER_USER
+                        '同時に預けられる%1$sは%2$d%3$sまで（合計%4$dMBまで）です。上げた%1$sを使うか、期限が切れるまでお待ちください。',
+                        static::LABEL,
+                        static::MAX_IMAGES_PER_USER,
+                        static::UNIT,
+                        static::MAX_TOTAL_SIZE / 1024 / 1024
                     ));
                 }
                 // 使い終わった番号が別の画像を指さないよう、番号は使い回さない
                 $no = ++$record['last_no'];
-                $size = filesize($work);
                 if (!rename($work, $this->getPath($token, $no . '.img'))) {
-                    throw new BcException('画像を保存できませんでした。');
+                    throw new BcException(static::LABEL . 'を保存できませんでした。');
                 }
-                $record['images'][$no] = [
-                    'name' => $this->normalizeName((string)$file->getClientFilename()),
-                    'type' => $info[2],
+                $record['images'][$no] = $info + [
                     'size' => $size,
-                    'expires' => time() + self::IMAGE_LIFETIME,
+                    'expires' => time() + static::IMAGE_LIFETIME,
                 ];
                 $this->writeRecord($token, $record);
                 return $no;
@@ -254,10 +270,10 @@ class TemporaryImageService
      */
     public function getImages(string $value, ?int $userId): array
     {
-        [$token, $no] = explode('/', substr($value, strlen(self::VALUE_PREFIX)), 2) + [1 => null];
+        [$token, $no] = explode('/', substr($value, strlen(static::VALUE_PREFIX)), 2) + [1 => null];
         $record = $this->find($token, $userId);
         if (!$record) {
-            throw new BcException('アップロード用リンクが見つからないか、期限が切れています。addImageUploadLink で作り直してください。');
+            throw new BcException('アップロード用リンクが見つからないか、期限が切れています。' . static::LINK_TOOL . ' で作り直してください。');
         }
         $images = [];
         foreach($record['images'] as $imageNo => $image) {
@@ -265,14 +281,14 @@ class TemporaryImageService
             $images[] = [
                 'token' => $token,
                 'no' => $imageNo,
-                'value' => self::VALUE_PREFIX . $token . '/' . $imageNo,
+                'value' => static::VALUE_PREFIX . $token . '/' . $imageNo,
                 'name' => $image['name'],
             ];
         }
         if (!$images) {
             throw new BcException($no === null
-                ? '画像がまだ上がっていません。利用者にリンクを開いて画像を上げてもらってから、もう一度実行してください。'
-                : '指定された番号の画像が見つかりません。すでに使ったか、取り消された画像です。');
+                ? sprintf('%1$sがまだ上がっていません。利用者にリンクを開いて%1$sを上げてもらってから、もう一度実行してください。', static::LABEL)
+                : sprintf('指定された番号の%1$sが見つかりません。すでに使ったか、取り消された%1$sです。', static::LABEL));
         }
         return $images;
     }
@@ -293,14 +309,14 @@ class TemporaryImageService
     {
         $image = $this->find($token, $userId)['images'][$no] ?? null;
         $source = $this->getPath($token, $no . '.img');
-        $type = self::TYPES[(int)($image['type'] ?? 0)] ?? null;
+        $type = $image? $this->getFileType($image) : null;
         if (!$type || !is_file($source)) {
-            throw new BcException('画像が見つかりません。すでに使ったか、期限が切れています。');
+            throw new BcException(static::LABEL . 'が見つかりません。すでに使ったか、期限が切れています。');
         }
         $name = 'upload_' . bin2hex(random_bytes(8)) . '.' . $type['ext'];
         $path = sys_get_temp_dir() . DS . $name;
         if (!copy($source, $path)) {
-            throw new BcException('画像を取り出せませんでした。');
+            throw new BcException(static::LABEL . 'を取り出せませんでした。');
         }
         return [
             'name' => $name,
@@ -310,6 +326,36 @@ class TemporaryImageService
             'size' => filesize($path),
             'ext' => $type['ext'],
         ];
+    }
+
+    /**
+     * 受け取ったファイルを調べて、記録する名前と種類を決める
+     *
+     * 拡張子と申告された種類は信用せず、内容から判定する。
+     *
+     * @param string $path ファイルのパス
+     * @param string $filename 元のファイル名
+     * @return array{name: string, type: int|string}
+     * @throws \BaserCore\Error\BcException 受け付けないファイルの場合
+     */
+    public function inspect(string $path, string $filename): array
+    {
+        $info = @getimagesize($path);
+        if (!$info || !$info[0] || !$info[1] || !isset(self::TYPES[$info[2]])) {
+            throw new BcException('対応していない形式です。JPEG・PNG・GIF の画像を選んでください。');
+        }
+        return ['name' => $this->normalizeName($filename), 'type' => $info[2]];
+    }
+
+    /**
+     * 記録した種類から、保存に使う拡張子と Content-Type を取得する
+     *
+     * @param array $image 画像の記録
+     * @return array{ext: string, type: string}|null
+     */
+    protected function getFileType(array $image): ?array
+    {
+        return self::TYPES[(int)$image['type']] ?? null;
     }
 
     /**
@@ -335,7 +381,7 @@ class TemporaryImageService
      */
     public function getMaxSize(): int
     {
-        $limits = [self::MAX_SIZE];
+        $limits = [static::MAX_SIZE];
         foreach(['upload_max_filesize', 'post_max_size'] as $key) {
             $limit = (int)BcUtil::convertSize((string)ini_get($key));
             // 0 は無制限を表す
@@ -379,7 +425,7 @@ class TemporaryImageService
      * @param string $token トークン
      * @return bool
      */
-    private function isToken(string $token): bool
+    protected function isToken(string $token): bool
     {
         return (bool)preg_match('/\A[0-9a-f]{64}\z/', $token);
     }
@@ -391,7 +437,7 @@ class TemporaryImageService
      * @param string $suffix 拡張子
      * @return string
      */
-    private function getPath(string $token, string $suffix): string
+    protected function getPath(string $token, string $suffix): string
     {
         return $this->dir . hash('sha256', $token) . '.' . $suffix;
     }
@@ -402,7 +448,7 @@ class TemporaryImageService
      * @param array $record 記録
      * @return bool
      */
-    private function isExpired(array $record): bool
+    protected function isExpired(array $record): bool
     {
         return $record['link_expires'] <= time() && !$this->getValidImages($record);
     }
@@ -413,7 +459,7 @@ class TemporaryImageService
      * @param array $record 記録
      * @return array 画像の番号をキーとした一覧
      */
-    private function getValidImages(array $record): array
+    protected function getValidImages(array $record): array
     {
         return array_filter($record['images'], fn($image) => ($image['expires'] ?? 0) > time());
     }
@@ -426,9 +472,9 @@ class TemporaryImageService
      * @param string $path パス
      * @return bool
      */
-    private function isAbandoned(string $path): bool
+    protected function isAbandoned(string $path): bool
     {
-        return (int)@filemtime($path) < time() - self::IMAGE_LIFETIME;
+        return (int)@filemtime($path) < time() - static::IMAGE_LIFETIME;
     }
 
     /**
@@ -437,7 +483,7 @@ class TemporaryImageService
      * @param int $userId ユーザーID
      * @return array 記録の一覧。期限の切れた画像は含めない
      */
-    private function findByUser(int $userId): array
+    protected function findByUser(int $userId): array
     {
         $records = [];
         foreach(glob($this->dir . '*.json') ?: [] as $path) {
@@ -455,7 +501,7 @@ class TemporaryImageService
      * @param string $path 記録のパス
      * @return array|null 読めない・形が崩れている場合は null
      */
-    private function readRecord(string $path): ?array
+    protected function readRecord(string $path): ?array
     {
         $json = is_file($path)? @file_get_contents($path) : false;
         $record = $json? json_decode($json, true) : null;
@@ -480,11 +526,11 @@ class TemporaryImageService
      * @return void
      * @throws \BaserCore\Error\BcException
      */
-    private function writeRecord(string $token, array $record): void
+    protected function writeRecord(string $token, array $record): void
     {
         $work = $this->getPath($token, bin2hex(random_bytes(8)) . '.tmp');
         if (@file_put_contents($work, json_encode($record)) === false || !rename($work, $this->getPath($token, 'json'))) {
-            throw new BcException('画像の一時保管場所に書き込めませんでした。tmp フォルダの書き込み権限を確認してください。');
+            throw new BcException(static::LABEL . 'の一時保管場所に書き込めませんでした。tmp フォルダの書き込み権限を確認してください。');
         }
     }
 
@@ -494,7 +540,7 @@ class TemporaryImageService
      * @param string $jsonPath 記録のパス
      * @return void
      */
-    private function deleteFiles(string $jsonPath): void
+    protected function deleteFiles(string $jsonPath): void
     {
         foreach([$jsonPath, ...(glob(substr($jsonPath, 0, -4) . '*.img') ?: [])] as $path) {
             if (is_file($path)) @unlink($path);
@@ -508,7 +554,7 @@ class TemporaryImageService
      * @param int $no 画像の番号
      * @return bool 画像が残っているかどうか
      */
-    private function deleteImage(string $token, int $no): bool
+    protected function deleteImage(string $token, int $no): bool
     {
         return $this->withLock(function() use ($token, $no) {
             $record = $this->readRecord($this->getPath($token, 'json'));
@@ -531,12 +577,12 @@ class TemporaryImageService
      * @return mixed 処理の戻り値
      * @throws \BaserCore\Error\BcException
      */
-    private function withLock(callable $callback): mixed
+    protected function withLock(callable $callback): mixed
     {
         if (!is_dir($this->dir)) return $callback();
         $handle = @fopen($this->dir . '.lock', 'c');
         if (!$handle || !flock($handle, LOCK_EX)) {
-            throw new BcException('画像の一時保管場所に書き込めませんでした。tmp フォルダの書き込み権限を確認してください。');
+            throw new BcException(static::LABEL . 'の一時保管場所に書き込めませんでした。tmp フォルダの書き込み権限を確認してください。');
         }
         try {
             return $callback();
@@ -554,14 +600,14 @@ class TemporaryImageService
      * @param string $filename 元のファイル名
      * @return string 拡張子を除いた名前。使える文字がない場合は空文字
      */
-    private function normalizeName(string $filename): string
+    protected function normalizeName(string $filename): string
     {
         $filename = mb_scrub($filename, 'UTF-8');
         // Mac から上げると濁点が分かれた文字になり、検索で見つからなくなるため、1文字にまとめる
         if (class_exists(\Normalizer::class)) $filename = \Normalizer::normalize($filename) ?: $filename;
         $name = preg_replace('/\.[^.]*\z/u', '', basename(str_replace('\\', '/', $filename)));
         $name = trim((string)preg_replace('/[\p{Cc}\p{Cf}]/u', '', $name));
-        return mb_strcut(mb_substr($name, 0, self::NAME_MAX_LENGTH), 0, self::NAME_MAX_BYTES);
+        return mb_strcut(mb_substr($name, 0, static::NAME_MAX_LENGTH), 0, static::NAME_MAX_BYTES);
     }
 
 }

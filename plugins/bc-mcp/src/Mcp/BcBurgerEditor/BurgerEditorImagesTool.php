@@ -9,11 +9,10 @@ use BaserCore\Utility\BcUtil;
 use BcBurgerEditor\Lib\BurgerEditorUtil;
 use BcBurgerEditor\Service\BurgerEditorService;
 use BcMcp\Mcp\BaseMcpTool;
+use BcMcp\Mcp\ContentUsageTrait;
 use BcMcp\Mcp\UploadedImageTrait;
 use BcMcp\Service\TemporaryImageService;
-use Cake\Core\Plugin;
 use Cake\Http\ServerRequest;
-use Cake\ORM\TableRegistry;
 use Cake\Routing\Router;
 use Cake\Utility\Hash;
 use Laminas\Diactoros\UploadedFile;
@@ -27,6 +26,7 @@ use Psr\Http\Message\UploadedFileInterface;
 class BurgerEditorImagesTool extends BaseMcpTool
 {
 
+    use ContentUsageTrait;
     use UploadedImageTrait;
 
     /**
@@ -35,14 +35,6 @@ class BurgerEditorImagesTool extends BaseMcpTool
      * 枚数や大きさによってはクライアントの待ち時間を超えるため、残りは次の実行に分ける
      */
     private const TIME_LIMIT = 20;
-
-    /**
-     * BurgerEditor の画像を使っているか調べるテーブルと項目
-     */
-    private const USAGE_TARGETS = [
-        'BaserCore.Pages' => ['type' => '固定ページ', 'fields' => ['contents', 'draft']],
-        'BcBlog.BlogPosts' => ['type' => 'ブログ記事', 'fields' => ['content', 'detail', 'content_draft', 'detail_draft']],
-    ];
 
     /**
      * BurgerEditor の画像のツールを登録する
@@ -350,32 +342,7 @@ class BurgerEditorImagesTool extends BaseMcpTool
         $path = BurgerEditorUtil::getFileNameNoExtension(strstr($url, 'files/bgeditor/'));
         $needles = array_unique([$path, implode('/', array_map('rawurlencode', explode('/', $path)))]);
 
-        $usages = [];
-        foreach(self::USAGE_TARGETS as $tableName => $target) {
-            // ブログは無効にできるため、有効なときだけ調べる
-            if ($tableName === 'BcBlog.BlogPosts' && !Plugin::isLoaded('BcBlog')) continue;
-            $conditions = [];
-            foreach($target['fields'] as $field) {
-                foreach($needles as $needle) $conditions[] = [$field . ' LIKE' => '%' . $needle . '%'];
-            }
-            $entities = TableRegistry::getTableLocator()->get($tableName)->find()
-                ->select(['id', ...$target['fields']])
-                ->where(['OR' => $conditions])
-                ->orderBy(['id' => 'ASC'])
-                ->disableHydration()
-                ->all();
-            foreach($entities as $entity) {
-                $text = implode("\n", array_map(fn($field) => (string)$entity[$field], $target['fields']));
-                // LIKE では「_」が任意の1文字に一致するため、改めて確かめる
-                foreach($needles as $needle) {
-                    if (str_contains($text, $needle)) {
-                        $usages[] = $target['type'] . ' ID:' . $entity['id'];
-                        break;
-                    }
-                }
-            }
-        }
-        return $usages;
+        return $this->findContentUsages($needles);
     }
 
     /**

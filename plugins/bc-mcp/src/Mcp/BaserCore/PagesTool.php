@@ -122,7 +122,7 @@ class PagesTool extends BaseMcpTool
             )
             ->tool(
                 name: 'deletePage',
-                description: '指定されたIDの固定ページを削除します。ゴミ箱には残らず完全に削除されます',
+                description: '指定されたIDの固定ページをゴミ箱へ移します。restoreContent で元に戻せます',
                 callback: [$this, 'deletePage'],
                 outputSchema: self::OUTPUT_SCHEMA,
                 annotations: self::ANNOTATION_DELETE,
@@ -424,9 +424,7 @@ class PagesTool extends BaseMcpTool
     /**
      * 固定ページを削除する
      *
-     * PagesService::delete() は完全削除であり、pages のレコードと
-     * 紐づく contents のレコードがいずれも削除される。ゴミ箱にも残らないため
-     * 復元できない点に注意する。
+     * 管理画面と同じく、ゴミ箱へ移す。
      *
      * @param int $id 固定ページID
      * @param int|null $loginUserId ログインユーザーID
@@ -442,7 +440,7 @@ class PagesTool extends BaseMcpTool
             $page = $pagesService->get($id);
             $title = $page->content->title;
 
-            if (!$pagesService->delete($id)) {
+            if (!$this->moveContentToTrash($page->content->id)) {
                 return $this->createErrorResponse('固定ページの削除に失敗しました');
             }
 

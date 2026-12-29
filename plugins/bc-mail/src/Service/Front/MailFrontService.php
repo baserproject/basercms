@@ -12,6 +12,7 @@
 namespace BcMail\Service\Front;
 
 use BaserCore\Error\BcException;
+use BaserCore\Service\Front\PreviewPermissionTrait;
 use BaserCore\Service\SitesServiceInterface;
 use BaserCore\Utility\BcContainerTrait;
 use BaserCore\Utility\BcSiteConfig;
@@ -51,6 +52,7 @@ class MailFrontService implements MailFrontServiceInterface
      * Trait
      */
     use BcContainerTrait;
+    use PreviewPermissionTrait;
     use MailerAwareTrait;
 
     /**
@@ -114,18 +116,23 @@ class MailFrontService implements MailFrontServiceInterface
         $mailContent = $this->MailContentsService->get(
             (int)$controller->getRequest()->getAttribute('currentContent')->entity_id
         );
-        // メールコンテンツをPOSTデータにより書き換え
-        $mailContent = $this->MailContentsService->MailContents->patchEntity(
-            $mailContent,
-            $controller->getRequest()->getData()
-        );
-        // ブログコンテンツのアップロードファイルをPOSTデータにより書き換え
-        $mailContent->content = $this->MailContentsService->MailContents->Contents->saveTmpFiles(
-            $controller->getRequest()->getData('content'),
-            mt_rand(0, 99999999)
-        );
-        // Request のカレンドコンテンツを書き換え
-        $controller->setRequest($controller->getRequest()->withAttribute('currentContent', $mailContent->content));
+        // リンクから開いた場合は POSTデータがないため、保存されている内容を表示する
+        if ($controller->getRequest()->getData()) {
+            // メールコンテンツをPOSTデータにより書き換え
+            $mailContent = $this->MailContentsService->MailContents->patchEntity(
+                $mailContent,
+                $controller->getRequest()->getData()
+            );
+            // メールコンテンツのアップロードファイルをPOSTデータにより書き換え
+            $mailContent->content = $this->MailContentsService->MailContents->Contents->saveTmpFiles(
+                $controller->getRequest()->getData('content'),
+                mt_rand(0, 99999999)
+            );
+            // Request のカレンドコンテンツを書き換え
+            $controller->setRequest($controller->getRequest()->withAttribute('currentContent', $mailContent->content));
+        } else {
+            $this->requireEditScreenIfUnpublished($mailContent->content, '/bc-mail/mail_contents/edit/' . $mailContent->id);
+        }
         /** @var MailMessagesService $mailMessagesService */
         $mailMessagesService = $this->getService(MailMessagesServiceInterface::class);
         /* @var MailContent $mailContent */

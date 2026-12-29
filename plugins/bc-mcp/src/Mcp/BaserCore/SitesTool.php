@@ -169,7 +169,7 @@ class SitesTool extends BaseMcpTool
                         'displayName' => ['type' => 'string', 'description' => 'サイト名。管理画面のサイトの切り替えなどに表示する名前。50文字以内'],
                         'title' => ['type' => 'string', 'description' => 'サイトタイトル。公開ページの title タグに使う。255文字以内'],
                         'description' => ['type' => 'string', 'description' => '説明文。公開ページの meta description に使う。個別の説明文がないページにも使われる。255文字以内（空文字で消去）'],
-                        'theme' => ['type' => 'string', 'description' => 'テーマ名。getSites の selectableThemes から選ぶ（サブサイトは、空文字でメインサイトに従う）。サイトの見た目が変わる'],
+                        'theme' => ['type' => 'string', 'description' => 'テーマ名。getSites の selectableThemes から選ぶ（サブサイトは、空文字でメインサイトに従う）。サイトの見た目が変わる。メインサイトのテーマを変えると、色はテーマの標準に戻る'],
                         'status' => ['type' => 'boolean', 'description' => '公開状態。false にするとサイト全体が見えなくなる'],
                     ] + $relationProperties,
                     'required' => ['id']
@@ -681,6 +681,9 @@ class SitesTool extends BaseMcpTool
             if ($site) {
                 $data = $this->toSiteData($values);
                 if ($data) $sitesService->update($site, $data);
+                // テーマ設定の色は、メインサイトのテーマに合わせて作られているため、管理画面でテーマを切り替えたときと同じく消す
+                $colorPath = WWW_ROOT . 'files' . DS . 'theme_configs' . DS . 'config.css';
+                if (isset($values['theme']) && !$site->main_site_id && file_exists($colorPath)) unlink($colorPath);
             } else {
                 $site = $sitesService->create($this->toNewSiteData($values));
                 TableRegistry::getTableLocator()->get('BaserCore.Contents')->updateAll(

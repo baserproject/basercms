@@ -12,6 +12,7 @@
 namespace BcBlog\Service\Front;
 
 use BaserCore\Model\Entity\Content;
+use BaserCore\Service\Front\PreviewPermissionTrait;
 use BaserCore\Utility\BcContainerTrait;
 use BaserCore\Utility\BcSiteConfig;
 use BaserCore\Utility\BcUtil;
@@ -49,6 +50,7 @@ class BlogFrontService implements BlogFrontServiceInterface
      * Trait
      */
     use BcContainerTrait;
+    use PreviewPermissionTrait;
 
     /**
      * BlogContentsService
@@ -149,18 +151,23 @@ class BlogFrontService implements BlogFrontServiceInterface
         $blogContent = $this->BlogContentsService->get(
             (int)$controller->getRequest()->getAttribute('currentContent')->entity_id
         );
-        // ブログコンテンツをPOSTデータにより書き換え
-        $blogContent = $this->BlogContentsService->BlogContents->patchEntity(
-            $blogContent,
-            $controller->getRequest()->getData()
-        );
-        // ブログコンテンツのアップロードファイルをPOSTデータにより書き換え
-        $blogContent->content = new Content($this->BlogContentsService->BlogContents->Contents->saveTmpFiles(
-            $controller->getRequest()->getData('content'),
-            mt_rand(0, 99999999)
-        )->toArray());
-        // Request のカレンドコンテンツを書き換え
-        $controller->setRequest($controller->getRequest()->withAttribute('currentContent', $blogContent->content));
+        // リンクから開いた場合は POSTデータがないため、保存されている内容を表示する
+        if ($controller->getRequest()->getData()) {
+            // ブログコンテンツをPOSTデータにより書き換え
+            $blogContent = $this->BlogContentsService->BlogContents->patchEntity(
+                $blogContent,
+                $controller->getRequest()->getData()
+            );
+            // ブログコンテンツのアップロードファイルをPOSTデータにより書き換え
+            $blogContent->content = new Content($this->BlogContentsService->BlogContents->Contents->saveTmpFiles(
+                $controller->getRequest()->getData('content'),
+                mt_rand(0, 99999999)
+            )->toArray());
+            // Request のカレンドコンテンツを書き換え
+            $controller->setRequest($controller->getRequest()->withAttribute('currentContent', $blogContent->content));
+        } else {
+            $this->requireEditScreenIfUnpublished($blogContent->content, '/bc-blog/blog_contents/edit/' . $blogContent->id);
+        }
         /* @var BlogContent $blogContent */
         $controller->set($this->getViewVarsForIndex(
             $controller->getRequest(),
@@ -447,6 +454,12 @@ class BlogFrontService implements BlogFrontServiceInterface
                 }
             }
             BcUtil::onEvent($this->BlogPostsService->BlogPosts->getEventManager(), 'Model.beforeMarshal', $events);
+        } elseif (!$vars['post']) {
+            throw new NotFoundException();
+        } elseif ($controller->getRequest()->getQuery('preview') === 'draft') {
+            // リンクから開いた場合は、保存されている草稿を表示する
+            $this->requireEditScreen('/bc-blog/blog_posts/edit/' . $blogContent->id . '/' . $vars['post']->id);
+            $vars['post']->detail = $this->BlogPostsService->BlogPosts->get($vars['post']->id)->detail_draft;
         }
 
         $controller->set($vars);

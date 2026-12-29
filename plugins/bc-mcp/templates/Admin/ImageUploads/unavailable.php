@@ -1,10 +1,11 @@
 <?php
 /**
- * 画像アップロード画面（リンクが使えない場合）
+ * 画像・ファイルのアップロード画面（リンクが使えない場合）
  *
  * @var \BaserCore\View\BcAdminAppView $this
+ * @var string $label 呼び名（画像・ファイル）
  */
-$this->BcBaser->setTitle('画像のアップロード');
+$this->BcBaser->setTitle($label . 'のアップロード');
 ?>
 
 

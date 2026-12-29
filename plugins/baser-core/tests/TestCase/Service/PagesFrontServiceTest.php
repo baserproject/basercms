@@ -18,6 +18,9 @@ use BaserCore\Test\Scenario\InitAppScenario;
 use BaserCore\Test\Scenario\SmallSetContentsScenario;
 use BaserCore\TestSuite\BcTestCase;
 use BaserCore\Utility\BcContainerTrait;
+use Cake\Routing\Router;
+use Cake\Core\Configure;
+use Cake\Http\Exception\ForbiddenException;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
 
 /**
@@ -82,5 +85,22 @@ class PagesFrontServiceTest extends BcTestCase
         $this->PagesFront->setupPreviewForView($controller);
         $this->assertArrayHasKey('page', $controller->viewBuilder()->getVars());
         $this->assertArrayNotHasKey('editLink', $controller->viewBuilder()->getVars());
+
+        // リンクから開いた場合（POSTデータなし）は、保存されている本文か草稿を表示する
+        $id = $controller->viewBuilder()->getVar('page')->id;
+        $this->PagesFront->Pages->updateAll(['contents' => '本文', 'draft' => '草稿'], ['id' => $id]);
+        foreach(['publish' => '本文', 'draft' => '草稿'] as $preview => $contents) {
+            $request = $this->getRequest()->withQueryParams(['preview' => $preview]);
+            $request->getSession()->write(Configure::read('BcPrefixAuth.Admin.sessionKey'), $this->getUser(1));
+            Router::setRequest($request);
+            $controller = new PagesController($request);
+            $this->PagesFront->setupPreviewForView($controller);
+            $this->assertEquals($contents, $controller->viewBuilder()->getVar('page')->contents);
+        }
+
+        // 草稿は、編集画面を使えない場合は表示しない
+        $request->getSession()->delete(Configure::read('BcPrefixAuth.Admin.sessionKey'));
+        $this->expectException(ForbiddenException::class);
+        $this->PagesFront->setupPreviewForView($controller);
     }
 }

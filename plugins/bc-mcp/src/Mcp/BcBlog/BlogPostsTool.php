@@ -122,6 +122,21 @@ class BlogPostsTool extends BaseMcpTool
                 ]
             )
             ->tool(
+                name: 'copyBlogPost',
+                description: 'ブログ記事を複製します。複製した記事は、同じブログに非公開で追加されます。元の記事は変わりません',
+                callback: [$this, 'copyBlogPost'],
+                outputSchema: self::OUTPUT_SCHEMA,
+                annotations: self::ANNOTATION_CREATE,
+                inputSchema: [
+                    'type' => 'object',
+                    'properties' => [
+                        'id' => ['type' => 'number', 'description' => '元の記事ID（必須）'],
+                        'title' => ['type' => 'string', 'description' => '複製した記事のタイトル（省略時は、元のタイトルに _copy が付く）'],
+                    ],
+                    'required' => ['id']
+                ]
+            )
+            ->tool(
                 name: 'deleteBlogPost',
                 description: '指定されたIDのブログ記事を削除します',
                 callback: [$this, 'deleteBlogPost'],
@@ -156,6 +171,9 @@ class BlogPostsTool extends BaseMcpTool
             case 'getBlogPost':
                 if(empty($args['id'])) return false;
                 return ['GET' => "/bc-blog/blog_posts/view/{$args['id']}.json"];
+            case 'copyBlogPost':
+                if(empty($args['id'])) return false;
+                return ['POST' => "/bc-blog/blog_posts/copy/{$args['id']}.json"];
             case 'deleteBlogPost':
                 if(empty($args['id'])) return false;
                 return ['POST' => "/bc-blog/blog_posts/delete/{$args['id']}.json"];
@@ -443,6 +461,45 @@ class BlogPostsTool extends BaseMcpTool
             } else {
                 return $this->createErrorResponse('指定されたIDのブログ記事が見つかりません');
             }
+        });
+    }
+
+    /**
+     * ブログ記事を複製
+     *
+     * @param int $id 元の記事ID
+     * @param string|null $title 複製した記事のタイトル
+     * @param int|null $loginUserId ログインユーザーID
+     * @return array
+     */
+    public function copyBlogPost(int $id, ?string $title = null, ?int $loginUserId = null): array
+    {
+        // 認証済みの操作者はリクエストのコンテキストから解決する
+        $loginUserId = $this->resolveLoginUserId($loginUserId);
+        return $this->executeWithErrorHandling(function() use ($id, $title, $loginUserId) {
+            $blogPosts = TableRegistry::getTableLocator()->get('BcBlog.BlogPosts');
+            $source = $blogPosts->find()->where(['BlogPosts.id' => $id])->first();
+            if (!$source) return $this->createErrorResponse('指定されたIDのブログ記事が見つかりません');
+            if ($title !== null && trim($title) === '') {
+                return $this->createErrorResponse('title には、空でない文字を指定してください。');
+            }
+
+            /** @var \BcBlog\Service\BlogPostsService $blogPostsService */
+            $blogPostsService = $this->getService(BlogPostsServiceInterface::class);
+            // アイキャッチ画像の保存先は、ブログごとに決まる
+            $blogPostsService->setupUpload($source->blog_content_id);
+            $post = $blogPosts->getConnection()->transactional(function() use ($blogPostsService, $id, $title) {
+                $post = $blogPostsService->copy($id);
+                if (!$post) throw new \Exception('ブログ記事を複製できませんでした。');
+                if ($title !== null) $post = $blogPostsService->update($blogPostsService->get($post->id), ['title' => $title]);
+                return $post;
+            });
+            return $this->createSuccessResponse(
+                $blogPostsService->get($post->id)->toArray(),
+                [],
+                sprintf('ブログ記事「%s」を複製し、「%s」を追加しました。', $source->title, $post->title),
+                $loginUserId
+            );
         });
     }
 

@@ -185,7 +185,7 @@ class MailContentsTool extends BaseMcpTool
             )
             ->tool(
                 name: 'deleteMailContent',
-                description: '指定されたIDのメールフォームを削除します。入力項目と受信済みデータもすべて完全に削除され、ゴミ箱にも残らないため元に戻せません。受付を止めるだけなら editMailContent の status を 0 にしてください',
+                description: '指定されたIDのメールフォームをゴミ箱へ移します。入力項目と受信済みデータは残り、restoreContent で元に戻せます。受付を止めるだけなら editMailContent の status を 0 にしてください',
                 callback: [$this, 'deleteMailContent'],
                 outputSchema: self::OUTPUT_SCHEMA,
                 annotations: self::ANNOTATION_DELETE,
@@ -527,8 +527,7 @@ class MailContentsTool extends BaseMcpTool
     /**
      * メールフォームを削除する
      *
-     * 受信データのテーブルと入力項目も削除される。ゴミ箱にも残らないため
-     * 復元できない点に注意する。
+     * 管理画面と同じく、ゴミ箱へ移す。受信データのテーブルと入力項目は残る。
      *
      * @param int $id メールフォームID
      * @param int|null $loginUserId ログインユーザーID
@@ -539,10 +538,9 @@ class MailContentsTool extends BaseMcpTool
         // 認証済みの操作者はリクエストのコンテキストから解決する
         $loginUserId = $this->resolveLoginUserId($loginUserId);
         return $this->executeWithErrorHandling(function() use ($id, $loginUserId) {
-            $title = $this->getEntity($id)->content->title;
-            /** @var \BcMail\Service\MailContentsService $mailContentsService */
-            $mailContentsService = $this->getService(MailContentsServiceInterface::class);
-            if (!$mailContentsService->delete($id)) {
+            $content = $this->getEntity($id)->content;
+            $title = $content->title;
+            if (!$this->moveContentToTrash($content->id)) {
                 return $this->createErrorResponse('メールフォームの削除に失敗しました');
             }
             return $this->createSuccessResponse(
