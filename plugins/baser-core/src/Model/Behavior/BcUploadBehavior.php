@@ -255,6 +255,11 @@ class BcUploadBehavior extends Behavior
 
         BcUtil::onEvent($eventManager, 'Model.beforeSave', $beforeSaveListeners);
         BcUtil::onEvent($eventManager, 'Model.afterSave', $afterSaveListeners);
+
+        // 同じファイルを使う他のレコードに、差し替え・削除を反映する
+        if ($entity->id && !empty($this->oldEntity[$this->table()->getAlias()][$uploadId])) {
+            $this->BcFileUploader[$this->table()->getAlias()]->syncSharedFiles($this->oldEntity[$this->table()->getAlias()][$uploadId], $entity);
+        }
     }
 
     /**

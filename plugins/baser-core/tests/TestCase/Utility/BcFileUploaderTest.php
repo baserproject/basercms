@@ -1317,6 +1317,35 @@ class BcFileUploaderTest extends BcTestCase
     }
 
     /**
+     * test syncSharedFiles
+     */
+    public function testSyncSharedFiles()
+    {
+        $this->loadFixtureScenario(ContentsScenario::class);
+        $old = $this->ContentsService->get(6);
+        $fileName = $old->eyecatch;
+        $new = clone $old;
+        $new->eyecatch = 'new.gif';
+        $path = $this->savePath . $fileName;
+        $this->table->updateAll(['eyecatch' => $fileName, 'alias_id' => 6], ['id' => 5]);
+        $this->table->updateAll(['eyecatch' => 'new.gif'], ['id' => 6]);
+        touch($path);
+        try {
+            // 共有の設定がないフィールドは対象外
+            $this->BcFileUploader->settings['fields']['eyecatch'] = $this->eyecatchField;
+            $this->BcFileUploader->syncSharedFiles($old, $new);
+            $this->assertEquals($fileName, $this->table->get(5)->eyecatch);
+            // 参照側の値がそろい、使われなくなったファイルが削除される
+            $this->BcFileUploader->settings['fields']['eyecatch'] = $this->eyecatchField + ['shared' => ['alias_id']];
+            $this->BcFileUploader->syncSharedFiles($old, $new);
+            $this->assertEquals('new.gif', $this->table->get(5)->eyecatch);
+            $this->assertFileDoesNotExist($path);
+        } finally {
+            @unlink($path);
+        }
+    }
+
+    /**
      * 既に存在するデータのファイルを削除する
      */
     public function testDeleteExistingFiles()
