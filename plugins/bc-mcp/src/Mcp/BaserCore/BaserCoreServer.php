@@ -30,6 +30,7 @@ class BaserCoreServer
             UsersTool::class,
             UserGroupsTool::class,
             ImageUploadsTool::class,
+            PreviewsTool::class,
             ServerInfoTool::class,
             SiteConfigsTool::class,
             SitesTool::class,
