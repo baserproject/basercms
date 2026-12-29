@@ -558,7 +558,8 @@ class ThemesService implements ThemesServiceInterface
         $folder->create();
         BcUtil::emptyFolder($tmpDir);
         BcUtil::clearAllCache();
-        $excludes = ['plugins', 'dblogs', 'users'];
+        // ユーザーの情報や、認証に使うキーを持つテーブルは出力しない
+        $excludes = ['plugins', 'dblogs', 'users', 'login_stores', 'password_requests', 'two_factor_authentications'];
         // プラグインのCSVを生成
         $plugins = Plugin::loaded();
         foreach($plugins as $plugin) {
@@ -610,8 +611,11 @@ class ThemesService implements ThemesServiceInterface
     /**
      * CSVファイルを書きだす
      *
-     * @param string $configKeyName
+     * メールフォームの受信データのテーブルは、個人情報を含むため書き出さない
+     *
+     * @param string $plugin
      * @param string $path
+     * @param array $exclude 除外するテーブル名（プレフィックスを除く）
      * @return boolean
      * @checked
      * @noTodo
@@ -634,7 +638,11 @@ class ThemesService implements ThemesServiceInterface
         foreach($tables as $table) {
             $baredTable = preg_replace('/^' . $prefix . '/', '', $table);
             if (in_array($table, $tableList[$plugin])) {
-                if (in_array($table, $exclude)) continue;
+                // テーブルプレフィックスを設定している場合も除外できるよう、プレフィックスを除いた名前で判定する
+                if (in_array($baredTable, $exclude, true)) continue;
+                // メールフォームの受信データは出力しない（mail_messages / mail_message_{メールコンテンツID}）
+                // 受信用テーブルは、初期データの読み込み時にフィールドの定義から作成される
+                if (preg_match('/^mail_message(s|_\d+)$/', $baredTable)) continue;
                 if (!$dbService->writeCsv($table, [
                     'path' => $path . $baredTable . '.csv',
                     'encoding' => 'UTF-8',

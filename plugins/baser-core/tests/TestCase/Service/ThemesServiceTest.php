@@ -33,6 +33,7 @@ use BaserCore\Utility\BcSiteConfig;
 use BaserCore\Utility\BcUtil;
 use Cake\Core\Configure;
 use Cake\Core\Plugin;
+use Cake\Database\Schema\CollectionInterface;
 use Cake\ORM\TableRegistry;
 use Cake\Routing\Router;
 use Cake\TestSuite\IntegrationTestTrait;
@@ -452,6 +453,9 @@ class ThemesServiceTest extends \BaserCore\TestSuite\BcTestCase
         $baserCoreFolder = new BcFolder($tmpDir . 'BaserCore' . DS);
         $csvFiles = $baserCoreFolder->find('.*\.csv');
         $this->assertNotEmpty($csvFiles);
+        // ユーザーの情報や、認証に使うキーを持つテーブルが含まれない事を確認
+        $excludes = ['plugins.csv', 'dblogs.csv', 'users.csv', 'login_stores.csv', 'password_requests.csv', 'two_factor_authentications.csv'];
+        $this->assertEmpty(array_intersect($excludes, $csvFiles));
         // 作成されたディレクトリを削除
         (new BcFolder($tmpDir))->delete();
     }
@@ -523,6 +527,69 @@ class ThemesServiceTest extends \BaserCore\TestSuite\BcTestCase
         foreach ($tableList as $table) {
             $this->assertTrue(in_array($table . '.csv', $files));
         }
+    }
+
+    /**
+     * 初期データのダウンロードに、メールフォームの受信データが含まれない事を確認
+     * @return void
+     */
+    public function testCreateDownloadDefaultDataPatternToTmpWithoutMailMessages()
+    {
+        // 複数のメールフォームの受信用テーブルを用意する
+        $dbService = $this->getService(BcDatabaseServiceInterface::class);
+        $dbService->createTable('mail_message_10', ['name_1' => ['type' => 'text']]);
+        $db = TableRegistry::getTableLocator()->get('BaserCore.App')->getConnection();
+        $tmpDir = TMP . 'csv' . DS;
+        try {
+            $db->insert('mail_message_1', ['name_1' => 'test']);
+            $db->insert('mail_message_10', ['name_1' => 'test']);
+            $dbService->clearAppTableList();
+            $this->ThemesService->createDownloadDefaultDataPatternToTmp();
+            $files = (new BcFolder($tmpDir . 'BcMail'))->getFiles();
+        } finally {
+            $db->delete('mail_message_1');
+            $dbService->dropTable('mail_message_10');
+            $dbService->clearAppTableList();
+            (new BcFolder($tmpDir))->delete();
+        }
+        $this->assertContains('mail_contents.csv', $files);
+        $this->assertContains('mail_fields.csv', $files);
+        $this->assertEmpty(preg_grep('/^mail_message/', $files));
+    }
+
+    /**
+     * テーブルプレフィックスを設定している場合も、除外対象のテーブルを書き出さない事を確認
+     * @return void
+     */
+    public function test_writeCsvExcludeWithPrefix()
+    {
+        $tables = ['my_users', 'my_user_groups', 'my_mail_messages', 'my_mail_message_1'];
+        $db = TableRegistry::getTableLocator()->get('BaserCore.App')->getConnection();
+        $config = $db->config();
+        $schemaCollection = $db->getSchemaCollection();
+        $schemaCollectionMock = $this->createMock(CollectionInterface::class);
+        $schemaCollectionMock->method('listTables')->willReturn($tables);
+
+        $written = [];
+        $dbService = $this->createMock(BcDatabaseService::class);
+        $dbService->method('getAppTableList')->willReturn(['BaserCore' => $tables]);
+        $dbService->method('writeCsv')->willReturnCallback(function($table, $options) use (&$written) {
+            $written[] = basename($options['path']);
+            return true;
+        });
+        $service = $this->getMockBuilder(ThemesService::class)->onlyMethods(['getService'])->getMock();
+        $service->method('getService')->willReturn($dbService);
+
+        $configProperty = new \ReflectionProperty($db, '_config');
+        try {
+            $configProperty->setValue($db, array_merge($config, ['prefix' => 'my_']));
+            $db->setSchemaCollection($schemaCollectionMock);
+            $this->execPrivateMethod($service, '_writeCsv', ['BaserCore', TMP, ['users']]);
+        } finally {
+            $configProperty->setValue($db, $config);
+            $db->setSchemaCollection($schemaCollection);
+        }
+        $this->assertEquals(['user_groups.csv'], $written);
     }
 
     /**
