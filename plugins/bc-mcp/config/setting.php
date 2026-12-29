@@ -90,6 +90,7 @@ return [
             'BcBurgerEditor' => \BcMcp\Mcp\BcBurgerEditor\BcBurgerEditorServer::class,
             'BcContentLink' => \BcMcp\Mcp\BcContentLink\BcContentLinkServer::class,
             'BcSeo' => \BcMcp\Mcp\BcSeo\BcSeoServer::class,
+            'BcThemeConfig' => \BcMcp\Mcp\BcThemeConfig\BcThemeConfigServer::class,
             'BcUploader' => \BcMcp\Mcp\BcUploader\BcUploaderServer::class,
         ],
         /**

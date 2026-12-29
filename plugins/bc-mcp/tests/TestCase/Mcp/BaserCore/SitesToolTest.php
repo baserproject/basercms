@@ -380,6 +380,28 @@ class SitesToolTest extends BcTestCase
     }
 
     /**
+     * test メインサイトのテーマを切り替えると、テーマ設定の色のCSSが消える
+     */
+    public function testEditThemeRemovesColor()
+    {
+        $path = WWW_ROOT . 'files' . DS . 'theme_configs' . DS . 'config.css';
+        $backup = file_exists($path)? file_get_contents($path) : null;
+        if (!is_dir(dirname($path))) mkdir(dirname($path), 0777, true);
+        try {
+            file_put_contents($path, 'a{}');
+            // テーマが変わらない変更と、サブサイトのテーマの変更では残る
+            $this->call('editSite', ['id' => 1, 'title' => '新しい会社サイト', 'theme' => 'BcColumn']);
+            $this->call('editSite', ['id' => 2, 'theme' => 'BcThemeSample']);
+            $this->assertFileExists($path);
+            $this->call('editSite', ['id' => 1, 'theme' => 'BcThemeSample']);
+            $this->assertFileDoesNotExist($path);
+        } finally {
+            if (file_exists($path)) unlink($path);
+            if ($backup !== null) file_put_contents($path, $backup);
+        }
+    }
+
+    /**
      * test サブサイトを最小の指定で追加する
      */
     public function testAdd()

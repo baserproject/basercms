@@ -109,16 +109,21 @@ class ThemeConfigsService implements ThemeConfigsServiceInterface
             throw new PersistenceFailedException($entity, __d('baser_core', '入力エラーです。内容を修正してください。'));
         }
 
-        $this->updateColorConfig($entity);
+        // 一部の色だけが渡された場合に、ほかの色が標準に戻らないよう、保存済みの色で補う
+        $colors = array_flip(['color_main', 'color_sub', 'color_link', 'color_hover']);
+        $postedColors = array_intersect_key($postData, $colors);
+        if ($postedColors) {
+            $this->updateColorConfig(new ThemeConfig(
+                $postedColors + array_intersect_key($this->ThemeConfigs->getKeyValue(), $colors)
+            ));
+        }
         $entity = $this->saveImage($entity);
         $entity = $this->deleteImage($entity);
-        foreach($entity as $key => $value) {
-            if (preg_match('/main_image_[0-9]_delete/', $key)) {
-                unset($entity->{$key});
-            }
-        }
-
-        $entityArray = $entity->toArray();
+        $entityArray = array_filter(
+            $entity->toArray(),
+            fn($key) => !preg_match('/\A(logo|main_image_[0-9])_delete\z/', $key),
+            ARRAY_FILTER_USE_KEY
+        );
         if ($this->ThemeConfigs->saveKeyValue($entityArray)) {
             $this->entity = null;
             return $this->get();
@@ -149,12 +154,12 @@ class ThemeConfigsService implements ThemeConfigsServiceInterface
         foreach (['logo', 'main_image_1', 'main_image_2', 'main_image_3', 'main_image_4', 'main_image_5'] as $image) {
             $imageEntity = $entity->{$image};
             if (!is_null($imageEntity) && !empty($imageEntity->getClientFileName())) {
-                // 古い本体ファイルを削除
-                @unlink($saveDir . $oldEntity[$image]);
-
-                // 古いサムネイルを削除
-                $pathinfo = pathinfo($oldEntity[$image]);
-                @unlink($saveDir . $pathinfo['filename'] . $thumbSuffix . '.' . $pathinfo['extension']);
+                // 古い本体ファイルとサムネイルを削除
+                if (!empty($oldEntity[$image])) {
+                    $pathinfo = pathinfo($oldEntity[$image]);
+                    @unlink($saveDir . $oldEntity[$image]);
+                    @unlink($saveDir . $pathinfo['filename'] . $thumbSuffix . '.' . $pathinfo['extension']);
+                }
 
                 // 本体ファイルを保存
                 $ext = BcUtil::decodeContent($imageEntity->getClientMediaType(), $imageEntity->getClientFilename());
@@ -195,9 +200,11 @@ class ThemeConfigsService implements ThemeConfigsServiceInterface
         $oldEntity = $this->ThemeConfigs->getKeyValue();
         foreach($images as $image) {
             if (!empty($entity->{$image . '_delete'})) {
-                @unlink($saveDir . $oldEntity[$image]);
-                $pathinfo = pathinfo($oldEntity[$image]);
-                @unlink($saveDir . $pathinfo['filename'] . $thumbSuffix . '.' . $pathinfo['extension']);
+                if (!empty($oldEntity[$image])) {
+                    $pathinfo = pathinfo($oldEntity[$image]);
+                    @unlink($saveDir . $oldEntity[$image]);
+                    @unlink($saveDir . $pathinfo['filename'] . $thumbSuffix . '.' . $pathinfo['extension']);
+                }
                 $entity->{$image} = '';
             }
         }
