@@ -36,6 +36,9 @@ class BaserCoreServer
             OperationLogsTool::class,
             SiteConfigsTool::class,
             SitesTool::class,
+            PageDiagnosisTool::class,
+            ThemeCheckTool::class,
+            ThemeHelpersTool::class,
         ];
     }
 
