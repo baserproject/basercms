@@ -28,6 +28,7 @@ use BaserCore\Service\UsersServiceInterface;
 use BaserCore\Utility\BcContainerTrait;
 use BaserCore\Utility\BcFolder;
 use BaserCore\Utility\BcUtil;
+use BcMail\Service\MailMessagesService;
 use BcSearchIndex\Service\SearchIndexesServiceInterface;
 use Cake\Core\Configure;
 use Cake\Core\Plugin;
@@ -214,6 +215,10 @@ class InstallationsService implements InstallationsServiceInterface
             throw new BcException(__d('baser_core', 'コアの初期データのロードに失敗しました。') . $e->getMessage());
         }
 
+        if (!$this->reconstructMailMessageTables()) {
+            throw new BcException(__d('baser_core', 'メールプラグインのメール受信用テーブルの生成に失敗しました。'));
+        }
+
         if (!$this->BcDatabase->initSystemData(['theme' => $theme, 'adminTheme' => $adminTheme])) {
             throw new BcException(__d('baser_core', 'システムデータの初期化に失敗しました。'));
         }
@@ -222,6 +227,24 @@ class InstallationsService implements InstallationsServiceInterface
             $this->BcDatabase->updateSequence();
         }
         return true;
+    }
+
+    /**
+     * メール受信用テーブルを、読み込んだ初期データのメールフォームに合わせて再構築する
+     *
+     * マイグレーションで作成されるのは標準のメールフォームのテーブルのみのため、
+     * 初期データに他のメールフォームやフィールドが含まれる場合に必要となる
+     *
+     * @return bool
+     * @checked
+     * @noTodo
+     * @unitTest
+     */
+    protected function reconstructMailMessageTables(): bool
+    {
+        // 新規インストール中は BcMail のサービスプロバイダが登録されておらず、
+        // コンテナから取得できないため直接生成する
+        return (new MailMessagesService())->reconstructionAll();
     }
 
     /**

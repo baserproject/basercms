@@ -12,6 +12,7 @@
 namespace BcInstaller\Test\TestCase\Service;
 
 use BaserCore\Error\BcException;
+use BaserCore\Service\BcDatabaseServiceInterface;
 use BaserCore\Service\PermissionGroupsServiceInterface;
 use BaserCore\Test\Factory\ContentFactory;
 use BaserCore\Test\Factory\ContentFolderFactory;
@@ -23,6 +24,8 @@ use BaserCore\Utility\BcContainerTrait;
 use BaserCore\Utility\BcFile;
 use BcInstaller\Service\InstallationsService;
 use BcInstaller\Service\InstallationsServiceInterface;
+use BcMail\Test\Factory\MailContentFactory;
+use BcMail\Test\Factory\MailFieldsFactory;
 use BcSearchIndex\Test\Scenario\Service\SearchIndexesServiceScenario;
 use Cake\Core\Configure;
 use Cake\Datasource\ConnectionManager;
@@ -145,6 +148,33 @@ class InstallationsServiceTest extends BcTestCase
     public function testConstructionDb()
     {
         $this->markTestIncomplete('このテストは、まだ実装されていません。');
+    }
+
+    /**
+     * test reconstructMailMessageTables
+     *
+     * 新規インストール中（未インストールの状態）に、初期データのメールフォームに合わせて
+     * 受信用テーブルが再構築されること
+     */
+    public function testReconstructMailMessageTables()
+    {
+        // 標準のマイグレーションでは作成されない ID を利用する
+        MailContentFactory::make(['id' => 99])->persist();
+        MailFieldsFactory::make(['id' => 991, 'mail_content_id' => 99, 'field_name' => 'name_1'])->persist();
+        MailFieldsFactory::make(['id' => 992, 'mail_content_id' => 99, 'field_name' => 'tel_1'])->persist();
+
+        $dbService = $this->getService(BcDatabaseServiceInterface::class);
+        $isInstalled = Configure::read('BcEnv.isInstalled');
+        Configure::write('BcEnv.isInstalled', false);
+        try {
+            $this->assertTrue($this->execPrivateMethod($this->Installations, 'reconstructMailMessageTables'));
+            $this->assertTrue($dbService->tableExists('mail_message_99'));
+            $this->assertTrue($dbService->columnExists('mail_message_99', 'name_1'));
+            $this->assertTrue($dbService->columnExists('mail_message_99', 'tel_1'));
+        } finally {
+            Configure::write('BcEnv.isInstalled', $isInstalled);
+            if ($dbService->tableExists('mail_message_99')) $dbService->dropTable('mail_message_99');
+        }
     }
 
     /**
