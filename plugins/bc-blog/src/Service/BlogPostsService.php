@@ -292,7 +292,11 @@ class BlogPostsService implements BlogPostsServiceInterface
         // ユーザーID
         if (!is_null($params['user_id'])) $conditions['BlogPosts.user_id'] = $params['user_id'];
         // ブログコンテンツID
-        if (!is_null($params['blog_content_id'])) $conditions['BlogPosts.blog_content_id'] = $params['blog_content_id'];
+        if (is_array($params['blog_content_id'])) {
+            if ($params['blog_content_id']) $conditions['BlogPosts.blog_content_id IN'] = $params['blog_content_id'];
+        } elseif (!is_null($params['blog_content_id'])) {
+            $conditions['BlogPosts.blog_content_id'] = $params['blog_content_id'];
+        }
         // サイトID
         if (!is_null($params['site_id'])) $conditions['Contents.site_id'] = $params['site_id'];
         // URL
@@ -363,7 +367,8 @@ class BlogPostsService implements BlogPostsServiceInterface
      *
      * @param array $conditions
      * @param string $category
-     * @param int $blogContentId
+     * @param array|int|null $blogContentId ブログコンテンツID。配列で複数指定できる
+     * @param array|string|null $contentUrl
      * @param bool $force
      * @return array
      * @checked
@@ -373,13 +378,14 @@ class BlogPostsService implements BlogPostsServiceInterface
     public function createCategoryCondition(
         array $conditions,
         string $category,
-        ?int $blogContentId = null,
+        array|int|null $blogContentId = null,
         array|string|null $contentUrl = null,
         bool $force = false)
     {
         $categoryConditions = ['BlogCategories.name' => $category];
         if ($blogContentId) {
-            $categoryConditions['BlogCategories.blog_content_id'] = $blogContentId;
+            $key = 'BlogCategories.blog_content_id' . (is_array($blogContentId)? ' IN' : '');
+            $categoryConditions[$key] = $blogContentId;
         } elseif ($contentUrl) {
             $query = $this->BlogPosts->BlogContents->Contents->find()
                 ->select(['Contents.entity_id']);

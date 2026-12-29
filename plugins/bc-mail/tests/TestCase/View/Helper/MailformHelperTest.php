@@ -146,6 +146,12 @@ class MailformHelperTest extends BcTestCase
         $result = ob_get_clean();
         //戻る値を確認
         $this->assertTextContains(' alt="認証画像" class="auth-captcha-image"', $result);
+
+        //helper を省略した場合
+        ob_start();
+        $this->MailformHelper->authCaptcha('auth_captcha');
+        $result = ob_get_clean();
+        $this->assertTextContains(' alt="認証画像" class="auth-captcha-image"', $result);
     }
 
     /**

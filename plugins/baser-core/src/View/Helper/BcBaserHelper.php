@@ -78,8 +78,8 @@ use BaserCore\Annotation\Doc;
  * @method string getWidgetArea(?int $no = null, array $options = [])
  *
  * ### BlogHelper
- * @method void blogPosts(string|array $contentsName = [], int $num = 5, array $options = [])
- * @method \Cake\ORM\Query getBlogPosts(string|array $contentsName = [], int $num = 5, array $options = [])
+ * @method void blogPosts(string|int|array $contentsName = [], int $num = 5, array $options = [])
+ * @method \Cake\ORM\Query getBlogPosts(string|int|array $contentsName = [], int $num = 5, array $options = [])
  * @method bool isBlogCategory()
  * @method bool isBlogTag()
  * @method bool isBlogDate()

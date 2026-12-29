@@ -309,11 +309,11 @@ class MailformHelper extends BcFreezeHelper
      * テンプレートでは、$this->BcBaser->mailFormAuthCaptcha() で呼び出す。
      *
      * 《利用例》
-     * $this->BcBaser->mailFormAuthCaptcha('auth_captcha', ['helper' => $this->BcBaser])
+     * $this->BcBaser->mailFormAuthCaptcha('auth_captcha')
      *
      * @param string $fieldName フィールド名
      * @param array $options オプション（初期値 : []）
-     *  - `helper` : エレメントの出力に利用する BcBaserHelper（必須）
+     *  - `helper` : エレメントの出力に利用する BcBaserHelper（初期値 : MailformHelper が利用する BcBaserHelper）
      *  - `separate` : 画像と入力欄の区切り（初期値：''）
      *  - `class` : CSSクラス名（初期値：auth-captcha-image）
      * @return void
@@ -324,6 +324,7 @@ class MailformHelper extends BcFreezeHelper
     public function authCaptcha(string $fieldName, array $options = [])
     {
         $options = array_merge([
+            'helper' => $this->BcBaser,
             'separate' => '',
             'class' => 'auth-captcha-image'
         ], $options);
