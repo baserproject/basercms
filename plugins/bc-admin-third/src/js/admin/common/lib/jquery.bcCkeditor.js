@@ -39,8 +39,9 @@
                 CKEDITOR.addStylesSet('basercms', config.initialStyle);
                 this.initStatus = true;
             }
-            if (!this.styleInitStatus && config.editorStyle.length) {
-                this.editorStyle.map((editor, key) => CKEDITOR.addStylesSet(key, editor));
+            // editorStyle はスタイルセット名をキーとするオブジェクト（例：{default: [...]}）
+            if (!this.styleInitStatus && config.editorStyle) {
+                Object.keys(config.editorStyle).forEach((name) => CKEDITOR.addStylesSet(name, config.editorStyle[name]));
                 this.styleInitStatus = true;
             }
             config.themeEditorCsses.map((css) => {
