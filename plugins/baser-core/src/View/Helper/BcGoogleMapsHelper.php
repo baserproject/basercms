@@ -42,12 +42,23 @@ class BcGoogleMapsHelper extends Helper
     public array $helpers = ['BaserCore.BcBaser'];
 
     /**
-     * Google マップ を読み込む
+     * Google マップを取得する
      *
-     * @param string $address
-     * @param int $width
-     * @param int $height
-     * @return boolean
+     * google_maps エレメントを読み込む。緯度と経度を指定しない場合は、住所から取得する。
+     * テンプレートでは、$this->BcBaser->googleMaps() で呼び出す。
+     *
+     * @param array $options オプション
+     *  - `title` : タイトル（初期値 : 現在のサイトのタイトル）
+     *  - `address` : 住所（初期値 : システム基本設定の値）
+     *  - `latitude` / `longitude` : 緯度と経度（初期値 : ''）
+     *  - `width` : 横幅（初期値 : 600）
+     *  - `height` : 高さ（初期値 : 400）
+     *  - `zoom` : ズーム（初期値 : 16）
+     *  - `mapId` : 地図を表示する要素の id 属性（初期値 : map）
+     *  - `apiKey` : Google Maps の APIキー（初期値 : システム基本設定の値）
+     *  ※ `markerText` は、`title` と `address` から生成するため指定しても反映されない
+     * @return string Google マップの HTML
+     * @throws BcException 住所も緯度・経度も指定されていない場合
      * @checked
      * @noTodo
      */
@@ -93,11 +104,13 @@ class BcGoogleMapsHelper extends Helper
     }
 
     /**
-     * マーカーを取得する
+     * マーカーをクリックした際に表示する内容を取得する
      *
-     * @param string $title
-     * @param string $address
-     * @return mixed
+     * google_maps_marker エレメントを読み込む。
+     *
+     * @param string $title タイトル
+     * @param string $address 住所
+     * @return string マーカーの内容
      * @checked
      * @noTodo
      */
@@ -110,11 +123,12 @@ class BcGoogleMapsHelper extends Helper
     }
 
     /**
-     * ロケーションを取得する
+     * 住所から位置情報（緯度・経度）を取得する
      *
-     * @param string $address
-     * @param string $apiKey
-     * @return array|null
+     * @param string $address 住所
+     * @param string|null $apiKey Google Maps の APIキー
+     * @return array|null 位置情報
+     * @throws \Throwable
      * @checked
      * @noTodo
      */

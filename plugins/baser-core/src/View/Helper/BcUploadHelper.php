@@ -92,9 +92,22 @@ class BcUploadHelper  extends Helper
     /**
      * ファイルへのリンクを取得する
      *
-     * @param string $fieldName
-     * @param array $options
-     * @return string
+     * 画像の場合は画像タグ、その他の場合はダウンロード用のリンクを figure タグで囲んで返す
+     *
+     * @param string $fieldName フィールド名
+     * @param EntityInterface $entity ファイル名を保持しているエンティティ
+     * @param array $options オプション（初期値 : []）
+     *  - `imgsize` : 画像サイズ（初期値 : medium）
+     *  - `rel` : A タグの rel 属性（初期値 : ''）
+     *  - `title` : A タグの title 属性（初期値 : ''）
+     *  - `link` : 大きいサイズの画像へのリンク有無（初期値 : true）。画像以外で配列を指定した場合は、リンクの属性となる
+     *  - `force` : ファイルの存在有無に関わらず強制的に画像タグを表示するかどうか（初期値 : false）
+     *  - `width` / `height` : 画像の横幅と高さ（初期値 : ''）
+     *  - `figure` / `img` / `figcaption` : 各タグの属性
+     *  - `table` : BcUpload ビヘイビアを設定しているテーブル名（初期値 : setTable() で設定したテーブル）
+     *  - `value` : ファイル名を直接指定する場合に指定
+     * @return string|false ファイルへのリンク。値がファイル名でない場合は false
+     * @throws BcException エンティティを指定していない場合
      * @checked
      * @noTodo
      * @unitTest
@@ -257,16 +270,31 @@ class BcUploadHelper  extends Helper
     }
 
     /**
-     * アップロードした画像のタグをリンク付きで出力する
+     * アップロードした画像のタグをリンク付きで取得する
+     *
      * Uploadビヘイビアの設定による
      * 上から順に大きい画像を並べている事が前提で
      * 指定したサイズ内で最大の画像を出力
      * リンク先は存在する最大の画像へのリンクとなる
+     * 事前に setTable() でテーブルを設定するか、`table` オプションを指定する
      *
-     * @param string $fieldName
-     * @param string $fileName
-     * @param array $options
-     * @return string
+     * @param string $fieldName フィールド名
+     * @param EntityInterface $entity ファイル名を保持しているエンティティ
+     * @param array $options オプション（初期値 : []）
+     *  - `imgsize` : 画像サイズ。default で元のサイズ（初期値 : medium）
+     *  - `link` : 大きいサイズの画像へのリンク有無（初期値 : true）
+     *  - `alt` : alt属性（初期値 : ''）
+     *  - `width` / `height` : 横幅と高さ（初期値 : ''）
+     *  - `class` : 画像タグの class 属性（初期値 : ''）
+     *  - `noimage` : 画像が存在しない場合に表示する画像（初期値 : ''）
+     *  - `output` : 出力形式。url でURL、tag で画像タグだけを返す。未指定の場合は `link` に従う（初期値 : ''）
+     *  - `table` : BcUpload ビヘイビアを設定しているテーブル名（初期値 : setTable() で設定したテーブル）
+     *  - `mobile` : モバイルの画像を表示する場合に true を指定（初期値 : false）
+     *  - `tmp` : 一時保存データの場合に true を指定（初期値 : false）
+     *  - `force` : 画像が存在しない場合でも強制的に出力する場合に true を指定（初期値 : false）
+     *  - `limited` : 公開制限フォルダを利用する場合にフォルダ名を設定する（初期値 : false）
+     * @return string 画像のHTML、またはURL。画像が設定されていない場合は空文字
+     * @throws BcException エンティティを指定していない場合
      * @checked
      * @unitTest
      * @noTodo
@@ -583,12 +611,12 @@ class BcUploadHelper  extends Helper
 	/**
 	 * アップロード先のベースパスを取得
 	 *
-	 * @param string $fieldName 格納されているDBのフィールド名、ex) BlogPost.eye_catch
-	 * @param bool $isTheme テーマ内の初期データのパスとするかどうか
+	 * @param array $settings BcUpload ビヘイビアの設定。`saveDir` を参照する
+	 * @param bool $isTheme テーマ内の初期データのパスとするかどうか（初期値 : false）
 	 * @return string パス
-     * @checked
-     * @noTodo
-     * @unitTest
+	 * @checked
+	 * @noTodo
+	 * @unitTest
 	 */
 	public function getBasePath($settings, $isTheme = false)
 	{
@@ -651,9 +679,12 @@ class BcUploadHelper  extends Helper
     }
 
     /**
-     * テーブルをセットする
+     * アップロード画像を扱うテーブルを設定する
      *
-     * @param string $tableName
+     * uploadImage() や fileLink() の前に呼び出す。
+     * テンプレートでは、$this->BcBaser->setTableToUpload() でも呼び出せる。
+     *
+     * @param string $tableName テーブル名（例：BcBlog.BlogPosts）
      * @return void
      * @checked
      * @noTodo

@@ -65,9 +65,9 @@ use BaserCore\Annotation\Doc;
  * @property BcXmlHelper $BcXml
  *
  * ### BcContentsHelper
- * @method EntityInterface getParentContent(?int $id = null, bool $direct = true)
- * @method Site getCurrentSite()
- * @method Content getCurrentContent()
+ * @method EntityInterface|array|false getParentContent(?int $id = null, bool $direct = true)
+ * @method Site|false getCurrentSite()
+ * @method Content|null|false getCurrentContent()
  *
  * ### BcThemeConfigHelper
  * @method void mainImage(array $options = [])
@@ -76,11 +76,10 @@ use BaserCore\Annotation\Doc;
  * ### BcWidgetAreaHelper
  * @method void widgetArea(?int $no = null, array $options = [])
  * @method string getWidgetArea(?int $no = null, array $options = [])
- * @method bool isMail() MailHelper
  *
  * ### BlogHelper
- * @method void blogPosts(string $contentsName = [], int $num = 5, array $options = [])
- * @method string getBlogPosts(string $contentsName = [], int $num = 5, array $options = [])
+ * @method void blogPosts(string|array $contentsName = [], int $num = 5, array $options = [])
+ * @method \Cake\ORM\Query getBlogPosts(string|array $contentsName = [], int $num = 5, array $options = [])
  * @method bool isBlogCategory()
  * @method bool isBlogTag()
  * @method bool isBlogDate()
@@ -88,12 +87,12 @@ use BaserCore\Annotation\Doc;
  * @method bool isBlogYear()
  * @method bool isBlogSingle()
  * @method bool isBlogHome()
- * @method array getBlogs(string $name = '', array $options = [])
+ * @method mixed getBlogs(string|int $name = '', array $options = [])
  * @method bool isBlog()
- * @method array getBlogCategories(array $options = [])
- * @method bool hasChildBlogCategory(int $id)
- * @method array getBlogTagList(string $name, array $options = [])
- * @method void blogTagList(string $name, array $options = [])
+ * @method mixed getBlogCategories(array $options = [])
+ * @method mixed hasChildBlogCategory(int $id)
+ * @method \Cake\Datasource\ResultSetInterface|array getBlogTagList(mixed $name, array $options = [])
+ * @method void blogTagList(mixed $name, array $options = [])
  * @method string getBlogContentsUrl(int $blogContentId, $base = true)
  * @method int getBlogPostCount()
  * @method string getBlogTitle()
@@ -102,14 +101,15 @@ use BaserCore\Annotation\Doc;
  * @method void blogPostDate(BlogPost $post, string $format = 'Y/m/d')
  * @method void blogPostTitle(BlogPost $post, bool $link = true, array $options = [])
  * @method void blogPostCategory(BlogPost $post, array $options = [])
- * @method void blogPostContent(BlogPost $post, bool $moreText = true, bool $moreLink = false, bool $cut = false, bool $lastText = false)
+ * @method void blogPostContent(BlogPost $post, bool $moreText = true, mixed $moreLink = false, mixed $cut = false, mixed $lastText = false)
  * @method void blogDescription()
  * @method bool blogDescriptionExists()
- * @method string getBlogPostContent(BlogPost $post, bool $moreText = true, bool $moreLink = false, bool $cut = false, bool $lastText = false)
+ * @method string getBlogPostContent(BlogPost $post, bool $moreText = true, mixed $moreLink = false, mixed $cut = false, mixed $lastText = false)
  * @method void blogPostPrevLink(BlogPost $post, string $title = '', array $htmlAttributes = [])
  * @method void blogPostNextLink(BlogPost $post, string $title = '', array $htmlAttributes = [])
  *
  * ### MailHelper
+ * @method bool isMail()
  * @method bool mailFormDescriptionExists()
  * @method void mailFormDescription()
  *
@@ -118,15 +118,15 @@ use BaserCore\Annotation\Doc;
  * @method string createMailForm($context = null, $options = [])
  * @method string mailFormHidden($fieldName, $options = [])
  * @method void mailFormAuthCaptcha(string $fieldName, array $options = [])
- * @method string mailFormSubmit(?string $caption = null, array $options = [])
- * @method string endMailForm(array $secureAttributes = [])
- * @method MailformHelper unlockMailFormField(string $name)
- * @method mixed getMailFormSourceValue(string $fieldname, array $options = [])
- * @method string mailFormError(string $field, $text = null, array $options = [])
+ * @method string mailFormSubmit(?string $caption = null, array $options = []) 送信ボタンを取得する
+ * @method string endMailForm(array $secureAttributes = []) form の終了タグを取得する
+ * @method MailformHelper unlockMailFormField(string $name) フィールドをフォームの改ざんチェックの対象から外す
+ * @method mixed getMailFormSourceValue(string $fieldname, array $options = []) フィールドの現在の値を取得する
+ * @method string mailFormError(string $field, $text = null, array $options = []) フィールドのエラーメッセージを取得する
  * @method string mailFormControl(string $fieldName, array $options = [])
- * @method array getMailFormGroupValidErrors(array $mailFields, string $groupValid, array $options = [], bool $distinct = true)
- * @method bool isMailFormGroupLastField(ResultSet $mailFields, MailField $currentMailField)
- * @method string mailFormLabel(string $fieldName, ?string $text = null, array $options = [])
+ * @method array getMailFormGroupValidErrors(iterable $mailFields, string $groupValid, array $options = [], bool $distinct = true)
+ * @method bool isMailFormGroupLastField(iterable $mailFields, MailField $currentMailField)
+ * @method string mailFormLabel(string $fieldName, ?string $text = null, array $options = []) label タグを取得する
  * @method bool mailFormThanksExists()
  * @method void mailFormThanks()
  * @method bool mailFormUnpublishExists()
@@ -140,37 +140,42 @@ use BaserCore\Annotation\Doc;
  * @method string formControl(string $fieldName, array $options = [])
  * @method string formHidden(string $fieldName, array $options = [])
  * @method string formSubmit(?string $caption = null, array $options = [])
- * @method string formError(string $field, $text = null, array $options = [])
+ * @method string formError(string $field, $text = null, array $options = []) フィールドのエラーメッセージを取得する
  * @method string endForm(array $secureAttributes = [])
- * @method string formLabel(string $fieldName, ?string $text = null, array $options = [])
+ * @method string formLabel(string $fieldName, ?string $text = null, array $options = []) label タグを取得する
  *
  * ### HtmlHelper
- * @method scriptStart(array $options = [])
- * @method string scriptEnd()
- * @method string meta($type, $content = null, array $options = [])
+ * @method void scriptStart(array $options = []) インラインの JavaScript の記述を開始する。scriptEnd() までに出力した内容が対象
+ * @method string|null scriptEnd() インラインの JavaScript の記述を終了し、script タグを取得する。scriptStart() の `block` を指定した場合は、ビューブロックに追加し null を返す
+ * @method string|null meta($type, $content = null, array $options = []) meta タグまたは link タグを取得する。`block` を指定した場合は、ビューブロックに追加し null を返す
  *
  * ### CustomContentHelper
  * @method bool isDisplayCustomEntrySearch(CustomLink $customLink, string $type = 'front')
  * @method string customSearchControl(CustomLink $customLink, array $options = [])
+ * @method mixed getCustomContentTitle()
  * @method void customContentDescription(CustomContent $content)
  * @method void customEntryTitle(CustomEntry $entry, array $options = [])
- * @method string customEntryPublished(CustomEntry $entry)
- * @method ResultSet getCustomLinks(int $tableId, bool $isThreaded = true)
+ * @method void customEntryPublished(CustomEntry $entry)
+ * @method \Cake\Datasource\ResultSetInterface getCustomLinks(int $tableId, bool $isThreaded = true)
  * @method bool isDisplayCustomField(CustomEntry $entry, string $fieldName)
  * @method string getCustomFieldTitle(mixed $entry, string $fieldName)
- * @method string|array getCustomFieldValue(mixed $entry, string $fieldName, array $options = [])
- * @method string getCustomEntries(int $tableId, int $limit, array $options = [])
- * @method string customEntries(int $tableId, int $limit, array $options = [])
+ * @method mixed getCustomFieldValue(mixed $entry, string $fieldName, array $options = [])
+ * @method string getCustomEntries(string $contentsName, int $limit = 5, array $options = [])
+ * @method void customEntries(string $contentsName, int $limit = 5, array $options = [])
  * @method bool hasPrevCustomEntry(CustomEntry $entry)
  * @method bool hasNextCustomEntry(CustomEntry $entry)
- * @method CustomEntry getPrevCustomEntry(CustomEntry $entry)
- * @method CustomEntry getNextCustomEntry(CustomEntry $entry)
- * @method string prevCustomEntryLink(CustomEntry $entry, string $title = '', array $htmlAttributes = [])
- * @method string nextCustomEntryLink(CustomEntry $entry, string $title = '', array $htmlAttributes = [])
+ * @method CustomEntry|null getPrevCustomEntry(CustomEntry $entry)
+ * @method CustomEntry|null getNextCustomEntry(CustomEntry $entry)
+ * @method void prevCustomEntryLink(CustomEntry $entry, string $title = '', array $options = [])
+ * @method void nextCustomEntryLink(CustomEntry $entry, string $title = '', array $options = [])
  * @method string getCustomEntryUrl(CustomEntry $entry, bool $full = true, bool $base = true)
  *
  * ### TextHelper
- * @method string truncateText(string $text, int $length = 100, array $options = [])
+ * @method string truncateText(string $text, int $length = 100, array $options = []) テキストを指定した長さで切り詰める
+ *
+ * ### SeoHelper
+ * @method void seoMeta(array $fields = [])
+ * @method array getSeoMeta(array $fields = [])
  */
 #[\AllowDynamicProperties]
 class BcBaserHelper extends Helper
@@ -265,8 +270,16 @@ class BcBaserHelper extends Helper
     /**
      * Javascript タグを出力する
      *
+     * 《利用例》
+     * $this->BcBaser->js('startup')
+     * // レイアウトの scripts() の位置にまとめて出力する場合
+     * $this->BcBaser->js('startup', false)
+     *
      * @param string|array $path Javascriptのパス（js フォルダからの相対パス）拡張子は省略可
-     * @param bool $inline コンテンツ内に Javascript を出力するかどうか（初期値 : true）
+     * @param bool $inline true の場合は呼び出した場所に出力し、false の場合はビューブロックに追加する（初期値 : true）
+     * @param array $options オプション（初期値 : []）
+     *  - `block` : 追加先のビューブロック。true で script ブロック。指定した場合は $inline より優先する
+     *  ※ その他のオプションについては、HtmlHelper::script() を参照
      * @return void
      * @checked
      * @noTodo
@@ -371,9 +384,11 @@ class BcBaserHelper extends Helper
     /**
      * 画像タグを出力する
      *
-     * @param string|array $path 画像のパス（img フォルダからの相対パス）
+     * @param string|array $path 画像のパス（img フォルダからの相対パス。/ から始めた場合はルートからのパス）
      * @param array $options オプション（主にHTML属性）
-     *    ※ パラメータについては、HtmlHelper::image() を参照。
+     *  - `alt` : alt属性
+     *  - `url` : 指定した場合、画像をリンクで囲む
+     *  ※ その他のオプションについては、HtmlHelper::image() を参照
      * @return void
      * @checked
      * @noTodo
@@ -388,9 +403,11 @@ class BcBaserHelper extends Helper
     /**
      * 画像タグを取得する
      *
-     * @param mixed $path 画像のパス（img フォルダからの相対パス）
+     * @param string|array $path 画像のパス（img フォルダからの相対パス。/ から始めた場合はルートからのパス）
      * @param array $options オプション（主にHTML属性）
-     * ※ パラメータについては、HtmlHelper::image() を参照。
+     *  - `alt` : alt属性
+     *  - `url` : 指定した場合、画像をリンクで囲む
+     *  ※ その他のオプションについては、HtmlHelper::image() を参照
      * @return string 画像タグ
      * @checked
      * @noTodo
@@ -430,19 +447,21 @@ class BcBaserHelper extends Helper
     /**
      * アンカータグを取得する
      *
+     * ログイン中のユーザーに許可されていないURLの場合は、空文字を返す（`forceTitle` が true の場合は、タイトルを span タグで囲んで返す）
+     *
      * @param string $title タイトル
-     * @param mixed $url オプション（初期値 : null）
-     * @param array $options オプション（初期値 : array()）
-     *    - `escape` : タイトルとHTML属性をエスケープするかどうか（初期値 : true）
-     *    - `escapeTitle` : タイトルをエスケープするかどうか（初期値 : true）
-     *    - `prefix` : URLにプレフィックスをつけるかどうか（初期値 : false）
-     *    - `forceTitle` : 許可されていないURLの際にタイトルを強制的に出力するかどうか（初期値 : false）
-     *    - `enabled` : リンクが有効かどうか（初期値 : true）
-     *    - `full` : URLをフルパスで出力するかどうか（初期値 : false）
-     *     ※ その他のパラメータについては、HtmlHelper::image() を参照。
-     * @param bool $confirmMessage 確認メッセージ（初期値 : false）
-     *    リンクをクリックした際に確認メッセージが表示され、はいをクリックした場合のみ遷移する
-     * @return string
+     * @param mixed $url URL。文字列、または配列形式のURL情報（初期値 : null）
+     * @param array $options オプション（初期値 : []）
+     *  - `escape` : タイトルとHTML属性をエスケープするかどうか（初期値 : true）
+     *  - `escapeTitle` : タイトルをエスケープするかどうか（初期値 : `escape` の値）
+     *  - `prefix` : URLにプレフィックスをつけるかどうか（初期値 : false）
+     *  - `forceTitle` : 許可されていないURLの際にタイトルを強制的に出力するかどうか（初期値 : false）
+     *  - `enabled` : リンクが有効かどうか（初期値 : true）
+     *  - `full` : URLをフルパスで出力するかどうか（初期値 : false）
+     *  ※ その他のオプションについては、HtmlHelper::link() を参照
+     * @param string|bool $confirmMessage 確認メッセージ（初期値 : false）
+     *  リンクをクリックした際に確認メッセージが表示され、はいをクリックした場合のみ遷移する
+     * @return string アンカータグ
      * @checked
      * @unitTest
      * @noTodo
@@ -532,12 +551,13 @@ class BcBaserHelper extends Helper
     }
 
     /**
-     * リンクが有効化どうか
+     * リンクが有効かどうか判定する
      *
      * ログインしているユーザーの権限によって判定する
      * ログインしていない場合、ユーザーグループがユーザーに関連付けられていない場合は、常に有効とする
-     * @param string $link
-     * @return true
+     *
+     * @param string $link 判定するURL
+     * @return bool 有効な場合は true を返す
      * @noTodo
      * @checked
      * @unitTest
@@ -572,11 +592,11 @@ class BcBaserHelper extends Helper
      * baserCMSの設置フォルダを考慮したURLを出力する
      *
      * 《利用例》
-     * <a href="<?php $this->BcBaser->getUrl('/about') ?>">会社概要</a>
+     * <a href="<?php $this->BcBaser->url('/about') ?>">会社概要</a>
      *
      * @param mixed $url baserCMS設置フォルダからの絶対URL、もしくは配列形式のURL情報
-     *        省略した場合には、PC用のトップページのURLを出力する
-     * @param bool $full httpから始まるURLを取得するかどうか
+     *  省略した場合には、現在のページのURLを出力する
+     * @param bool $full httpから始まるURLを出力するかどうか（初期値 : false）
      * @return void
      * @checked
      * @unitTest
@@ -609,10 +629,15 @@ class BcBaserHelper extends Helper
 
     /**
      * JavaScript に、翻訳データを引き渡す
+     *
      * `bcI18n.キー名` で参照可能
      * （例）bcI18n.alertMessage
+     * 事前に BcBaserHelper::declarationI18n() で変数を宣言しておく必要がある。
      *
-     * @param array $value 値（連想配列）
+     * @param array $data 値（連想配列）
+     * @param array $options オプション（初期値 : []）
+     *  - `block` : 追加先のビューブロック。true で script ブロック、false の場合は文字列で返す（初期値 : true）
+     * @return string script タグ。ビューブロックに追加した場合は空文字
      * @checked
      * @unitTest
      * @noTodo
@@ -667,8 +692,11 @@ class BcBaserHelper extends Helper
      * ※ 利用例、出力例については BcBaserHelper::getContentsName() を参照
      *
      * @param bool $detail 詳細モード true にした場合は、ページごとに一意となる文字列をキャメルケースで出力する（初期値 : false）
-     * @param array $options オプション（初期値 : array()）
-     *    ※ オプションの詳細については、BcBaserHelper::getContentsName() を参照
+     * @param array $options オプション（初期値 : []）
+     *  - `home` : トップページの場合に出力する文字列（初期値 : Home）
+     *  - `default` : ルート直下の下層ページの場合に出力する文字列（初期値 : Default）
+     *  - `error` : エラーページの場合に出力する文字列（初期値 : Error）
+     *  - `underscore` : キャメルケースではなく、アンダースコア区切りで出力する（初期値 : false）
      * @return void
      * @checked
      * @noTodo
@@ -806,8 +834,11 @@ class BcBaserHelper extends Helper
      * <a href="<?php echo $this->BcBaser->getUrl('/about') ?>">会社概要</a>
      *
      * @param mixed $url baserCMS設置フォルダからの絶対URL、もしくは配列形式のURL情報
-     *        省略した場合には、PC用のトップページのURLを取得する
-     * @param bool $full httpから始まるURLを取得するかどうか
+     *  省略した場合には、現在のページのURLを取得する
+     * @param bool $full httpから始まるURLを取得するかどうか（初期値 : false）
+     * @param array $options オプション（初期値 : []）
+     *  - `escape` : URLをエスケープするかどうか（初期値 : true）
+     *  ※ その他のオプションについては、UrlHelper::build() を参照
      * @return string URL
      * @checked
      * @unitTest
@@ -945,18 +976,19 @@ class BcBaserHelper extends Helper
     }
 
     /**
-     * タイトルタグを取得する
+     * title タグ用のタイトルを取得する
      *
+     * title タグ自体は含まない。エスケープもしないため、出力時は h() を利用する。
      * ページタイトルと直属のカテゴリ名が同じ場合は、ページ名を省略する
      * version 3.0.10 より第2引数 $categoryTitleOn は、 $options にまとめられました。
      * 後方互換のために第2引数に配列型以外を指定された場合は、 $categoryTitleOn として取り扱います。
      *
-     * @param string $separator 区切り文字
-     * @param array $options
-     *  `categoryTitleOn` カテゴリタイトルを表示するかどうか boolean で指定 (初期値 : null)
-     *  `tag` (boolean) false でタグを削除するかどうか (初期値 : true)
-     *  `allowableTags` tagが falseの場合、削除しないタグを指定できる。詳しくは、php strip_tags のドキュメントを参考してください。 (初期値 : '')
-     * @return string メタタグ用のタイトルを返す
+     * @param string $separator 区切り文字（初期値 : ｜）
+     * @param array $options オプション（初期値 : []）
+     *  - `categoryTitleOn` : カテゴリタイトルを表示するかどうか boolean で指定（初期値 : null）
+     *  - `tag` : タイトルに含まれるHTMLタグを残すかどうか。false の場合は取り除く（初期値 : true）
+     *  - `allowableTags` : `tag` が false の場合に、取り除かないタグを指定できる。詳しくは、PHP の strip_tags() を参照（初期値 : ''）
+     * @return string ページタイトル、カテゴリ名、サイトタイトルを区切り文字でつないだ文字列
      * @checked
      * @noTodo
      * @unitTest
@@ -1263,11 +1295,14 @@ class BcBaserHelper extends Helper
     /**
      * ページネーションを出力する
      *
-     * @param string $name
-     * @param array $data ページネーションで参照するデータ
-     * @param array $options オプションのパラメータ
-     *  `subDir` (boolean) エレメントのパスについてプレフィックスによるサブディレクトリを追加するかどうか
-     * ※ その他のパラメータについては、View::element() を参照
+     * 《利用例》
+     * $this->BcBaser->pagination('simple')
+     *
+     * @param string $name paginations フォルダ内のエレメント名（初期値 : default）
+     * @param array $data ページネーションで参照するデータ（初期値 : []）
+     * @param array $options オプション（初期値 : []）
+     *  - `subDir` : エレメントのパスについてプレフィックスによるサブディレクトリを追加するかどうか（初期値 : true）
+     *  ※ その他のオプションについては、View::element() を参照
      * @return void
      * @checked
      * @noTodo
@@ -1464,22 +1499,21 @@ class BcBaserHelper extends Helper
      *
      * 《利用例》
      * $this->BcBaser->css('admin/import')
+     * // レイアウトの scripts() の位置にまとめて出力する場合
+     * $this->BcBaser->css('admin/import', false)
      *
      * @param mixed $path CSSファイルのパス（css フォルダからの相対パス）拡張子は省略可
-     * @param bool $inline コンテンツ内に css を出力するかどうか（初期値 : true）
-     * @param mixed $options オプション
-     * ※💣inline=false→block=trueに変更になったため注意
-     * @return string|void
+     * @param bool $inline true の場合は呼び出した場所に出力し、false の場合はビューブロックに追加する（初期値 : true）
+     *  ※ 配列での指定は非推奨
+     * @param array $options オプション（初期値 : []）
+     *  - `block` : 追加先のビューブロック。true で css ブロック。指定した場合は $inline より優先する
+     *  ※ その他のオプションについては、HtmlHelper::css() を参照
+     * @return void
      * @checked
      * @unitTest
      * @noTodo
      * @doc
      * @see https://book.cakephp.org/4/ja/views/helpers/html.html#css
-     * ※ その他のパラメータについては、HtmlHelper::css() を参照。
-     *
-     * 下記のbasercms4系引数は残したまま
-     * - 'inline'=trueを指定する (代替:$options['block']にnullが入る)
-     * - 'inline'=falseを指定する (代替:$options['block']にtrueが入る)
      */
     public function css($path, $inline = true, $options = [])
     {
@@ -1576,10 +1610,11 @@ class BcBaserHelper extends Helper
      * パンくずリストを出力する
      *
      * 事前に BcBaserHelper::addCrumb() にて、パンくず情報を追加しておく必要がある。
-     * また、アクセス制限がかかっているリンクはテキストのみ表示する
+     * また、アクセス制限がかかっているリンクは、テキストのみ表示する
      *
      * @param string $separator パンくずの区切り文字（初期値 : &raquo;）
      * @param string|bool $startText トップページを先頭に追加する場合にはトップページのテキストを指定する（初期値 : false）
+     * @param bool $onSchema true の場合、schema_crumbs エレメントを利用し、構造化データ付きで出力する（初期値 : false）
      * @return void
      * @checked
      * @noTodo
@@ -1638,8 +1673,9 @@ class BcBaserHelper extends Helper
      *
      * @param string $name パンくず用のテキスト
      * @param mixed $link パンくず用のリンク（初期値 : null）※ 指定しない場合はリンクは設定しない
-     * @param mixed $options リンクタグ用の属性（初期値 : array()）
-     * ※ パラメータについては、HtmlHelper::link() を参照。
+     * @param array $options リンクタグ用のオプション（初期値 : []）
+     *  - `forceTitle` : 許可されていないURLの場合でもタイトルを表示するかどうか（初期値 : true）
+     *  ※ その他のオプションについては、BcBaserHelper::getLink() を参照
      * @return void
      * @checked
      * @noTodo
@@ -1789,17 +1825,16 @@ class BcBaserHelper extends Helper
      * 文字列を検索しマークとしてタグをつける
      *
      * 《利用例》
-     * $this->BcBaser->mark('強調', '強調します強調します強調します')
-     *
+     * echo $this->BcBaser->mark('強調', '強調します強調します強調します')
      * 《取得例》
      * <strong>強調</strong>します<strong>強調</strong>します<strong>強調</strong>します
      *
      * @param string|array $search 検索文字列
      * @param string $text 検索対象文字列
      * @param string $name マーク用タグ（初期値 : strong）
-     * @param array $attributes タグの属性（初期値 : array()）
-     * @param bool $escape エスケープ有無（初期値 : false）
-     * @return string $text 変換後文字列
+     * @param array $attributes タグの属性（初期値 : []）
+     * @param bool $escape 検索文字列と検索対象文字列をエスケープするかどうか（初期値 : true）
+     * @return string 変換後文字列
      * @todo TextHelperに移行を検討
      * @checked
      * @noTodo
@@ -1834,12 +1869,12 @@ class BcBaserHelper extends Helper
     /**
      * コンテンツメニューを出力する
      *
-     * ログインしていない場合はキャッシュする
      * contents_menu エレメントで、HTMLカスタマイズ可能
+     * キャッシュを利用する場合は、BcBaserHelper::getContentsMenu() の `cache` オプションを利用する。
      *
-     * @param mixed $id コンテンツID（初期値：null）
-     * @param int $level 階層（初期値：null）※ null の場合は階層指定なし
-     * @param string $currentId 現在のページのコンテンツID（初期値：null）
+     * @param int|null $id 起点となるコンテンツID（初期値：null）※ null の場合は現在のサイトのルート
+     * @param int|null $level 階層（初期値：null）※ null の場合は階層指定なし
+     * @param int|null $currentId 現在のページのコンテンツID（初期値：null）
      * @return void
      * @doc
      * @checked
@@ -1852,20 +1887,19 @@ class BcBaserHelper extends Helper
     }
 
     /**
-     * メニューを出力する
+     * コンテンツメニューを取得する
      *
-     * ログインしていない場合はキャッシュする
      * contents_menu エレメントで、HTMLカスタマイズ可能
      *
-     * @param mixed $id コンテンツID（初期値：null）
-     * @param int $level 階層（初期値：null）※ null の場合は階層指定なし
-     * @param string $currentId 現在のページのコンテンツID（初期値：null）
-     * @param array $options オプション（初期値 : []）
-     *    - `tree` : ツリーデータを指定する
-     *  - `currentId` : 現在表示しているページのID
-     *    - `excludeIndex` : インデックスページを除外しない場合に false を指定
-     *    - `cache` : キャッシュを有効にする場合に true を指定
-     *    ※ その他のパラメータについては、View::element() を参照
+     * @param int|null $id 起点となるコンテンツID（初期値：null）※ null の場合は現在のサイトのルート
+     * @param int|null $level 階層（初期値：null）※ null の場合は階層指定なし
+     * @param int|null $currentId 現在のページのコンテンツID（初期値：null）
+     * @param array $options オプション（初期値 : []）。エレメントには、このオプションが変数として渡される
+     *  - `tree` : ツリーデータを指定する（初期値 : $id と $level から取得したツリー）
+     *  - `currentId` : 現在表示しているページのID（初期値 : $currentId）
+     *  - `excludeIndex` : 子階層の index ページを除外するかどうか（初期値 : true）
+     *  - `cache` : キャッシュを有効にする場合に true を指定。ログイン中は無効（初期値 : false）
+     *  - `element` : 利用するエレメント名（初期値 : contents_menu）
      * @return string コンテンツメニュー
      * @checked
      * @noTodo
@@ -1934,9 +1968,15 @@ class BcBaserHelper extends Helper
     /**
      * グローバルメニューを出力する
      *
-     * @param array $level 取得する階層（初期値 : 1）
-     * @param array $options オプション（初期値 : array()）
-     *    ※ その他のパラメータについては、View::element() を参照
+     * 現在のサイトのコンテンツを、global_menu エレメントで出力する。
+     *
+     * @param int $level 取得する階層数（初期値 : 1）
+     * @param array $options オプション（初期値 : []）
+     *  - `tree` : ツリーデータを指定する（初期値 : 現在のサイトのルートから取得したツリー）
+     *  - `currentId` : 現在表示しているページのID（初期値 : 現在のコンテンツのID）
+     *  - `data` : エレメントに追加で渡す変数（初期値 : []）
+     *  - `cache` : キャッシュを有効にする場合に true を指定。ログイン中は無効（初期値 : false）
+     *  ※ その他のオプションについては、View::element() を参照
      * @return void
      * @checked
      * @noTodo
@@ -1950,10 +1990,16 @@ class BcBaserHelper extends Helper
     /**
      * グローバルメニューを取得する
      *
-     * @param array $level 取得する階層（初期値 : 1）
-     * @param array $options オプション（初期値 : array()）
-     *    ※ その他のパラメータについては、View::element() を参照
-     * @return string
+     * 現在のサイトのコンテンツを、global_menu エレメントで出力する。
+     *
+     * @param int $level 取得する階層数（初期値 : 5）※ BcBaserHelper::globalMenu() の初期値は 1
+     * @param array $options オプション（初期値 : []）
+     *  - `tree` : ツリーデータを指定する（初期値 : 現在のサイトのルートから取得したツリー）
+     *  - `currentId` : 現在表示しているページのID（初期値 : 現在のコンテンツのID）
+     *  - `data` : エレメントに追加で渡す変数（初期値 : []）
+     *  - `cache` : キャッシュを有効にする場合に true を指定。ログイン中は無効（初期値 : false）
+     *  ※ その他のオプションについては、View::element() を参照
+     * @return string グローバルメニュー
      * @checked
      * @noTodo
      * @unitTest
@@ -2002,9 +2048,10 @@ class BcBaserHelper extends Helper
     /**
      * サイトマップを出力する
      *
-     * ログインしていない場合はキャッシュする
+     * contents_menu エレメントで、HTMLカスタマイズ可能
      *
-     * @param int $siteId サイトID
+     * @param int $siteId サイトID（初期値 : 0）
+     * @return void
      * @checked
      * @noTodo
      * @unitTest ラッパーメソッドのためユニットテストはスキップする
@@ -2017,9 +2064,9 @@ class BcBaserHelper extends Helper
     /**
      * サイトマップを取得する
      *
-     * ログインしていない場合はキャッシュする
+     * contents_menu エレメントで、HTMLカスタマイズ可能
      *
-     * @param int $siteId サイトID
+     * @param int $siteId サイトID（初期値 : 0）
      * @return string サイトマップ
      * @checked
      * @noTodo
@@ -2234,9 +2281,12 @@ class BcBaserHelper extends Helper
     /**
      * コンテンツナビを出力する
      *
-     * @param array $data 読み込むテンプレートに引き継ぐパラメータ（初期値 : array()）
-     * @param array $options オプション（初期値 : array()）
-     *    ※ その他のパラメータについては、View::element() を参照
+     * contents_navi エレメントを読み込む。
+     *
+     * @param array $data 読み込むテンプレートに引き継ぐパラメータ（初期値 : []）
+     * @param array $options オプション（初期値 : []）
+     *  - `subDir` : エレメントのパスについてプレフィックスによるサブディレクトリを追加するかどうか（初期値 : true）
+     *  ※ その他のオプションについては、View::element() を参照
      * @return void
      * @checked
      * @noTodo
@@ -2248,11 +2298,13 @@ class BcBaserHelper extends Helper
     }
 
     /**
-     * パンくずリストを出力する
+     * パンくずリストのエレメント（crumbs）を出力する
      *
-     * @param array $data 読み込むテンプレートに引き継ぐパラメータ（初期値 : array()）
-     * @param array $options オプション（初期値 : array()）
-     *    ※ その他のパラメータについては、View::element() を参照
+     * @param array $data 読み込むテンプレートに引き継ぐパラメータ（初期値 : []）
+     *  - `onSchema` : 構造化データ付きで出力するかどうか（初期値 : false）
+     * @param array $options オプション（初期値 : []）
+     *  - `subDir` : エレメントのパスについてプレフィックスによるサブディレクトリを追加するかどうか（初期値 : true）
+     *  ※ その他のオプションについては、View::element() を参照
      * @return void
      * @checked
      * @noTodo
@@ -2270,9 +2322,13 @@ class BcBaserHelper extends Helper
     /**
      * Google Analytics のトラッキングコードを出力する
      *
-     * @param array $data 読み込むテンプレートに引き継ぐパラメータ（初期値 : array()）
-     * @param array $options オプション（初期値 : array()）
-     *    ※ その他のパラメータについては、View::element() を参照
+     * google_analytics エレメントを読み込む。
+     *
+     * @param array $data 読み込むテンプレートに引き継ぐパラメータ（初期値 : []）
+     *  - `googleAnalyticsId` : Google Analytics のID（初期値 : システム基本設定の値）
+     * @param array $options オプション（初期値 : []）
+     *  - `subDir` : エレメントのパスについてプレフィックスによるサブディレクトリを追加するかどうか（初期値 : true）
+     *  ※ その他のオプションについては、View::element() を参照
      * @return void
      * @checked
      * @noTodo
@@ -2321,9 +2377,12 @@ class BcBaserHelper extends Helper
     /**
      * 表示件数設定機能を出力する
      *
-     * @param array $data 読み込むテンプレートに引き継ぐパラメータ（初期値 : array()）
-     * @param array $options オプション（初期値 : array()）
-     *    ※ その他のパラメータについては、View::element() を参照
+     * list_num エレメントを読み込む。
+     *
+     * @param array $data 読み込むテンプレートに引き継ぐパラメータ（初期値 : []）
+     * @param array $options オプション（初期値 : []）
+     *  - `subDir` : エレメントのパスについてプレフィックスによるサブディレクトリを追加するかどうか（初期値 : true）
+     *  ※ その他のオプションについては、View::element() を参照
      * @return void
      * @checked
      * @noTodo
@@ -2335,11 +2394,14 @@ class BcBaserHelper extends Helper
     }
 
     /**
-     * サイト内検索フォームを出力
+     * サイト内検索フォームを出力する
      *
-     * @param array $data 読み込むテンプレートに引き継ぐパラメータ（初期値 : array()）
-     * @param array $options オプション（初期値 : array()）
-     *    ※ その他のパラメータについては、View::element() を参照
+     * site_search_form エレメントを読み込む。
+     *
+     * @param array $data 読み込むテンプレートに引き継ぐパラメータ（初期値 : []）
+     * @param array $options オプション（初期値 : []）
+     *  - `subDir` : エレメントのパスについてプレフィックスによるサブディレクトリを追加するかどうか
+     *  ※ その他のオプションについては、View::element() を参照
      * @return void
      * @checked
      * @noTodo
@@ -2351,12 +2413,15 @@ class BcBaserHelper extends Helper
     }
 
     /**
-     * サイト内検索フォームを取得
+     * サイト内検索フォームを取得する
      *
-     * @param array $data 読み込むテンプレートに引き継ぐパラメータ（初期値 : array()）
-     * @param array $options オプション（初期値 : array()）
-     *    ※ その他のパラメータについては、View::element() を参照
-     * @return string
+     * site_search_form エレメントを読み込む。
+     *
+     * @param array $data 読み込むテンプレートに引き継ぐパラメータ（初期値 : []）
+     * @param array $options オプション（初期値 : []）
+     *  - `subDir` : エレメントのパスについてプレフィックスによるサブディレクトリを追加するかどうか
+     *  ※ その他のオプションについては、View::element() を参照
+     * @return string サイト内検索フォーム
      * @checked
      * @noTodo
      * @unitTest
@@ -2411,7 +2476,7 @@ class BcBaserHelper extends Helper
     /**
      * WebサイトURLを取得する
      *
-     * @return string サイト基本設定のWebサイト名
+     * @return string 環境設定（BcEnv.siteUrl）のWebサイトURL
      * @checked
      * @noTodo
      * @unitTest
@@ -2475,8 +2540,10 @@ class BcBaserHelper extends Helper
     }
 
     /**
-     * コンテンツ作成日を取得
-     * @return null|string
+     * 現在のコンテンツの作成日を取得する
+     *
+     * @param string $format 日付フォーマット（PHP の date() の形式）（初期値 : Y/m/d H:i）
+     * @return string 作成日。作成日がない場合は空文字
      * @checked
      * @noTodo
      * @unitTest
@@ -2493,10 +2560,10 @@ class BcBaserHelper extends Helper
     }
 
     /**
-     * コンテンツ更新日を取得
+     * 現在のコンテンツの更新日を取得する
      *
-     * @param string $format
-     * @return null|string
+     * @param string $format 日付フォーマット（PHP の date() の形式）（初期値 : Y/m/d H:i）
+     * @return string 更新日。更新日がない場合は空文字
      * @checked
      * @noTodo
      * @unitTest
@@ -2525,6 +2592,10 @@ class BcBaserHelper extends Helper
 
     /**
      * 更新情報を取得する
+     *
+     * update_info エレメントに、現在のコンテンツの作成日（$createdDate）と更新日（$modifiedDate）を渡す。
+     *
+     * @return string 更新情報
      * @checked
      * @noTodo
      * @unitTest
@@ -2539,10 +2610,13 @@ class BcBaserHelper extends Helper
     }
 
     /**
-     * 関連サイトのリンク一覧を取得
+     * 関連サイトのリンク一覧を取得する
      *
-     * @param int $id コンテンツID
-     * @param array $excludeIds 除外するサイトID
+     * related_site_links エレメントで、HTMLカスタマイズ可能
+     *
+     * @param int|null $id コンテンツID（初期値 : null）※ 省略した場合は現在のコンテンツ
+     * @param array $excludeIds 除外するサイトID（初期値 : []）
+     * @return string 関連サイトのリンク一覧
      * @checked
      * @noTodo
      * @unitTest
@@ -2556,9 +2630,13 @@ class BcBaserHelper extends Helper
     }
 
     /**
-     * 関連サイトのリンク一覧を表示
+     * 関連サイトのリンク一覧を出力する
      *
-     * @param int $id コンテンツID
+     * related_site_links エレメントで、HTMLカスタマイズ可能
+     *
+     * @param int|null $id コンテンツID（初期値 : null）※ 省略した場合は現在のコンテンツ
+     * @param array $excludeIds 除外するサイトID（初期値 : []）
+     * @return void
      * @checked
      * @noTodo
      * @unitTest ラッパーメソッドのためユニットテストはスキップする
@@ -2569,9 +2647,12 @@ class BcBaserHelper extends Helper
     }
 
     /**
-     * After Render
+     * ビューのレンダリング後に、canonical と alternate のタグを meta ブロックへ追加する
      *
-     * @param string $viewFile
+     * 管理画面の場合と、現在のサイトを特定できない場合は何もしない。
+     *
+     * @param Event $event イベント
+     * @return void
      * @checked
      */
     public function afterRender(Event $event)
@@ -2688,9 +2769,12 @@ class BcBaserHelper extends Helper
     }
 
     /**
-     * トップページのタイトルをセットする
+     * トップページのタイトルを設定する
      *
-     * @param string $title
+     * 設定した値は、トップページの title タグに利用する。
+     *
+     * @param string|null $title タイトル（初期値 : null）※ 省略した場合は現在のページのタイトル
+     * @return void
      * @checked
      * @noTodo
      */
@@ -2755,8 +2839,8 @@ class BcBaserHelper extends Helper
     /**
      * Plugin 内の Baserヘルパを取得する
      *
-     * @param string $name
-     * @return bool|mixed Plugin 内の Baserヘルパ
+     * @param string $name プラグイン名
+     * @return mixed Plugin 内の Baserヘルパ。存在しない場合は false
      * @checked
      * @noTodo
      * @unitTest
@@ -2772,13 +2856,13 @@ class BcBaserHelper extends Helper
     /**
      * 親フォルダを取得する
      *
-     * - 引数なしで現在のコンテンツの親情報を取得
+     * - $id に null を指定して、現在のコンテンツの親情報を取得
      * - $id を指定して取得する事ができる
      * - $direct を false に設定する事で、最上位までの親情報を取得
      *
-     * @param int $id
-     * @param bool $direct
-     * @return mixed false|array
+     * @param int|null $id コンテンツID
+     * @param bool $direct 直接の親だけを取得するかどうか（初期値 : true）
+     * @return EntityInterface|array|false 親フォルダ。$direct が false の場合は親フォルダの配列。存在しない場合は false
      * @checked
      * @noTodo
      * @unitTest ラッパーメソッドのためユニットテスト不要
@@ -2825,8 +2909,12 @@ class BcBaserHelper extends Helper
     /**
      * JavaScript に変数を引き渡す
      *
+     * ※ 現在は $value が HtmlHelper::scriptBlock() のオプションとして扱われ、変数として引き渡されない。
+     * 変数を引き渡す場合は、BcHtmlHelper::setScript() を利用する。
+     *
      * @param string $variable 変数名（グローバル変数）
      * @param array $value 値（連想配列）
+     * @return string|null script タグ
      * @checked
      * @noTodo
      * @unitTest ラッパーメソッドのためユニットテスト不要
@@ -2863,8 +2951,8 @@ class BcBaserHelper extends Helper
     /**
      * プラグインがロードされているか判定する
      *
-     * @param string $plugin
-     * @return bool
+     * @param string $plugin プラグイン名（例：BcBlog）
+     * @return bool ロードされている場合は true を返す
      * @checked
      * @noTodo
      * @checked
@@ -2894,8 +2982,8 @@ class BcBaserHelper extends Helper
     /**
      * フルURLに変換する
      *
-     * @param string $url
-     * @return string
+     * @param string $url ルートからのURL（例：/about）
+     * @return string http から始まるURL
      * @checked
      * @noTodo
      * @checked

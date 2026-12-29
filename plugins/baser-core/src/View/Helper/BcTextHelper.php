@@ -53,9 +53,9 @@ class BcTextHelper extends TextHelper
 // CUSTOMIZE ADD 2014/07/03 ryuring
 // >>>
     /**
-     * boolean型を ○ または ― マークで出力
+     * boolean型のデータを ○ または ― マークで取得する
      *
-     * @param boolean $value
+     * @param bool|int $value 値
      * @return string ○ または ―
      * @checked
      * @noTodo
@@ -143,9 +143,10 @@ class BcTextHelper extends TextHelper
     }
 
     /**
-     * 都道府県のリストを出力
+     * 都道府県のリストを取得する
      *
-     * @return array 都道府県リスト
+     * @param string|false $empty 未選択の場合の表示名（初期値 : ''）※ 省略した場合は「都道府県」、false の場合は空文字
+     * @return array 都道府県番号をキー、都道府県名を値とした配列。先頭は未選択用で、キーは空文字
      * @checked
      * @noTodo
      * @unitTest
@@ -173,10 +174,10 @@ class BcTextHelper extends TextHelper
     }
 
     /**
-     * 性別を出力
+     * 性別を取得する
      *
-     * @param array $value
-     * @return string
+     * @param int|string $value 性別の番号（1：男、2：女）（初期値 : 1）
+     * @return string 男/女。該当しない場合は空文字
      * @checked
      * @noTodo
      * @unitTest
@@ -233,7 +234,9 @@ class BcTextHelper extends TextHelper
     /**
      * データをチェックして空の場合に指定した値を返す
      *
-     * @param mixed $value
+     * 0 や '0' も空として扱う。
+     *
+     * @param mixed $value 対象のデータ
      * @param mixed $noValue データが空の場合に返す値
      * @return mixed そのままのデータ/空の場合のデータ
      * @checked
@@ -250,13 +253,12 @@ class BcTextHelper extends TextHelper
     }
 
     /**
-     * boolean型のデータを可、不可で出力
+     * boolean型のデータを可、不可で取得する
      *
      * 0 or 1 の int も許容する
-     * 文字列を与えた場合には、不可を出力
      *
-     * @param boolean $value
-     * @return    string    可/不可
+     * @param bool|int $value 値
+     * @return string 可/不可
      * @checked
      * @noTodo
      * @unitTest
@@ -268,9 +270,9 @@ class BcTextHelper extends TextHelper
     }
 
     /**
-     * boolean型用を有無で出力
+     * boolean型のデータを有、無で取得する
      *
-     * @param boolean $value
+     * @param bool|int $value 値
      * @return string 有/無
      * @checked
      * @noTodo
@@ -419,12 +421,12 @@ class BcTextHelper extends TextHelper
     }
 
     /**
-     * 日付より年齢を取得する
+     * 生年月日より年齢を取得する
      *
-     * @param string $birthday
-     * @param string $suffix
-     * @param mixed $noValue
-     * @return mixed
+     * @param string $birthday 生年月日（strtotime() で解析できる形式）
+     * @param string $suffix 接尾辞（初期値 : 歳）
+     * @param mixed $noValue 生年月日が空の場合に返す値（初期値 : 不明）
+     * @return mixed 接尾辞付きの年齢（例：30歳）
      * @checked
      * @noTodo
      * @unitTest
@@ -448,9 +450,9 @@ class BcTextHelper extends TextHelper
     }
 
     /**
-     * boolean型用のリストを有効、無効で出力
+     * boolean型用のリストを有効、無効で取得する
      *
-     * @return array 可/不可リスト
+     * @return array 無効（0）/有効（1）のリスト
      * @checked
      * @noTodo
      * @unitTest
@@ -461,10 +463,10 @@ class BcTextHelper extends TextHelper
     }
 
     /**
-     * boolean型用を無効・有効で出力
+     * boolean型のデータを有効、無効で取得する
      *
-     * @param boolean
-     * @return string 無効/有効
+     * @param bool|int $value 値
+     * @return string 有効/無効
      * @checked
      * @noTodo
      * @unitTest
@@ -483,7 +485,9 @@ class BcTextHelper extends TextHelper
      * リンク外に出るケースがあるため、リンク直後のスラッシュだけ補正する。
      *
      * @param string $text テキスト
-     * @param array<string, mixed> $options リンクオプション
+     * @param array<string, mixed> $options リンクのオプション（初期値 : []）
+     *  - `escape` : テキストをエスケープするかどうか（初期値 : true）
+     *  ※ その他のオプションは、a タグの属性となる。（HtmlHelper::link() を参照）
      * @return string リンク化後テキスト
      * @checked
      * @noTodo

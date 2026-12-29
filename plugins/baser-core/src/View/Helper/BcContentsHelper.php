@@ -184,11 +184,12 @@ class BcContentsHelper extends Helper
     }
 
     /**
-     * アクションが利用可能かどうか確認する
+     * ログイン中のユーザーが、コンテンツに対するアクションを利用可能かどうか確認する
      *
      * @param string $type コンテンツタイプ
-     * @param string $action アクション
+     * @param string $action アクション（manage / add / edit / delete / copy / dblclick）
      * @param int $entityId コンテンツを特定するID
+     * @return bool 利用可能な場合は true を返す
      * @checked
      * @unitTest
      * @noTodo
@@ -259,11 +260,11 @@ class BcContentsHelper extends Helper
     }
 
     /**
-     * プレフィックスなしのURLを取得する
+     * サイトのプレフィックスを除いたURLを取得する
      *
-     * @param string $url
-     * @param int $siteId
-     * @return mixed
+     * @param string $url コンテンツ管理上のURL
+     * @param int $siteId サイトID
+     * @return string プレフィックスを除いたURL
      * @checked
      * @noTodo
      * @unitTest ラッパーメソッドのためテスト不要
@@ -274,10 +275,12 @@ class BcContentsHelper extends Helper
     }
 
     /**
-     * 現在のURLを元に指定したサブサイトのURLを取得する
+     * 現在のURLを元に指定したサイトのURLを取得する
      *
-     * @param string $siteName
-     * @return mixed|string
+     * ※ baserCMS 4系のクラス（ClassRegistry）に依存しているため、現在は利用できない。
+     *
+     * @param string $siteName サイトの識別名称
+     * @return string URL。サイトが存在しない場合は空文字
      */
     public function getCurrentRelatedSiteUrl($siteName)
     {
@@ -298,14 +301,18 @@ class BcContentsHelper extends Helper
     }
 
     /**
-     * コンテンツリストをツリー構造で取得する
+     * 公開中のコンテンツをツリー構造で取得する
      *
-     * @param int $id コンテンツID
-     * @param int $level 階層を指定する場合に階層数を指定
-     * @param array $options オプション
-     *  - `type` : コンテンツタイプ
+     * $id で指定したコンテンツの配下を取得する。各コンテンツの子は `children` で参照できる。
+     *
+     * @param int $id 起点となるコンテンツID（初期値 : 1）
+     * @param int|null $level 階層を指定する場合に階層数を指定（初期値 : null）
+     * @param array $options オプション（初期値 : []）
+     *  - `type` : コンテンツタイプで絞り込む。コンテンツフォルダは常に含む（例：Page）
      *  - `order` : ソート順（初期値：['Contents.site_id', 'Contents.lft']）
-     *  - `siteId` : サイトID
+     *  - `siteId` : サイトIDで絞り込む（初期値 : null）
+     *  - `conditions` : CakePHP形式の検索条件を追加する
+     * @return ResultSetInterface ツリー構造のコンテンツ。起点となるコンテンツが公開中でない場合は空
      * @checked
      * @noTodo
      * @unitTest
@@ -352,9 +359,9 @@ class BcContentsHelper extends Helper
      * - $id を指定して取得する事ができる
      * - $direct を false に設定する事で、最上位までの親情報を取得
      *
-     * @param null $id
-     * @param bool $direct 直接の親かどうか
-     * @return EntityInterface|array|false
+     * @param int|null $id コンテンツID（初期値 : null）※ 省略した場合は現在のコンテンツ
+     * @param bool $direct 直接の親だけを取得するかどうか（初期値 : true）
+     * @return EntityInterface|array|false 親コンテンツ。$direct が false の場合は、最上位から順に並べた配列。存在しない場合は false
      * @checked
      * @noTodo
      * @unitTest
@@ -403,11 +410,14 @@ class BcContentsHelper extends Helper
     }
 
     /**
-     * 関連サイトのコンテンツを取得
+     * 関連サイトのコンテンツを取得する
      *
-     * @param int $id コンテンツID
-     * @param array $options
-     * @return array|false
+     * メインサイトのコンテンツと、それに連携している各サイトのコンテンツのうち、公開中のものを取得する。
+     *
+     * @param int|null $id メインサイト側のコンテンツID（初期値 : null）※ 省略した場合は現在のコンテンツから判定
+     * @param array $options オプション（初期値 : []）
+     *  - `excludeIds` : 除外するサイトIDの配列（初期値 : []）
+     * @return array|false コンテンツの配列。現在のコンテンツを特定できない場合は false
      */
     public function getRelatedSiteContents(?int $id = null, array $options = []): array|false
     {
@@ -430,8 +440,13 @@ class BcContentsHelper extends Helper
     /**
      * 関連サイトのリンク情報を取得する
      *
-     * @param int $id
-     * @return array
+     * @param int|null $id メインサイト側のコンテンツID（初期値 : null）※ 省略した場合は現在のコンテンツから判定
+     * @param array $options オプション（初期値 : []）
+     *  - `excludeIds` : 除外するサイトIDの配列（初期値 : []）
+     * @return array 次のキーを持つ配列のリスト
+     *  - `prefix` : サイトの識別名称
+     *  - `name` : サイト名
+     *  - `url` : コンテンツ管理上のURL
      * @noTodo
      * @checked
      * @unitTest
@@ -456,11 +471,15 @@ class BcContentsHelper extends Helper
     }
 
     /**
-     * フォルダリストを取得する
+     * コンテンツフォルダのリストを取得する
      *
-     * @param int $siteId
-     * @param array $options
-     * @return array|bool
+     * 階層を字下げで表現したタイトルの一覧で、セレクトボックスの選択肢に利用できる。
+     *
+     * @param int|null $siteId サイトID（初期値 : null）※ 省略した場合は全サイト
+     * @param array $options オプション（初期値 : []）
+     *  - `excludeId` : 除外するコンテンツID（初期値 : null）
+     *  - `conditions` : CakePHP形式の検索条件
+     * @return array|bool コンテンツIDをキー、タイトルを値とした配列
      * @checked
      * @noTodo
      * @unitTest
@@ -507,15 +526,15 @@ class BcContentsHelper extends Helper
     }
 
     /**
-     * エンティティIDからコンテンツの情報を取得
+     * エンティティIDから公開中のコンテンツの情報を取得する
      *
      * @param int $id エンティティID
      * @param string $contentType コンテンツタイプ
-     * ('Page','MailContent','BlogContent','ContentFolder')
-     * @param string $field 取得したい値
-     *  'name','url','title'など　初期値：Null
-     *  省略した場合配列を取得
-     * @return array|string|bool
+     *  ('Page','MailContent','BlogContent','ContentFolder' など)
+     * @param string|null $field 取得したい値（初期値 : null）
+     *  'name','url','title'など
+     *  省略した場合はエンティティを取得
+     * @return EntityInterface|mixed|false コンテンツ、または $field で指定した値。存在しない場合は false
      * @checked
      * @noTodo
      * @unitTest
@@ -527,15 +546,15 @@ class BcContentsHelper extends Helper
     }
 
     /**
-     * urlからコンテンツの情報を取得
+     * URLから公開中のコンテンツの情報を取得する
      *
-     * @param string $url
+     * @param string $url コンテンツ管理上のURL（例：/about）
      * @param string $contentType コンテンツタイプ
-     * ('Page','MailContent','BlogContent','ContentFolder')
-     * @param string $field 取得したい値
-     *  'name','url','title'など　初期値：Null
-     *  省略した場合配列を取得
-     * @return array|string|bool
+     *  ('Page','MailContent','BlogContent','ContentFolder' など)
+     * @param string|null $field 取得したい値（初期値 : null）
+     *  'name','url','title'など
+     *  省略した場合はエンティティを取得
+     * @return EntityInterface|mixed|false コンテンツ、または $field で指定した値。存在しない場合は false
      * @checked
      * @noTodo
      * @unitTest
@@ -631,8 +650,8 @@ class BcContentsHelper extends Helper
     /**
      * サイトIDからサイトルートとなるコンテンツを取得する
      *
-     * @param int $siteId
-     * @return Content
+     * @param int $siteId サイトID
+     * @return Content サイトルートのコンテンツ
      * @checked
      * @noTodo
      * @unitTest
@@ -645,8 +664,8 @@ class BcContentsHelper extends Helper
     /**
      * サイトIDからサイトルートとなるコンテンツIDを取得する
      *
-     * @param int $siteId
-     * @return string|bool
+     * @param int $siteId サイトID
+     * @return int|false コンテンツID。存在しない場合は false
      * @checked
      * @noTodo
      * @unitTest
@@ -686,10 +705,11 @@ class BcContentsHelper extends Helper
     }
 
     /**
-     * コンテンツIDよりフルURLを取得する
+     * コンテンツIDよりURLを取得する
      *
      * @param int $id コンテンツID
-     * @return mixed
+     * @param bool $full http からのフルのURLかどうか（初期値 : false）
+     * @return string|false URL。$id が数値でない場合は空文字、コンテンツが存在しない場合は false
      * @checked
      * @noTodo
      * @unitTest ラッパーメソッドのためテスト不要
@@ -784,16 +804,14 @@ class BcContentsHelper extends Helper
     /**
      * フォルダ内の次のコンテンツへのリンクを取得する
      *
-     * MEMO: BcRequest.(agent).aliasは廃止
-     *
-     * @param string $title
-     * @param array $options オプション（初期値 : array()）
-     *    - `class` : CSSのクラス名（初期値 : 'next-link'）
-     *    - `arrow` : 表示文字列（初期値 : ' ≫'）
-     *    - `overFolder` : フォルダ外も含めるかどうか（初期値 : false）
-     *        ※ overFolder が true の場合は、BcPageHelper::contentsNaviAvailable() が false だとしても強制的に出力する
-     *    - `escape` : エスケープするかどうか
-     * @return mixed コンテンツナビが無効かつオプションoverFolderがtrueでない場合はfalseを返す
+     * @param string $title リンクのタイトル（初期値 : ''）※ 省略した場合は、次のコンテンツのタイトルと `arrow`
+     * @param array $options オプション（初期値 : []）
+     *  - `class` : CSSのクラス名（初期値 : 'next-link'）
+     *  - `arrow` : $title を省略した場合に、タイトルの後に付ける文字列（初期値 : ' ≫'）
+     *  - `overFolder` : フォルダ外も含めるかどうか（初期値 : false）
+     *  - `escape` : エスケープするかどうか（初期値 : true）
+     *  ※ その他のオプションについては、BcBaserHelper::getLink() を参照
+     * @return string|false 次のコンテンツがない場合は false
      * @checked
      * @noTodo
      * @unitTest
@@ -833,13 +851,16 @@ class BcContentsHelper extends Helper
     /**
      * フォルダ内の次のコンテンツへのリンクを出力する
      *
-     * @param string $title
-     * @param array $options オプション（初期値 : array()）
-     *    - `class` : CSSのクラス名（初期値 : 'next-link'）
-     *    - `arrow` : 表示文字列（初期値 : ' ≫'）
-     *    - `overFolder` : フォルダ外も含めるかどうか（初期値 : false）
-     *        ※ overFolder が true の場合は、BcPageHelper::contentsNaviAvailable() が false だとしても強制的に出力する
-     * @return @return void コンテンツナビが無効かつオプションoverFolderがtrueでない場合はfalseを出力する
+     * 次のコンテンツがない場合は何も出力しない。
+     *
+     * @param string $title リンクのタイトル（初期値 : ''）※ 省略した場合は、次のコンテンツのタイトルと `arrow`
+     * @param array $options オプション（初期値 : []）
+     *  - `class` : CSSのクラス名（初期値 : 'next-link'）
+     *  - `arrow` : $title を省略した場合に、タイトルの後に付ける文字列（初期値 : ' ≫'）
+     *  - `overFolder` : フォルダ外も含めるかどうか（初期値 : false）
+     *  - `escape` : エスケープするかどうか（初期値 : true）
+     *  ※ その他のオプションについては、BcBaserHelper::getLink() を参照
+     * @return void
      * @checked
      * @noTodo
      * @unitTest
@@ -853,13 +874,14 @@ class BcContentsHelper extends Helper
     /**
      * フォルダ内の前のコンテンツへのリンクを取得する
      *
-     * @param string $title
-     * @param array $options オプション（初期値 : array()）
-     *    - `class` : CSSのクラス名（初期値 : 'prev-link'）
-     *    - `arrow` : 表示文字列（初期値 : ' ≫'）
-     *    - `overFolder` : フォルダ外も含めるかどうか（初期値 : false）
-     *    - `escape` : エスケープするかどうか
-     * @return string|false
+     * @param string $title リンクのタイトル（初期値 : ''）※ 省略した場合は、`arrow` と前のコンテンツのタイトル
+     * @param array $options オプション（初期値 : []）
+     *  - `class` : CSSのクラス名（初期値 : 'prev-link'）
+     *  - `arrow` : $title を省略した場合に、タイトルの前に付ける文字列（初期値 : '≪ '）
+     *  - `overFolder` : フォルダ外も含めるかどうか（初期値 : false）
+     *  - `escape` : エスケープするかどうか（初期値 : true）
+     *  ※ その他のオプションについては、BcBaserHelper::getLink() を参照
+     * @return string|false 前のコンテンツがない場合は false
      * @checked
      * @noTodo
      * @unitTest
@@ -899,13 +921,16 @@ class BcContentsHelper extends Helper
     /**
      * フォルダ内の前のコンテンツへのリンクを出力する
      *
-     * @param string $title
-     * @param array $options オプション（初期値 : array()）
-     *    - `class` : CSSのクラス名（初期値 : 'prev-link'）
-     *    - `arrow` : 表示文字列（初期値 : ' ≫'）
-     *    - `overFolder` : フォルダ外も含めるかどうか（初期値 : false）
-     *        ※ overFolder が true の場合は、BcPageHelper::contentsNaviAvailable() が false だとしても強制的に出力する
-     * @return void コンテンツナビが無効かつオプションoverFolderがtrueでない場合はfalseを返す
+     * 前のコンテンツがない場合は何も出力しない。
+     *
+     * @param string $title リンクのタイトル（初期値 : ''）※ 省略した場合は、`arrow` と前のコンテンツのタイトル
+     * @param array $options オプション（初期値 : []）
+     *  - `class` : CSSのクラス名（初期値 : 'prev-link'）
+     *  - `arrow` : $title を省略した場合に、タイトルの前に付ける文字列（初期値 : '≪ '）
+     *  - `overFolder` : フォルダ外も含めるかどうか（初期値 : false）
+     *  - `escape` : エスケープするかどうか（初期値 : true）
+     *  ※ その他のオプションについては、BcBaserHelper::getLink() を参照
+     * @return void
      * @checked
      * @noTodo
      * @unitTest
@@ -974,7 +999,8 @@ class BcContentsHelper extends Helper
 
     /**
      * フロントページにおいて現在のコンテンツを取得する
-     * @return false|Site
+     *
+     * @return Content|null|false 現在のコンテンツ。管理画面の場合は false
      * @checked
      * @noTodo
      * @unitTest

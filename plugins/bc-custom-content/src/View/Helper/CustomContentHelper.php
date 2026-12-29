@@ -93,8 +93,8 @@ class CustomContentHelper extends CustomContentAppHelper
     /**
      * カスタムコンテンツに説明文が存在するか判定する
      *
-     * @param CustomContent $content
-     * @return bool
+     * @param CustomContent $content カスタムコンテンツ
+     * @return bool 存在する場合は true を返す
      * @checked
      * @noTodo
      * @unitTest
@@ -107,8 +107,8 @@ class CustomContentHelper extends CustomContentAppHelper
     /**
      * カスタムコンテンツの説明文を取得する
      *
-     * @param CustomContent $content
-     * @return string
+     * @param CustomContent $content カスタムコンテンツ
+     * @return string 説明文
      * @checked
      * @noTodo
      * @unitTest
@@ -121,7 +121,10 @@ class CustomContentHelper extends CustomContentAppHelper
     /**
      * カスタムコンテンツの説明文を出力する
      *
-     * @param CustomContent $content
+     * テンプレートでは、$this->BcBaser->customContentDescription() で呼び出す。
+     *
+     * @param CustomContent $content カスタムコンテンツ
+     * @return void
      * @checked
      * @noTodo
      */
@@ -133,8 +136,10 @@ class CustomContentHelper extends CustomContentAppHelper
     /**
      * カスタムエントリーのタイトルを取得する
      *
-     * @param CustomEntry $entry
-     * @return string
+     * エスケープはしないため、出力時は h() を利用する。
+     *
+     * @param CustomEntry $entry カスタムエントリー
+     * @return string タイトル
      * @checked
      * @noTodo
      * @unitTest
@@ -145,11 +150,14 @@ class CustomContentHelper extends CustomContentAppHelper
     }
 
     /**
-     * カスタムエントリーのタイトルを週ty録する
+     * カスタムエントリーのタイトルを出力する
      *
-     * @param CustomEntry $entry
-     * @param array $options
+     * テンプレートでは、$this->BcBaser->customEntryTitle() で呼び出す。
+     *
+     * @param CustomEntry $entry カスタムエントリー
+     * @param array $options オプション（初期値 : []）
      *  - `link`: 詳細ページへのリンクタグとして出力するかどうか（初期値：true）
+     * @return void
      * @checked
      * @noTodo
      */
@@ -171,8 +179,8 @@ class CustomContentHelper extends CustomContentAppHelper
     /**
      * カスタムエントリーの公開日を取得する
      *
-     * @param CustomEntry $entry
-     * @return string
+     * @param CustomEntry $entry カスタムエントリー
+     * @return string ロケールの標準の形式に変換した公開日。公開日がない場合は空文字
      * @checked
      * @noTodo
      * @unitTest
@@ -185,7 +193,10 @@ class CustomContentHelper extends CustomContentAppHelper
     /**
      * カスタムエントリーの公開日を出力する
      *
-     * @param CustomEntry $entry
+     * テンプレートでは、$this->BcBaser->customEntryPublished() で呼び出す。
+     *
+     * @param CustomEntry $entry カスタムエントリー
+     * @return void
      * @checked
      * @noTodo
      * @unitTest ラッパーメソッドに付きテスト不要
@@ -198,9 +209,12 @@ class CustomContentHelper extends CustomContentAppHelper
     /**
      * カスタムエントリーのフィールドのタイトルを取得する
      *
-     * @param CustomEntry|array $entry
-     * @param string $fieldName
-     * @return array|bool|float|int|mixed|string|null
+     * エスケープ済みの値を返す。
+     * テンプレートでは、$this->BcBaser->getCustomFieldTitle() で呼び出す。
+     *
+     * @param CustomEntry|array $entry カスタムエントリー
+     * @param string $fieldName フィールド名
+     * @return string フィールドのタイトル
      * @checked
      * @noTodo
      * @unitTest
@@ -215,10 +229,18 @@ class CustomContentHelper extends CustomContentAppHelper
     /**
      * カスタムエントリーのフィールドの値を取得する
      *
-     * @param CustomEntry|array $entry
-     * @param string $fieldName
-     * @param array $options
-     * @return string|array
+     * フィールドのタイプに応じて、表示用に整形した値を返す。
+     * フロントに表示しない設定のフィールドの場合は、空文字を返す。
+     * テンプレートでは、$this->BcBaser->getCustomFieldValue() で呼び出す。
+     *
+     * @param CustomEntry|array $entry カスタムエントリー
+     * @param string $fieldName フィールド名
+     * @param array $options オプション（初期値 : []）
+     *  - `escape` : 値をエスケープするかどうか（初期値 : true）
+     *  - `beforeHead` / `afterHead` : 前見出しと後見出しを付けるかどうか。管理画面のみ有効（初期値 : true）
+     *  - `beforeLinefeed` / `afterLinefeed` : 前後の改行を付けるかどうか。管理画面のみ有効（初期値 : true）
+     *  ※ その他のオプションについては、フィールドのタイプごとのヘルパー（例：BcCcFileHelper）の get() を参照
+     * @return mixed フィールドの値。グループの場合は、中のフィールドの値の配列
      * @checked
      * @noTodo
      * @unitTest
@@ -257,11 +279,13 @@ class CustomContentHelper extends CustomContentAppHelper
     }
 
     /**
-     * 関連リンクのエンティティを取得する
+     * フィールド名を指定して、関連リンク（テーブルに設定されたフィールドの情報）のエンティティを取得する
      *
-     * @param int $tableId
-     * @param string $fieldName
-     * @return false|mixed
+     * 最初に取得したテーブルの内容を保持するため、別のテーブルを扱う場合は、先に clearCacheLinks() を呼び出す。
+     *
+     * @param int $tableId カスタムテーブルID
+     * @param string $fieldName フィールド名
+     * @return CustomLink|false 関連リンク。存在しない場合は false
      * @checked
      * @noTodo
      * @unitTest
@@ -280,10 +304,11 @@ class CustomContentHelper extends CustomContentAppHelper
     }
 
     /**
-     * Get Field
-     * @param int $tableId
-     * @param string $fieldName
-     * @return CustomField|false
+     * テーブルIDとフィールド名を指定して、カスタムフィールドを取得する
+     *
+     * @param int $tableId カスタムテーブルID
+     * @param string $fieldName フィールド名
+     * @return CustomField|false カスタムフィールド。存在しない場合は false
      * @checked
      * @noTodo
      * @unitTest
@@ -296,10 +321,11 @@ class CustomContentHelper extends CustomContentAppHelper
     }
 
     /**
-     * Is Loop
-     * @param CustomEntry $customEntry
-     * @param string $fieldName
-     * @return bool
+     * 繰り返しを利用するグループフィールドかどうか判定する
+     *
+     * @param CustomEntry $customEntry カスタムエントリー
+     * @param string $fieldName フィールド名
+     * @return bool 繰り返しを利用するグループの場合は true を返す
      * @checked
      * @noTodo
      * @unitTest
@@ -312,11 +338,13 @@ class CustomContentHelper extends CustomContentAppHelper
     }
 
     /**
-     * 関連リンクのエンティティリストを取得する
+     * 有効な関連リンク（テーブルに設定されたフィールドの情報）の一覧を取得する
      *
-     * @param int $tableId
-     * @param bool $isThreaded
-     * @return mixed
+     * テンプレートでは、$this->BcBaser->getCustomLinks() で呼び出す。
+     *
+     * @param int $tableId カスタムテーブルID
+     * @param bool $isThreaded グループの中のフィールドを `children` にまとめた階層構造で取得するかどうか（初期値 : true）
+     * @return \Cake\Datasource\ResultSetInterface 関連リンクの一覧
      * @checked
      * @noTodo
      * @unitTest
@@ -336,11 +364,11 @@ class CustomContentHelper extends CustomContentAppHelper
     }
 
     /**
-     * カスタムリンクの子を取得する
+     * グループフィールドに属する関連リンクを取得する
      *
-     * @param CustomEntry $customEntry
-     * @param string $fieldName
-     * @return \Cake\Datasource\ResultSetInterface
+     * @param CustomEntry $customEntry カスタムエントリー
+     * @param string $fieldName グループのフィールド名
+     * @return \Cake\Datasource\ResultSetInterface 関連リンクの一覧
      * @checked
      * @noTodo
      * @unitTest
@@ -370,9 +398,11 @@ class CustomContentHelper extends CustomContentAppHelper
     /**
      * カスタムエントリーのフィールドについて表示対象かどうか判定する
      *
-     * @param CustomEntry $entry
-     * @param string $fieldName
-     * @return bool
+     * テンプレートでは、$this->BcBaser->isDisplayCustomField() で呼び出す。
+     *
+     * @param CustomEntry $entry カスタムエントリー
+     * @param string $fieldName フィールド名
+     * @return bool フロントに表示する設定の場合は true を返す
      * @checked
      * @noTodo
      * @unitTest
@@ -386,7 +416,14 @@ class CustomContentHelper extends CustomContentAppHelper
     /**
      * フィールド名を指定して、登録されているアイテムのリストを取得する
      *
-     * @param string $fieldName
+     * 公開中のエントリーが存在するアイテムだけを取得する。
+     * アーカイブページに対応しているタイプのフィールド以外の場合は、空の配列を返す。
+     *
+     * @param int $contentId コンテンツID（カスタムコンテンツIDではなく、コンテンツ管理上のID）
+     * @param string $fieldName フィールド名
+     * @param array $options オプション（初期値 : []）
+     *  - `link` : アーカイブページへのリンクタグとして取得するかどうか（初期値 : true）
+     * @return array アイテムのリスト
      */
     public function getFieldItemList(Int $contentId, string $fieldName, array $options = [])
     {
@@ -458,6 +495,11 @@ class CustomContentHelper extends CustomContentAppHelper
 
     /**
      * カスタムエントリーが存在する年のリストを取得する
+     *
+     * 各年は、年別アーカイブページへのリンクタグとして取得する。
+     *
+     * @param int $contentId コンテンツID（カスタムコンテンツIDではなく、コンテンツ管理上のID）
+     * @return array 年別アーカイブページへのリンクタグのリスト
      */
     public function getYearList(Int $contentId)
     {
@@ -501,10 +543,25 @@ class CustomContentHelper extends CustomContentAppHelper
 
     /**
      * エントリーリストを取得する
-     * @param string $contentsName
-     * @param int $limit
-     * @param array $options
-     * @return string
+     *
+     * カスタムコンテンツのテンプレートフォルダにある entries テンプレートを、$customEntries と $customContent を渡して読み込む。
+     * テンプレートでは、$this->BcBaser->getCustomEntries() で呼び出す。
+     *
+     * @param string $contentsName カスタムコンテンツのコンテンツ名。２階層目以降はURLで指定
+     * @param int $limit 件数（初期値 : 5）
+     * @param array $options オプション（初期値 : []）
+     *  - `limit` : 件数（初期値 : $limit）
+     *  - `page` : ページ数（初期値 : null）
+     *  - `order` : 並び替えの基準となるフィールド（初期値 : created）
+     *  - `direction` : 並び順の方向 [昇順:ASC or 降順:DESC]（初期値 : DESC）
+     *  - `status` : 公開状態。publish で公開中のもの、unpublish で非公開のもの（初期値 : publish）
+     *  - `title` : タイトルまたはスラッグの部分一致で絞り込む
+     *  - `creator_id` : 作成者のユーザーIDで絞り込む
+     *  - `published` : 公開日で絞り込む
+     *  - `publishedYear` : 公開年で絞り込む
+     *  ※ その他に、フィールド名をキーに指定して絞り込める。フロントの検索対象に設定されているフィールドが対象
+     * @return string エントリーリスト
+     * @throws NotFoundException 指定したコンテンツがカスタムコンテンツでない場合
      */
     public function getEntries(string $contentsName, int $limit = 5, array $options = []): string
     {
@@ -533,9 +590,10 @@ class CustomContentHelper extends CustomContentAppHelper
     }
 
     /**
-     * コンテンツ名を解析する
-     * @param string $contentsName
-     * @return string
+     * コンテンツ名を、前後にスラッシュを付けたURLに変換する
+     *
+     * @param string $contentsName コンテンツ名（例：works）
+     * @return string URL（例：/works/）
      */
     Public function parseContentsName (string $contentsName): string
     {
@@ -550,9 +608,16 @@ class CustomContentHelper extends CustomContentAppHelper
 
     /**
      * エントリーリストを出力する
-     * @param string $contentsName
-     * @param int $limit
-     * @param array $options
+     *
+     * テンプレートでは、$this->BcBaser->customEntries() で呼び出す。
+     *
+     * 《利用例》
+     * $this->BcBaser->customEntries('works', 3)
+     *
+     * @param string $contentsName カスタムコンテンツのコンテンツ名。２階層目以降はURLで指定
+     * @param int $limit 件数（初期値 : 5）
+     * @param array $options オプション（初期値 : []）
+     *  ※ CustomContentHelper::getEntries() を参照
      * @return void
      */
     public function entries(string $contentsName, int $limit = 5, array $options = []): void
@@ -562,8 +627,9 @@ class CustomContentHelper extends CustomContentAppHelper
 
     /**
      * 指定したCustomEntryの前のエントリーを取得する
-     * @param CustomEntry $entry
-     * @return CustomEntry|null
+     *
+     * @param CustomEntry $entry カスタムエントリー
+     * @return CustomEntry|null 前のエントリー。存在しない場合は null
      * @checked
      * @noTodo
      * @unitTest ラッパーメソッドに付きテスト不要
@@ -577,8 +643,9 @@ class CustomContentHelper extends CustomContentAppHelper
 
     /**
      * 指定したCustomEntryの次のエントリーを取得する
-     * @param CustomEntry $entry
-     * @return CustomEntry|null
+     *
+     * @param CustomEntry $entry カスタムエントリー
+     * @return CustomEntry|null 次のエントリー。存在しない場合は null
      * @checked
      * @noTodo
      * @unitTest ラッパーメソッドに付きテスト不要
@@ -593,8 +660,9 @@ class CustomContentHelper extends CustomContentAppHelper
 
     /**
      * 指定したCustomEntryの前のエントリーが存在するか判定する
-     * @param CustomEntry $entry
-     * @return bool
+     *
+     * @param CustomEntry $entry カスタムエントリー
+     * @return bool 存在する場合は true を返す
      * @checked
      * @noTodo
      * @unitTest ラッパーメソッドに付きテスト不要
@@ -606,8 +674,9 @@ class CustomContentHelper extends CustomContentAppHelper
 
     /**
      * 指定したCustomEntryの次のエントリーが存在するか判定する
-     * @param CustomEntry $entry
-     * @return bool
+     *
+     * @param CustomEntry $entry カスタムエントリー
+     * @return bool 存在する場合は true を返す
      * @checked
      * @noTodo
      * @unitTest ラッパーメソッドに付きテスト不要
@@ -619,8 +688,16 @@ class CustomContentHelper extends CustomContentAppHelper
 
     /**
      * 前のエントリーへのリンクを出力する
+     *
+     * 前のエントリーがない場合は何も出力しない。
+     * テンプレートでは、$this->BcBaser->prevCustomEntryLink() で呼び出す。
+     *
      * @param CustomEntry $entry 現在のエントリー
-     * @param array $options リンクタグのオプション（text: リンクテキスト, default: '前の記事へ', htmlAttributes: aタグ属性）
+     * @param string $title リンクテキスト（初期値 : ''）※ 省略した場合は、前のエントリーのタイトル
+     * @param array $options オプション（初期値 : []）
+     *  - `class` : CSSのクラス名（初期値 : prev-link）
+     *  - `arrow` : リンクテキストの前に付ける文字列（初期値 : '≪ '）
+     *  ※ その他のオプションについては、BcBaserHelper::getLink() を参照
      * @return void
      * @checked
      * @noTodo
@@ -646,9 +723,16 @@ class CustomContentHelper extends CustomContentAppHelper
 
     /**
      * 次のエントリーへのリンクを出力する
+     *
+     * 次のエントリーがない場合は何も出力しない。
+     * テンプレートでは、$this->BcBaser->nextCustomEntryLink() で呼び出す。
+     *
      * @param CustomEntry $entry 現在のエントリー
-     * @param string $title リンクテキスト（空の場合は自動生成）
-     * @param array $options リンクタグのオプション（class, arrowなど）
+     * @param string $title リンクテキスト（初期値 : ''）※ 省略した場合は、次のエントリーのタイトル
+     * @param array $options オプション（初期値 : []）
+     *  - `class` : CSSのクラス名（初期値 : next-link）
+     *  - `arrow` : リンクテキストの後に付ける文字列（初期値 : ' ≫'）
+     *  ※ その他のオプションについては、BcBaserHelper::getLink() を参照
      * @return void
      * @checked
      * @noTodo

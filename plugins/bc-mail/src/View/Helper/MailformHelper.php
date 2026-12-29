@@ -255,12 +255,17 @@ class MailformHelper extends BcFreezeHelper
 
 
     /**
-     * create
-     * ファイル添付の対応のためにデフォルト値を変更
+     * メールフォームの開始タグを取得する
      *
-     * @param array $model
-     * @param array $options
-     * @return string
+     * ファイル添付の対応のためにデフォルト値を変更
+     * テンプレートでは、$this->BcBaser->createMailForm() で呼び出す。
+     *
+     * @param mixed $context フォームのコンテキスト（メールメッセージのエンティティなど）（初期値 : null）
+     * @param array $options オプション（初期値 : []）
+     *  - `type` : フォームのタイプ（初期値 : file）
+     *  - `url` : 送信先のURL
+     *  ※ その他のオプションについては、BcFormHelper::create() を参照
+     * @return string フォームの開始タグ
      * @checked
      * @noTodo
      * @unitTest
@@ -277,14 +282,16 @@ class MailformHelper extends BcFreezeHelper
     }
 
     /**
-     * ファイルタグを出力
+     * ファイルタグを取得する
      *
      * MailMessages テーブルの BcUpload 設定を利用して
      * front 側でも tmp プレビューと確認画面のリンク表示を有効にする。
      *
-     * @param string $fieldName
-     * @param array $options
-     * @return string
+     * @param string $fieldName フィールド名
+     * @param array $options オプション（初期値 : []）
+     *  - `table` : BcUpload ビヘイビアを設定しているテーブル名（初期値 : BcMail.MailMessages）
+     *  ※ その他のオプションについては、BcFormHelper::file() を参照
+     * @return string ファイルタグ
      */
     public function file($fieldName, $options = []): string
     {
@@ -296,12 +303,19 @@ class MailformHelper extends BcFreezeHelper
     }
 
     /**
-     * 認証キャプチャを表示する
+     * 認証キャプチャを出力する
      *
-     * @param $fieldName
+     * auth_captcha エレメントを読み込む。
+     * テンプレートでは、$this->BcBaser->mailFormAuthCaptcha() で呼び出す。
+     *
+     * 《利用例》
+     * $this->BcBaser->mailFormAuthCaptcha('auth_captcha', ['helper' => $this->BcBaser])
+     *
+     * @param string $fieldName フィールド名
      * @param array $options オプション（初期値 : []）
-     *    - `separate` : 画像と入力欄の区切り（初期値：''）
-     *    - `class` : CSSクラス名（初期値：auth-captcha-image）
+     *  - `helper` : エレメントの出力に利用する BcBaserHelper（必須）
+     *  - `separate` : 画像と入力欄の区切り（初期値：''）
+     *  - `class` : CSSクラス名（初期値：auth-captcha-image）
      * @return void
      * @checked
      * @noTodo
@@ -330,11 +344,13 @@ class MailformHelper extends BcFreezeHelper
     /**
      * 指定したgroup_validをもつフィールドのエラーを取得する
      *
-     * @param iterable $mailFields
-     * @param string $groupValid
-     * @param array $options
-     * @param bool $distinct 同じエラーメッセージをまとめる
-     * @return array
+     * テンプレートでは、$this->BcBaser->getMailFormGroupValidErrors() で呼び出す。
+     *
+     * @param iterable $mailFields メールフィールドの一覧
+     * @param string $groupValid グループ入力チェックのグループ名
+     * @param array $options error() に引き渡すオプション（初期値 : []）
+     * @param bool $distinct 同じエラーメッセージをまとめる（初期値 : true）
+     * @return array フィールド名をキー、エラーメッセージのHTMLを値とした配列
      * @checked
      * @noTodo
      * @unitTest
@@ -371,10 +387,11 @@ class MailformHelper extends BcFreezeHelper
      *
      * - 次のフィールドがないもの
      * - 次のフィールドがある、次のフィールドとグループが違うもの
+     * テンプレートでは、$this->BcBaser->isMailFormGroupLastField() で呼び出す。
      *
-     * @param iterable $mailFields
-     * @param MailField $currentMailField
-     * @return bool
+     * @param iterable $mailFields メールフィールドの一覧
+     * @param MailField $currentMailField 判定するメールフィールド
+     * @return bool グループの最後の場合は true を返す。グループに属していない場合は false
      * @checked
      * @noTodo
      * @unitTest

@@ -44,8 +44,11 @@ class BcWidgetAreaHelper extends Helper
     /**
      * ウィジェットエリアを出力する
      *
-     * @param int $no ウィジェットエリアNO（初期値 : null）※ 省略した場合は、コンテンツごとに管理システムにて設定されているウィジェットエリアを出力する
-     * @param array $options オプション（初期値 : array()）
+     * テンプレートでは、$this->BcBaser->widgetArea() で呼び出す。
+     *
+     * @param int|null $no ウィジェットエリアNO（初期値 : null）※ 省略した場合は、コンテンツごとに管理システムにて設定されているウィジェットエリアを出力する
+     * @param array $options オプション（初期値 : []）
+     *  ※ BcBaserHelper::getElement() を参照
      * @return void
      * @checked
      * @noTodo
@@ -59,9 +62,10 @@ class BcWidgetAreaHelper extends Helper
     /**
      * ウィジェットエリアを取得する
      *
-     * @param int $no ウィジェットエリアNO（初期値 : null）※ 省略した場合は、コンテンツごとに管理システムにて設定されているウィジェットエリアを出力する
-     * @param array $options オプション（初期値 : array()）
-     * @return string
+     * @param int|null $no ウィジェットエリアNO（初期値 : null）※ 省略した場合は、コンテンツごとに管理システムにて設定されているウィジェットエリアを取得する
+     * @param array $options オプション（初期値 : []）
+     *  ※ BcBaserHelper::getElement() を参照
+     * @return string ウィジェットエリア。NO を特定できない場合は空文字
      * @checked
      * @noTodo
      * @unitTest

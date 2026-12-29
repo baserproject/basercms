@@ -41,8 +41,11 @@ class BcSmartphoneHelper extends Helper
     ];
 
     /**
-     * afterLayout
+     * スマートフォン用サイトで、コンテンツ内のリンクをスマートフォン用のURLに変換する
      *
+     * サイト設定の「自動リンク」が有効な場合だけ変換する。
+     *
+     * @param mixed $layoutFile CakePHP から渡されるイベント
      * @return void
      * @checked
      */

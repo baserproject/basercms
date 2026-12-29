@@ -30,10 +30,10 @@ class BcSearchIndexHelper extends Helper
     use BcContainerTrait;
 
     /**
-     * 公開状態確認
+     * 検索インデックスが公開状態かどうか確認する
      *
-     * @param array $data
-     * @return bool
+     * @param array|\Cake\Datasource\EntityInterface $data 検索インデックスのデータ
+     * @return bool 公開状態の場合は true を返す
      * @checked
      * @noTodo
      * @unitTest （SearchIndexesTable に委ねる）

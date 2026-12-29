@@ -64,7 +64,13 @@ class SeoHelper extends Helper
     }
 
     /**
-     * 設定されているメタタグを出力
+     * SEO設定のメタタグを出力する
+     *
+     * canonical タグは BcBaserHelper::setCanonicalUrl() で出力するため、対象外。
+     * テンプレートでは、$this->BcBaser->seoMeta() で呼び出す。
+     *
+     * @param array $fields 出力する項目のキー（例：['description', 'og_image']）（初期値 : []）※ 省略した場合は全ての項目。項目は設定ファイルの BcSeo.fields で定義
+     * @return void
      */
     public function meta(array $fields = [])
     {
@@ -77,7 +83,13 @@ class SeoHelper extends Helper
     }
 
     /**
-     * メタ情報を取得
+     * SEO設定のメタ情報を取得する
+     *
+     * サイト、コンテンツ、ブログカテゴリ、ブログ記事などの設定を重ね合わせて、現在のページの値を決定する。
+     * テンプレートでは、$this->BcBaser->getSeoMeta() で呼び出す。
+     *
+     * @param array $fields 取得する項目のキー（例：['description', 'og_image']）（初期値 : []）※ 省略した場合は全ての項目。項目は設定ファイルの BcSeo.fields で定義
+     * @return array 項目のキーごとの設定。値は `value` で参照する
      */
     public function getMeta(array $fields = []): array
     {
