@@ -701,7 +701,11 @@ class ContentsTable extends AppTable
         $_data = $this->findById($data->id)->applyOptions(['withDeleted'])->first();
         if ($_data) {
             $this->getEventManager()->off('Model.beforeMarshal');
-            $data = $this->patchEntity($_data, $data->toArray(), ['validate' => false]);
+            // 編集画面などから保存した場合は、サイトやユーザーの情報も読み込まれている
+            // 含めたままにすると、新しいサイトなどとして登録しようとして入力チェックに失敗し、エイリアスを作成できないため除く
+            $dataArray = $data->toArray();
+            unset($dataArray['site'], $dataArray['user']);
+            $data = $this->patchEntity($_data, $dataArray, ['validate' => false]);
         }
 
         // URLが空の場合はゴミ箱へ移動する処理のため、連携更新を行わない

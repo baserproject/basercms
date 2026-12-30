@@ -566,6 +566,39 @@ class ContentsTableTest extends BcTestCase
     }
 
     /**
+     * 連携先のサブサイトにエイリアスがないページを編集したとき、エイリアスを作成する
+     *
+     * 編集画面と同じく、コンテンツと一緒にサイトの情報も読み込んだ状態で保存する
+     */
+    public function testUpdateRelateSubSiteContent_createsMissingAliasOnEdit()
+    {
+        [$siteId] = $this->setUpRelatedSubSiteWithTrash();
+        $sitesTable = $this->getTableLocator()->get('BaserCore.Sites');
+        // 連携を始める前に、メインサイトのページを作る
+        $sitesTable->updateAll(['relate_main_site' => false], ['id' => $siteId]);
+        $pageId = $this->createContentInNewRequest('Page', 'foo', 1, 1);
+        $this->newRequest();
+        $contentsTable = $this->getTableLocator()->get('BaserCore.Contents');
+        $this->assertTrue($contentsTable->find()->where(['site_id' => $siteId, 'alias_id' => $pageId])->all()->isEmpty());
+        $sitesTable = $this->getTableLocator()->get('BaserCore.Sites');
+        $sitesTable->updateAll(['relate_main_site' => true], ['id' => $siteId]);
+        $siteCount = $sitesTable->find()->count();
+
+        $content = $contentsTable->get($pageId, contain: ['Sites']);
+        $contentsTable->saveOrFail($contentsTable->patchEntity($content, ['id' => $pageId, 'title' => 'foo2']));
+
+        $this->newRequest();
+        $contentsTable = $this->getTableLocator()->get('BaserCore.Contents');
+        $alias = $contentsTable->find()->where(['site_id' => $siteId, 'alias_id' => $pageId])->first();
+        $this->assertNotNull($alias);
+        $this->assertEquals('foo2', $alias->title);
+        $this->assertEquals('/s/foo', $alias->url);
+        $this->assertEquals($pageId, $alias->main_site_content_id);
+        // サイトが余分に登録されない
+        $this->assertEquals($siteCount, $this->getTableLocator()->get('BaserCore.Sites')->find()->count());
+    }
+
+    /**
      * メインサイトで作成したコンテンツの連携先を決められない場合、
      * そのサブサイトにはエイリアスやフォルダを作らず、ツリー構造も壊さない
      *
