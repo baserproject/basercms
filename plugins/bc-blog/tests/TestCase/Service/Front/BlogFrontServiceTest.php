@@ -766,12 +766,20 @@ class BlogFrontServiceTest extends BcTestCase
             $this->assertEquals(['blog post title', $detail], [$post->title, $post->detail]);
         }
 
-        // 草稿は、編集画面を使えない場合は表示しない
+        // 草稿と、公開していない記事は、編集画面を使えない場合は表示しない
         $request->getSession()->delete(Configure::read('BcPrefixAuth.Admin.sessionKey'));
-        try {
-            $this->BlogFrontService->setupPreviewForArchives($controller);
-            $this->fail('草稿が表示されました。');
-        } catch (ForbiddenException) {
+        foreach([[true, 'publish', [], true], [true, 'draft', [], false], [false, 'publish', [], false], [false, 'publish', $postBlogContent, false]] as $case) {
+            [$status, $preview, $data, $expected] = $case;
+            $this->BlogFrontService->BlogPostsService->BlogPosts->updateAll(['status' => $status], ['id' => 1]);
+            $controller = new BcFrontAppController($request->withQueryParams(['preview' => $preview])->withParsedBody($data));
+            $controller->viewBuilder()->setVar('crumbs', []);
+            try {
+                $this->BlogFrontService->setupPreviewForArchives($controller);
+                $result = true;
+            } catch (ForbiddenException) {
+                $result = false;
+            }
+            $this->assertSame($expected, $result, json_encode($case));
         }
 
         // 存在しない記事

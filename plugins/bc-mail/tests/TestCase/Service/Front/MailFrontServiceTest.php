@@ -260,7 +260,7 @@ class MailFrontServiceTest extends BcTestCase
         $this->assertEquals(1, $controller->viewBuilder()->getVar('mailContent')->id);
 
         // 公開していない場合は、編集画面を使えなければ表示しない
-        $controller = new MailFrontAppController($this->getRequest('/contact/')->withParam('entityId', 1));
+        $controller = new MailFrontAppController($this->getRequest('/contact/')->withParam('entityId', 1)->withParsedBody($mailContent));
         TableRegistry::getTableLocator()->get('BaserCore.Contents')->updateAll(['status' => false], ['type' => 'MailContent']);
         $this->expectException(ForbiddenException::class);
         $this->MailFrontService->setupPreviewForIndex($controller);

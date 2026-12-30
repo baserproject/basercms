@@ -151,6 +151,7 @@ class BlogFrontService implements BlogFrontServiceInterface
         $blogContent = $this->BlogContentsService->get(
             (int)$controller->getRequest()->getAttribute('currentContent')->entity_id
         );
+        $this->requireEditScreenIfUnpublished($blogContent->content, '/bc-blog/blog_contents/edit/' . $blogContent->id);
         // リンクから開いた場合は POSTデータがないため、保存されている内容を表示する
         if ($controller->getRequest()->getData()) {
             // ブログコンテンツをPOSTデータにより書き換え
@@ -165,8 +166,6 @@ class BlogFrontService implements BlogFrontServiceInterface
             )->toArray());
             // Request のカレンドコンテンツを書き換え
             $controller->setRequest($controller->getRequest()->withAttribute('currentContent', $blogContent->content));
-        } else {
-            $this->requireEditScreenIfUnpublished($blogContent->content, '/bc-blog/blog_contents/edit/' . $blogContent->id);
         }
         /* @var BlogContent $blogContent */
         $controller->set($this->getViewVarsForIndex(
@@ -431,6 +430,10 @@ class BlogFrontService implements BlogFrontServiceInterface
             $blogContent,
             $controller->viewBuilder()->getVar('crumbs')
         );
+        // 送信された内容で書き換える前の、保存されている公開状態で確認する
+        $screen = $vars['post']? 'edit/' . $blogContent->id . '/' . $vars['post']->id : 'add/' . $blogContent->id;
+        $this->requireEditScreenIfUnpublished($blogContent->content, '/bc-blog/blog_posts/' . $screen);
+        if ($vars['post']) $this->requireEditScreenIfUnpublished($vars['post'], '/bc-blog/blog_posts/' . $screen);
         // ブログ記事をPOSTデータにより書き換え
         if ($controller->getRequest()->getData()) {
             $events = BcUtil::offEvent($this->BlogPostsService->BlogPosts->getEventManager(), 'Model.beforeMarshal');
@@ -458,7 +461,7 @@ class BlogFrontService implements BlogFrontServiceInterface
             throw new NotFoundException();
         } elseif ($controller->getRequest()->getQuery('preview') === 'draft') {
             // リンクから開いた場合は、保存されている草稿を表示する
-            $this->requireEditScreen('/bc-blog/blog_posts/edit/' . $blogContent->id . '/' . $vars['post']->id);
+            $this->requireEditScreen('/bc-blog/blog_posts/' . $screen);
             $vars['post']->detail = $this->BlogPostsService->BlogPosts->get($vars['post']->id)->detail_draft;
         }
 

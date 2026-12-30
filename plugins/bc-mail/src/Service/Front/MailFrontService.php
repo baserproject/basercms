@@ -116,6 +116,7 @@ class MailFrontService implements MailFrontServiceInterface
         $mailContent = $this->MailContentsService->get(
             (int)$controller->getRequest()->getAttribute('currentContent')->entity_id
         );
+        $this->requireEditScreenIfUnpublished($mailContent->content, '/bc-mail/mail_contents/edit/' . $mailContent->id);
         // リンクから開いた場合は POSTデータがないため、保存されている内容を表示する
         if ($controller->getRequest()->getData()) {
             // メールコンテンツをPOSTデータにより書き換え
@@ -130,8 +131,6 @@ class MailFrontService implements MailFrontServiceInterface
             );
             // Request のカレンドコンテンツを書き換え
             $controller->setRequest($controller->getRequest()->withAttribute('currentContent', $mailContent->content));
-        } else {
-            $this->requireEditScreenIfUnpublished($mailContent->content, '/bc-mail/mail_contents/edit/' . $mailContent->id);
         }
         /** @var MailMessagesService $mailMessagesService */
         $mailMessagesService = $this->getService(MailMessagesServiceInterface::class);
