@@ -180,24 +180,38 @@ class BcCcRelatedHelper extends Helper
         return $options['escape'] ? h($value) : $value;
     }
 
+    /**
+     * フィールド名を指定して、関連先のテーブルに登録されているエントリーのリストを取得する
+     *
+     * @param int $contentId コンテンツID（カスタムコンテンツIDではなく、コンテンツ管理上のID）
+     * @param string $fieldName フィールド名
+     * @return array エントリーIDをキー、関連先のテーブルの表示フィールドの値を値とするリスト
+     * @checked
+     * @noTodo
+     * @unitTest
+     */
     public function getFieldItemList(Int $contentId, string $fieldName)
     {
+        // 対象のカスタムコンテンツで利用しているフィールドに限定する
         $customFieldsTable = TableRegistry::getTableLocator()->get('BcCustomContent.CustomFields');
         $customField = $customFieldsTable->find()
-            ->contain([
-                'CustomLinks' => function($q) use($fieldName) {
-                    return $q->where(['CustomLinks.name' => $fieldName]);
-                },
-                'CustomLinks.CustomTables',
-                'CustomLinks.CustomTables.CustomContents',
-                'CustomLinks.CustomTables.CustomContents.Contents' => function($q) use($contentId) {
-                    return $q->where( ['Contents.id' => (int)$contentId]);
-                },
-            ])->first();
+            ->matching('CustomLinks', function($q) use($fieldName) {
+                return $q->where(['CustomLinks.name' => $fieldName]);
+            })
+            ->matching('CustomLinks.CustomTables.CustomContents.Contents', function($q) use($contentId) {
+                return $q->where(['Contents.id' => $contentId]);
+            })
+            ->first();
+        if(!$customField) return [];
 
-        $displayField = $customField->custom_links[0]->custom_table->display_field;
         $customTableId = $customField->meta['BcCcRelated']['custom_table_id']?? null;
-        if($customTableId === null) return [];
+        if(!$customTableId) return [];
+
+        // 表示フィールドは、関連先のテーブルの設定を利用する
+        $customTablesTable = TableRegistry::getTableLocator()->get('BcCustomContent.CustomTables');
+        $customTable = $customTablesTable->find()->where(['CustomTables.id' => $customTableId])->first();
+        if(!$customTable) return [];
+        $displayField = $customTable->display_field;
 
         $customEntriesTable = TableRegistry::getTableLocator()->get('BcCustomContent.CustomEntries');
         $customEntriesTable->setup($customTableId);

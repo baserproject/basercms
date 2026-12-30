@@ -436,13 +436,7 @@ class CustomContentHelper extends CustomContentAppHelper
             ->matching('CustomLinks.CustomTables.CustomContents.Contents', function($q) use($contentId) {
                 return $q->where(['Contents.id' => $contentId]);
             })
-            ->contain([
-                'CustomLinks',
-                'CustomLinks.CustomTables',
-                'CustomLinks.CustomTables.CustomContents',
-                'CustomLinks.CustomTables.CustomContents.Contents'
-            ]
-        )->first();
+            ->first();
 
         if(!$customField) {
             return [];
@@ -467,7 +461,9 @@ class CustomContentHelper extends CustomContentAppHelper
             $targets = $values = explode("\n", $customField->source);
         }
 
-        $customContent = $customField->custom_links[0]->custom_table->custom_content;
+        // 同じフィールドを複数のテーブルで利用している場合があるため、条件に一致したコンテンツを利用する
+        $customContent = $customField->_matchingData['CustomContents'];
+        $customContent->content = $customField->_matchingData['Contents'];
         $customContentFrontService = $this->getService(CustomContentFrontServiceInterface::class);
         $customEntriesTable = TableRegistry::getTableLocator()->get('BcCustomContent.CustomEntries');
         $customEntriesTable->setup($customContent->custom_table_id);
