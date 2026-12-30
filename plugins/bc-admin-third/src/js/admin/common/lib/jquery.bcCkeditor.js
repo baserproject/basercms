@@ -41,8 +41,10 @@
                 this.initStatus = true;
             }
             // editorStyle はスタイルセット名をキーとするオブジェクト（例：{default: [...]}）
-            if (!this.styleInitStatus && config.editorStyle) {
-                Object.keys(config.editorStyle).forEach((name) => CKEDITOR.addStylesSet(name, config.editorStyle[name]));
+            // 指定がない場合は空の配列となるため、登録済みとせず、後に表示するエディタの指定を登録できるようにする
+            const styleNames = Object.keys(config.editorStyle || {});
+            if (!this.styleInitStatus && styleNames.length) {
+                styleNames.forEach((name) => CKEDITOR.addStylesSet(name, config.editorStyle[name]));
                 this.styleInitStatus = true;
             }
             config.themeEditorCsses.map((css) => {
