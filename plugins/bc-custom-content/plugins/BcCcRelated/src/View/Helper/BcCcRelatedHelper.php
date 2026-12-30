@@ -15,11 +15,14 @@ use BaserCore\Annotation\UnitTest;
 use BaserCore\Annotation\NoTodo;
 use BaserCore\Annotation\Checked;
 use BaserCore\Utility\BcContainerTrait;
+use BaserCore\Utility\BcUtil;
 use BaserCore\View\Helper\BcAdminFormHelper;
 use BcCustomContent\Model\Entity\CustomField;
 use BcCustomContent\Model\Entity\CustomLink;
+use BcCustomContent\Model\Table\CustomEntriesTable;
 use BcCustomContent\Service\CustomEntriesServiceInterface;
 use BcCustomContent\Service\CustomTablesServiceInterface;
+use Cake\Datasource\EntityInterface;
 use Cake\ORM\TableRegistry;
 use Cake\Utility\Hash;
 use Cake\View\Helper;
@@ -81,6 +84,10 @@ class BcCcRelatedHelper extends Helper
         $currentTableId = $entriesService->CustomEntries->tableId;
         try {
             $entriesService->setup($field->meta['BcCcRelated']['custom_table_id']);
+            $conditions['conditions'] = array_merge(
+                $conditions['conditions'] ?? [],
+                $this->getPublishConditions($entriesService->CustomEntries)
+            );
             $list = $entriesService->getList($conditions);
         } catch (\Throwable $e) {
             $list = [];
@@ -148,8 +155,10 @@ class BcCcRelatedHelper extends Helper
         $entriesService = $this->getService(CustomEntriesServiceInterface::class);
         $entriesService->setup($link->custom_field->meta['BcCcRelated']['custom_table_id']);
         if(is_array($fieldValue)){
+            $entries = [];
             foreach($fieldValue as $value) {
                 $entry = $entriesService->get($value, ['contain' => 'CustomTables']);
+                if (!$this->isDisplayEntry($entriesService, $entry)) continue;
                 $entries[] = $entry->{$entry->custom_table->display_field};
             }
             if ($options['getRelatedBody']) {
@@ -161,6 +170,7 @@ class BcCcRelatedHelper extends Helper
             return implode($options['separator'], $entries);
         }else{
             $entry = $entriesService->get($fieldValue, ['contain' => 'CustomTables']);
+            if (!$this->isDisplayEntry($entriesService, $entry)) return '';
         }
 
         if ($options['getRelatedBody'])
@@ -206,6 +216,7 @@ class BcCcRelatedHelper extends Helper
         if($filterName && $filterValue && $this->isSafeFieldName($customEntriesTable, $filterName)) {
             $query->where(['CustomEntries.' . $filterName => $filterValue]);
         }
+        $query->where($this->getPublishConditions($customEntriesTable));
         $customEntries = $query->all()->toArray();
 
         $entryTitles = Hash::combine($customEntries, '{n}.id', '{n}.' . $displayField);
@@ -213,6 +224,37 @@ class BcCcRelatedHelper extends Helper
         return $entryTitles;
     }
 
+
+    /**
+     * 公開側で関連データを絞り込む条件を取得する
+     *
+     * コンテンツタイプのテーブルだけを対象とする。
+     * マスタタイプのテーブルは、管理画面に公開状態の項目がなく、公開状態を持たないものとして扱う。
+     *
+     * @param CustomEntriesTable $customEntriesTable setup() 済みのテーブル
+     * @return array
+     */
+    private function getPublishConditions(CustomEntriesTable $customEntriesTable): array
+    {
+        if (BcUtil::isAdminSystem()) return [];
+        $table = $customEntriesTable->CustomTables->get($customEntriesTable->tableId);
+        if ((string)$table->type !== '1') return [];
+        return $customEntriesTable->getConditionAllowPublish();
+    }
+
+    /**
+     * 関連データのエントリーを表示してよいか判定する
+     *
+     * @param CustomEntriesServiceInterface $entriesService
+     * @param EntityInterface $entry CustomTables を含むエントリー
+     * @return bool
+     */
+    private function isDisplayEntry(CustomEntriesServiceInterface $entriesService, EntityInterface $entry): bool
+    {
+        if (BcUtil::isAdminSystem()) return true;
+        if ((string)$entry->custom_table->type !== '1') return true;
+        return (bool)$entriesService->isAllowPublish($entry);
+    }
 
     /**
      * フィールド名が識別子として妥当で、テーブルに実在するか判定する
