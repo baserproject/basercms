@@ -98,9 +98,21 @@ class PagesFrontServiceTest extends BcTestCase
             $this->assertEquals($contents, $controller->viewBuilder()->getVar('page')->contents);
         }
 
-        // 草稿は、編集画面を使えない場合は表示しない
+        // 草稿と、公開していない固定ページは、編集画面を使えない場合は表示しない
         $request->getSession()->delete(Configure::read('BcPrefixAuth.Admin.sessionKey'));
-        $this->expectException(ForbiddenException::class);
-        $this->PagesFront->setupPreviewForView($controller);
+        $contentId = $controller->viewBuilder()->getVar('page')->content->id;
+        $post = ['contents' => '送信した本文', 'draft' => '送信した草稿', 'content' => ['title' => 'タイトル']];
+        foreach([[true, 'publish', [], true], [true, 'draft', [], false], [false, 'publish', [], false], [false, 'publish', $post, false]] as $case) {
+            [$status, $preview, $data, $expected] = $case;
+            $this->PagesFront->Contents->updateAll(['status' => $status], ['id' => $contentId]);
+            $controller = new PagesController($request->withQueryParams(['preview' => $preview])->withParsedBody($data));
+            try {
+                $this->PagesFront->setupPreviewForView($controller);
+                $result = true;
+            } catch (ForbiddenException) {
+                $result = false;
+            }
+            $this->assertSame($expected, $result, json_encode($case));
+        }
     }
 }

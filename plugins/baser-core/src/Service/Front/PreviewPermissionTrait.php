@@ -39,15 +39,26 @@ trait PreviewPermissionTrait
      */
     protected function requireEditScreen(string $path): void
     {
+        if (!$this->isAllowedAdminScreen($path)) {
+            throw new ForbiddenException(__d('baser_core', 'プレビューを表示する権限がありません。'));
+        }
+    }
+
+    /**
+     * 管理画面にログイン中のユーザーが、管理画面の指定した画面を使えるかを確認する
+     *
+     * @param string $path 画面のパス（管理画面のプレフィックスを除く）
+     * @return bool
+     */
+    protected function isAllowedAdminScreen(string $path): bool
+    {
         $loginUser = BcUtil::loginUserFromSession('Admin');
         // 所属グループは、セッションの控えではなく、いまのものを使う
         $user = $loginUser? TableRegistry::getTableLocator()->get('BaserCore.Users')->find()
             ->where(['Users.id' => $loginUser->id])->contain(['UserGroups'])->first() : null;
         $userGroupIds = $user? Hash::extract($user->user_groups, '{n}.id') : [];
-        if (!$userGroupIds
-            || !$this->getService(PermissionsServiceInterface::class)->check(BcUtil::getPrefix() . $path, $userGroupIds)) {
-            throw new ForbiddenException(__d('baser_core', 'プレビューを表示する権限がありません。'));
-        }
+        return $userGroupIds
+            && $this->getService(PermissionsServiceInterface::class)->check(BcUtil::getPrefix() . $path, $userGroupIds);
     }
 
     /**
