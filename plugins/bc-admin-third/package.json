@@ -44,7 +44,7 @@
     "@vuelidate/validators": "^2.0.4",
     "axios": "1.22.0",
     "bootstrap": "^5.3.8",
-    "glob": "^14.0.6",
+    "glob": "^15.0.14",
     "jquery-colorbox": "^1.6.4",
     "js-cookie": "^3.0.7",
     "popper.js": "^1.16.1",
