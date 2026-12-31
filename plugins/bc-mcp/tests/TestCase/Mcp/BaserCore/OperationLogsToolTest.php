@@ -129,6 +129,32 @@ class OperationLogsToolTest extends BcTestCase
     }
 
     /**
+     * test 記号を、そのままの文字として検索する
+     */
+    #[DataProvider('symbolDataProvider')]
+    public function testKeywordWithSymbol(string $keyword, array $expected)
+    {
+        foreach([11 => '「a_b」', 12 => '「a%b」', 13 => '「a\\b」', 14 => '「a!b」', 15 => '「a!_b」', 16 => "「a'b」", 17 => '「axb」'] as $id => $message) {
+            DblogFactory::make(['id' => $id, 'message' => $message, 'user_id' => 5, 'controller' => 'Pages', 'action' => 'edit'])->persist();
+        }
+        $result = $this->call(['keyword' => $keyword]);
+        $this->assertSame($expected, array_column($result['data'] ?? [], 'id'), json_encode($result, JSON_UNESCAPED_UNICODE));
+        $this->assertSame(count($expected), $result['pagination']['total']);
+    }
+
+    public static function symbolDataProvider(): array
+    {
+        return [
+            '_' => ['a_b', [11]],
+            '%' => ['a%b', [12]],
+            '\\' => ['a\\b', [13]],
+            '!' => ['a!b', [14]],
+            '!_' => ['a!_b', [15]],
+            "'" => ["a'b", [16]],
+        ];
+    }
+
+    /**
      * test 期間の指定の誤り
      */
     public function testInvalidDate()
