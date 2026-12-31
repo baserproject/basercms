@@ -62,21 +62,23 @@ class ContentTrashToolTest extends BcTestCase
             $result['data'][0], array_flip(['id', 'title', 'name', 'type', 'entityId', 'siteId'])
         )));
         $this->assertNotEmpty($result['data'][0]['deletedDate']);
+        $this->assertSame('/company/', $result['data'][0]['trashedPlace']);
 
-        // サイトルートの直下に、非公開で戻る
+        // 元のフォルダに、非公開で戻る
         $restored = $this->callOk('restoreContent', ['id' => $id]);
         $this->assertSame($id, $restored['id']);
+        $this->assertSame([], $restored['notices']);
         $content = $this->findContent($id);
-        $this->assertEquals(1, $content->parent_id);
-        $this->assertEquals('/about', $content->url);
+        $this->assertEquals($folder['content']['id'], $content->parent_id);
+        $this->assertEquals('/company/about', $content->url);
         $this->assertFalse($content->status);
         $this->assertFalse($content->self_status);
         $this->assertSame([], $this->callOk('getTrashContents', [])['data']);
         $dblog = TableRegistry::getTableLocator()->get('BaserCore.Dblogs')->find()->orderBy(['id' => 'DESC'])->first();
         $this->assertStringContainsString('ゴミ箱から「会社概要」を元に戻しました。', $dblog->message);
 
-        // 案内のとおり、元のフォルダへ移して公開できる
-        $this->callOk('editPage', ['id' => $page['id'], 'parentId' => $folder['content']['id'], 'status' => 1]);
+        // 案内のとおり、公開できる
+        $this->callOk('editPage', ['id' => $page['id'], 'status' => 1]);
         $content = $this->findContent($id);
         $this->assertEquals('/company/about', $content->url);
         $this->assertTrue($content->status);
@@ -118,6 +120,7 @@ class ContentTrashToolTest extends BcTestCase
         $this->callOk('addPage', ['title' => 'b', 'name' => 'about']);
         $restored = $this->callOk('restoreContent', ['id' => $page['content']['id']]);
         $this->assertEquals('about_2', $restored['name']);
+        $this->assertStringContainsString('/about_2', $restored['notices'][0]);
     }
 
     /**
@@ -129,10 +132,11 @@ class ContentTrashToolTest extends BcTestCase
         $page = $this->callOk('addPage', ['title' => '会社概要', 'name' => 'about', 'parentId' => $folder['content']['id']]);
         $this->callOk('deleteContentFolder', ['id' => $folder['id'], 'includeChildren' => true]);
         $this->assertSame(2, $this->callOk('getTrashContents', [])['pagination']['total']);
+        // フォルダを戻すと、中身も一緒に戻る
         $this->callOk('restoreContent', ['id' => $folder['content']['id']]);
-        $this->callOk('restoreContent', ['id' => $page['content']['id']]);
+        $this->assertSame(0, $this->callOk('getTrashContents', [])['pagination']['total']);
         $this->assertEquals('/company/', $this->findContent($folder['content']['id'])->url);
-        $this->assertEquals('/about', $this->findContent($page['content']['id'])->url);
+        $this->assertEquals('/company/about', $this->findContent($page['content']['id'])->url);
         $this->assertTreeIsValid();
     }
 

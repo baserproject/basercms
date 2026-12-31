@@ -38,7 +38,7 @@ class ContentTrashTool extends BaseMcpTool
             ->tool(
                 name: 'getTrashContents',
                 description: 'ゴミ箱の中のコンテンツ（固定ページ、フォルダ、ブログ、メールフォームなど）を、削除した日時の新しい順に取得します。'
-                    . 'id はコンテンツIDで、restoreContent に指定すると元に戻せます。ブログ記事は、削除するとゴミ箱に入らずに消えるため、ここには出ません',
+                    . 'id はコンテンツIDで、restoreContent に指定すると元に戻せます。trashedPlace は元の場所です。ブログ記事は、削除するとゴミ箱に入らずに消えるため、ここには出ません',
                 callback: [$this, 'getTrashContents'],
                 outputSchema: self::OUTPUT_SCHEMA,
                 annotations: self::ANNOTATION_READ,
@@ -54,9 +54,10 @@ class ContentTrashTool extends BaseMcpTool
             )
             ->tool(
                 name: 'restoreContent',
-                description: 'ゴミ箱の中のコンテンツを1件、元に戻します。サイトルートの直下に、非公開で戻ることがあります。戻った場所と公開状態は、結果の url と self_status で確認してください。'
-                    . '元の場所と違う場合は、editPage や editContentFolder など種類ごとの編集ツールで、parentId に元のフォルダ、status に 1 を指定すると、移動と公開ができます。'
-                    . 'フォルダを中身ごと削除した場合は、フォルダも中身も1件ずつ戻してください',
+                description: 'ゴミ箱の中のコンテンツを、元のフォルダに非公開の状態で戻します。公開するには、editPage や editContentFolder など種類ごとの編集ツールで、status に 1 を指定してください。'
+                    . 'フォルダを中身ごと削除した場合は、フォルダを戻すと中身も一緒に戻ります。フォルダを公開すると、中身も元の公開状態になります。'
+                    . '元のフォルダがない場合や、元のフォルダもゴミ箱の中にある場合は、サイトルートの直下に戻ります。中身より先に、フォルダを戻してください。'
+                    . '元の場所や元の URL に戻せなかった場合は、理由が結果の notices に入ります',
                 callback: [$this, 'restoreContent'],
                 outputSchema: self::OUTPUT_SCHEMA,
                 annotations: self::ANNOTATION_CREATE,
@@ -110,7 +111,9 @@ class ContentTrashTool extends BaseMcpTool
                 ->orderBy(['Contents.deleted_date' => 'DESC', 'Contents.id' => 'DESC']);
             $total = $query->count();
             $data = [];
-            foreach($query->limit($limit)->offset(($page - 1) * $limit)->all() as $content) {
+            $contents = $query->limit($limit)->offset(($page - 1) * $limit)->all()->toList();
+            $places = $contentsService->getTrashedPlaceTexts($contents);
+            foreach($contents as $content) {
                 $data[] = [
                     'id' => $content->id,
                     'title' => $content->title,
@@ -119,6 +122,7 @@ class ContentTrashTool extends BaseMcpTool
                     'type' => $content->type,
                     'entityId' => $content->entity_id,
                     'siteId' => $content->site_id,
+                    'trashedPlace' => $places[$content->id],
                     'deletedDate' => $content->deleted_date?->format('Y-m-d H:i:s'),
                 ];
             }
@@ -165,7 +169,7 @@ class ContentTrashTool extends BaseMcpTool
             $content = $contents->get($id);
             return $this->createSuccessResponse(
                 $content->toArray(),
-                [],
+                ['notices' => $contentsService->getRestoreNotices($trash, $content)],
                 sprintf('ゴミ箱から「%s」を元に戻しました。', $content->title),
                 $loginUserId
             );

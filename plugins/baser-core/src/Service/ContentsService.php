@@ -449,12 +449,13 @@ class ContentsService implements ContentsServiceInterface
      * ※ エイリアスの場合は直接削除
      * 削除前に検索インデックスを削除するが、削除前でないと、ContentFolder の子の取得ができないため。
      * @param int $id
+     * @param int|null $trashedRootId フォルダを中身ごとゴミ箱へ入れる場合の、一番上のフォルダのID（省略時は自身）
      * @return bool
      * @checked
      * @noTodo
      * @unitTest
      */
-    public function delete($id): bool
+    public function delete($id, $trashedRootId = null): bool
     {
         /* @var Content $content */
         $content = $this->get($id);
@@ -465,9 +466,11 @@ class ContentsService implements ContentsServiceInterface
             $this->deleteSearchIndex($id);
             $this->Contents->deleteRelateSubSiteContent($content);
             $this->Contents->deleteAlias($content);
-            // ゴミ箱から戻す際に元の位置と公開状態に戻せるよう保持しておく
+            // ゴミ箱から元の場所に戻せるよう保持しておく
             $content->trashed_parent_id = $content->parent_id;
             $content->trashed_self_status = $content->self_status;
+            $content->trashed_lft = $content->lft;
+            $content->trashed_root_id = $trashedRootId ?? $content->id;
             // 最上位に移動して保存
             $content->parent_id = null;
             $content->url = '';
@@ -573,8 +576,9 @@ class ContentsService implements ContentsServiceInterface
     /**
      * 論理削除されたコンテンツを復元する
      *
-     * ゴミ箱に入れる前の親フォルダが存在する場合は、その配下に元の公開状態で戻す。
-     * 存在しない場合は、サイト直下に非公開の状態で戻す。
+     * 元の親フォルダに、非公開の状態で戻す。元の親フォルダに戻せない場合は、サイト直下に戻す。
+     * フォルダの場合は、一緒にゴミ箱へ入れた中身も戻す。中身の self_status は元の値に戻すため、
+     * フォルダを公開すると、中身も元の公開状態になる。
      *
      * @param int $id
      * @return EntityInterface|array|null $trash
@@ -585,52 +589,183 @@ class ContentsService implements ContentsServiceInterface
     public function restore($id)
     {
         $trash = $this->getTrash($id);
+        $place = $this->getTrashedPlaces([$trash])[$trash->id];
+        $parentId = ($place['status'] === 'original')? $place['parent']->id : $this->getSiteRoot($trash->site_id)->id;
+
+        return $this->Contents->getConnection()->transactional(function() use ($trash, $parentId) {
+            // 連携しているサブサイトの更新は、テーブルの afterSave 等のイベントをオフにしたままにすることがあり、
+            // 途中で行うと残りの中身の URL などが更新されなくなるため、すべて戻した後にまとめて行う
+            $this->Contents->updatingRelated = false;
+            try {
+                $contents = $this->restoreTrash($trash, $parentId, false);
+            } finally {
+                $this->Contents->updatingRelated = true;
+            }
+            if (!$contents) return null;
+            foreach($contents as $content) {
+                $this->Contents->updateRelateSubSiteContent($content);
+            }
+            $restored = $contents[0];
+            $this->saveSearchIndex($restored->id);
+            return $restored;
+        }) ?: null;
+    }
+
+    /**
+     * ゴミ箱のコンテンツを、一緒にゴミ箱へ入れた中身ごと、指定した親フォルダに戻す
+     *
+     * @param EntityInterface $trash
+     * @param int $parentId
+     * @param bool $selfStatus
+     * @return EntityInterface[] 戻したコンテンツ（親から順に並べる）。戻せなかった場合は空の配列
+     */
+    protected function restoreTrash(EntityInterface $trash, int $parentId, bool $selfStatus): array
+    {
+        $children = [];
+        if ($trash->type === 'ContentFolder' && $trash->trashed_root_id) {
+            $children = $this->getTrashIndex(['contain' => null])
+                ->where([
+                    'Contents.trashed_root_id' => $trash->trashed_root_id,
+                    'Contents.trashed_parent_id' => $trash->id
+                ])
+                ->orderBy(['Contents.trashed_lft' => 'ASC'])
+                ->all()
+                ->toList();
+        }
 
         // ゴミ箱に入っているデータは、lft / rght が null のため、
         // TreeBehavior が有効だと エラーとので一旦無効化したうえでレストア
         $this->Contents->Behaviors()->unload('Tree');
         $this->Contents->disableUpdatingSystemData();
-        $this->Contents->updatingRelated = false;
         $content = $this->Contents->restore($trash)? $trash : null;
-        $this->Contents->updatingRelated = true;
         $this->Contents->enableUpdatingSystemData();
         $this->Contents->Behaviors()->load('Tree', ['level' => 'level']);
+        if (!$content) return [];
 
-        if ($content) {
-            // lft / rght が null の場合、新規登録の場合でないと正常な値が割り振られないため、
-            // 重複しない値を割り振ってから、parent_id を元に、level / left / rght をTreeBehavior に更新してもらう。
-            $max = $this->Contents->getMax('rght');
-            $parent = null;
-            if ($content->trashed_parent_id) {
-                $parent = $this->Contents->find()->where([
-                    'Contents.id' => $content->trashed_parent_id,
-                    'Contents.site_id' => $content->site_id,
-                    'Contents.type' => 'ContentFolder'
-                ])->first();
+        // lft / rght が null の場合、新規登録の場合でないと正常な値が割り振られないため、
+        // 重複しない値を割り振ってから、parent_id を元に、level / left / rght をTreeBehavior に更新してもらう。
+        $max = $this->Contents->getMax('rght');
+        $restored = $this->update($content, [
+            'id' => $content->id,
+            'name' => $content->name,
+            'level' => null,
+            'parent_id' => $parentId,
+            'self_status' => $selfStatus,
+            'trashed_parent_id' => null,
+            'trashed_self_status' => null,
+            'trashed_lft' => null,
+            'trashed_root_id' => null,
+            'lft' => $max + 1,
+            'rght' => $max + 2
+        ]);
+
+        $contents = [$restored];
+        foreach($children as $child) {
+            $restoredChildren = $this->restoreTrash($child, $restored->id, (bool)$child->trashed_self_status);
+            if (!$restoredChildren) {
+                throw new BcException(__d('baser_core', 'フォルダの中のコンテンツをゴミ箱から戻す事に失敗しました。'));
             }
-            if ($parent) {
-                $parentId = $parent->id;
-                $selfStatus = (bool)$content->trashed_self_status;
-            } else {
-                $parentId = $this->getSiteRoot($content->site_id)->id;
-                $selfStatus = false;
-            }
-            $result = $this->update($content, [
-                'id' => $content->id,
-                'name' => $content->name,
-                'level' => null,
-                'parent_id' => $parentId,
-                'self_status' => $selfStatus,
-                'trashed_parent_id' => null,
-                'trashed_self_status' => null,
-                'lft' => $max + 1,
-                'rght' => $max + 2
-            ]);
-            $this->saveSearchIndex($id);
-            return $result;
-        } else {
-            return null;
+            $contents = array_merge($contents, $restoredChildren);
         }
+        return $contents;
+    }
+
+    /**
+     * ゴミ箱のコンテンツの、元の場所の情報を取得する
+     *
+     * status は次のいずれか
+     * - original: 元の親フォルダがある
+     * - trashed: 元の親フォルダもゴミ箱の中にある
+     * - missing: 元の親フォルダが存在しない
+     * - unknown: 元の場所の記録がない（記録を始める前にゴミ箱へ入れたもの）
+     *
+     * @param iterable $trashes ゴミ箱のコンテンツ
+     * @return array コンテンツIDをキーとした、status と parent（元の親フォルダ）の配列
+     * @checked
+     * @noTodo
+     * @unitTest
+     */
+    public function getTrashedPlaces(iterable $trashes): array
+    {
+        $trashes = collection($trashes)->toList();
+        $parentIds = array_unique(array_filter(array_column($trashes, 'trashed_parent_id')));
+        $parents = [];
+        if ($parentIds) {
+            $parents = $this->getIndex(['withTrash' => true, 'contain' => null])
+                ->where(['Contents.id IN' => $parentIds, 'Contents.type' => 'ContentFolder'])
+                ->all()
+                ->indexBy('id')
+                ->toArray();
+        }
+        $places = [];
+        foreach($trashes as $trash) {
+            $parent = $trash->trashed_parent_id? ($parents[$trash->trashed_parent_id] ?? null) : null;
+            if ($parent && $parent->site_id !== $trash->site_id) $parent = null;
+            if (!$trash->trashed_root_id) {
+                $status = 'unknown';
+            } elseif (!$parent) {
+                $status = 'missing';
+            } else {
+                $status = $parent->deleted_date? 'trashed' : 'original';
+            }
+            $places[$trash->id] = ['status' => $status, 'parent' => $parent];
+        }
+        return $places;
+    }
+
+    /**
+     * ゴミ箱のコンテンツの、元の場所を表す文言を取得する
+     *
+     * @param iterable $trashes ゴミ箱のコンテンツ
+     * @return array コンテンツIDをキーとした文言の配列
+     * @checked
+     * @noTodo
+     * @unitTest
+     */
+    public function getTrashedPlaceTexts(iterable $trashes): array
+    {
+        return array_map(function($place) {
+            switch ($place['status']) {
+                case 'original':
+                    return rawurldecode($place['parent']->url);
+                case 'trashed':
+                    return __d('baser_core', '「{0}」フォルダ（このフォルダもゴミ箱の中にあります）', $place['parent']->title);
+                case 'missing':
+                    return __d('baser_core', '元のフォルダが存在しません');
+                default:
+                    return __d('baser_core', '記録がありません');
+            }
+        }, $this->getTrashedPlaces($trashes));
+    }
+
+    /**
+     * ゴミ箱から戻した結果のうち、利用者に知らせる必要があることを取得する
+     *
+     * @param EntityInterface $trash 戻す前に getTrash() で取得したコンテンツ
+     * @param EntityInterface $restored restore() の戻り値
+     * @return string[] 元の場所に、元の URL で戻せた場合は空の配列
+     * @checked
+     * @noTodo
+     * @unitTest
+     */
+    public function getRestoreNotices(EntityInterface $trash, EntityInterface $restored): array
+    {
+        $notices = [];
+        switch ($this->getTrashedPlaces([$trash])[$trash->id]['status']) {
+            case 'trashed':
+                $notices[] = __d('baser_core', '元のフォルダもゴミ箱の中にあるため、サイト直下に戻しました。元の場所に戻すには、フォルダを戻してから、手動で移動してください。');
+                break;
+            case 'missing':
+                $notices[] = __d('baser_core', '元のフォルダが存在しないため、サイト直下に戻しました。');
+                break;
+            case 'unknown':
+                $notices[] = __d('baser_core', '元の場所の記録がないため、サイト直下に戻しました。');
+                break;
+        }
+        if ($trash->name !== $restored->name) {
+            $notices[] = __d('baser_core', '同じ URL のコンテンツがあるため、URL を {0} に変更しました。', rawurldecode($restored->url));
+        }
+        return $notices;
     }
 
     /**
@@ -658,7 +793,8 @@ class ContentsService implements ContentsServiceInterface
             if (!$targets) $targets = $pending;
             foreach($targets as $id => $entity) {
                 unset($pending[$id]);
-                if ($this->restore($id)) {
+                // フォルダと一緒に戻っているものは、数えるだけにする
+                if ($this->exists($id) || $this->restore($id)) {
                     $count++;
                 }
             }
@@ -718,7 +854,7 @@ class ContentsService implements ContentsServiceInterface
         }
 
         foreach($target as $node) {
-            $result = $this->delete($node->id);
+            $result = $this->delete($node->id, $parent->id);
         }
         return $result;
     }

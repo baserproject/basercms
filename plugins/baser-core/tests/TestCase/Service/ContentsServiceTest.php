@@ -456,7 +456,7 @@ class ContentsServiceTest extends BcTestCase
     }
 
     /**
-     * testRestore 元のフォルダに戻す
+     * testRestore 元のフォルダに非公開で戻す
      *
      * @return void
      */
@@ -469,14 +469,17 @@ class ContentsServiceTest extends BcTestCase
         $trash = $this->ContentsService->getTrash(11);
         $this->assertEquals(6, $trash->trashed_parent_id);
         $this->assertTrue($trash->trashed_self_status);
+        $this->assertEquals(11, $trash->trashed_root_id);
 
         $restored = $this->ContentsService->restore(11);
         $this->assertEquals(6, $restored->parent_id);
         $this->assertEquals('/service/service1', $restored->url);
-        $this->assertTrue($restored->self_status);
-        $this->assertTrue($restored->status);
-        $this->assertNull($restored->trashed_parent_id);
-        $this->assertNull($restored->trashed_self_status);
+        $this->assertFalse($restored->self_status);
+        $this->assertFalse($restored->status);
+        foreach(['trashed_parent_id', 'trashed_self_status', 'trashed_lft', 'trashed_root_id'] as $field) {
+            $this->assertNull($this->ContentsService->get(11)->{$field});
+        }
+        $this->assertSame([], $this->ContentsService->getRestoreNotices($trash, $restored));
     }
 
     /**
@@ -497,6 +500,118 @@ class ContentsServiceTest extends BcTestCase
         $this->assertEquals('/service1', $restored->url);
         $this->assertFalse($restored->self_status);
         $this->assertFalse($restored->status);
+    }
+
+    /**
+     * testRestore フォルダは、一緒にゴミ箱へ入れた中身ごと戻す
+     *
+     * @return void
+     */
+    public function testRestoreFolderWithChildren()
+    {
+        $this->loadFixtureScenario(SitesScenario::class);
+        $this->loadFixtureScenario(ContentsScenario::class);
+        $this->loadFixtureScenario(PagesScenario::class);
+        // 並び順を ID の順と変える（13, 11, 12）
+        $this->ContentsService->Contents->moveUp($this->ContentsService->get(13), true);
+        $this->ContentsService->update($this->ContentsService->get(12), ['id' => 12, 'self_status' => false]);
+        // 先に個別でゴミ箱へ入れたものは、一緒に戻さない
+        $this->ContentsService->delete(11);
+        $this->ContentsService->deleteRecursive(6);
+        $this->assertEquals(11, $this->ContentsService->getTrash(11)->trashed_root_id);
+        $this->assertEquals(6, $this->ContentsService->getTrash(13)->trashed_root_id);
+
+        $folder = $this->ContentsService->restore(6);
+        $this->assertEquals(1, $folder->parent_id);
+        $this->assertFalse($folder->self_status);
+        $this->assertFalse($this->ContentsService->exists(11));
+        $this->assertEquals([13, 12], $this->ContentsService->getChildren(6)->all()->extract('id')->toList());
+
+        // 中身の self_status は元の値に戻るが、フォルダが非公開のため公開されない
+        $content = $this->ContentsService->get(13);
+        $this->assertEquals('/service/service3', $content->url);
+        $this->assertTrue($content->self_status);
+        $this->assertFalse($content->status);
+        $this->assertFalse($this->ContentsService->get(12)->self_status);
+
+        // フォルダを公開すると、中身も元の公開状態になる
+        $this->ContentsService->publish(6);
+        $this->assertTrue($this->ContentsService->get(13)->status);
+        $this->assertFalse($this->ContentsService->get(12)->status);
+
+        // 個別でゴミ箱へ入れたものも、元のフォルダに戻せる
+        $this->assertEquals('/service/service1', $this->ContentsService->restore(11)->url);
+        $this->assertFalse($this->ContentsService->get(11)->status);
+    }
+
+    /**
+     * testRestore 入れ子のフォルダも中身ごと戻し、途中のフォルダだけを戻すこともできる
+     *
+     * @return void
+     */
+    public function testRestoreNestedFolder()
+    {
+        $this->loadFixtureScenario(SitesScenario::class);
+        $this->loadFixtureScenario(ContentsScenario::class);
+        $this->loadFixtureScenario(PagesScenario::class);
+        $parent = $this->ContentsService->Contents->saveOrFail($this->ContentsService->Contents->newEntity([
+            'name' => 'parent', 'title' => '親', 'plugin' => 'BaserCore', 'type' => 'ContentFolder', 'entity_id' => 99,
+            'site_id' => 1, 'parent_id' => 1, 'self_status' => true, 'created_date' => '2026-12-31 00:00:00'
+        ]));
+        $this->ContentsService->update($this->ContentsService->get(6), ['id' => 6, 'name' => 'service', 'parent_id' => $parent->id]);
+
+        // 入れ子のまま戻す
+        $this->ContentsService->deleteRecursive($parent->id);
+        $this->ContentsService->restore($parent->id);
+        $this->assertEquals('/parent/service/service1', $this->ContentsService->get(11)->url);
+        $this->assertFalse($this->ContentsService->get(11)->status);
+
+        // 途中のフォルダだけを戻すと、その中身と一緒にサイト直下へ戻る
+        $this->ContentsService->deleteRecursive($parent->id);
+        $trash = $this->ContentsService->getTrash(6);
+        $restored = $this->ContentsService->restore(6);
+        $this->assertStringContainsString('元のフォルダもゴミ箱の中にある', $this->ContentsService->getRestoreNotices($trash, $restored)[0]);
+        $this->assertEquals('/service/service1', $this->ContentsService->get(11)->url);
+        $this->ContentsService->restore($parent->id);
+        $this->assertNull($this->ContentsService->getChildren($parent->id));
+    }
+
+    /**
+     * test getTrashedPlaces / getTrashedPlaceTexts / getRestoreNotices
+     *
+     * @return void
+     */
+    public function testGetTrashedPlacesAndRestoreNotices()
+    {
+        $this->loadFixtureScenario(SitesScenario::class);
+        $this->loadFixtureScenario(ContentsScenario::class);
+        $this->loadFixtureScenario(PagesScenario::class);
+        // 16 は、元の場所の記録がない
+        $this->ContentsService->delete(11);
+        $trashes = [$this->ContentsService->getTrash(11), $this->ContentsService->getTrash(16)];
+        $this->assertEquals(['original', 'unknown'], array_column($this->ContentsService->getTrashedPlaces($trashes), 'status'));
+        $this->assertEquals([11 => '/service/', 16 => '記録がありません'], $this->ContentsService->getTrashedPlaceTexts($trashes));
+
+        // 同じ URL のコンテンツができている場合は、番号を付けて戻し、知らせる
+        $this->ContentsService->Contents->updateAll(['name' => 'service1', 'url' => '/service/service1'], ['id' => 12]);
+        $restored = $this->ContentsService->restore(11);
+        $this->assertEquals('/service/service1_2', $restored->url);
+        $this->assertEquals(
+            ['同じ URL のコンテンツがあるため、URL を /service/service1_2 に変更しました。'],
+            $this->ContentsService->getRestoreNotices($trashes[0], $restored)
+        );
+
+        // 元のフォルダもゴミ箱の中にある
+        $this->ContentsService->deleteRecursive(6);
+        $trash = $this->ContentsService->getTrash(11);
+        $this->assertStringContainsString('このフォルダもゴミ箱の中にあります', $this->ContentsService->getTrashedPlaceTexts([$trash])[11]);
+
+        // 元のフォルダが存在しない
+        $this->ContentsService->hardDelete(6);
+        $this->assertEquals('元のフォルダが存在しません', $this->ContentsService->getTrashedPlaceTexts([$trash])[11]);
+        $restored = $this->ContentsService->restore(11);
+        $this->assertEquals(1, $restored->parent_id);
+        $this->assertEquals(['元のフォルダが存在しないため、サイト直下に戻しました。'], $this->ContentsService->getRestoreNotices($trash, $restored));
     }
 
     /**
@@ -532,12 +647,14 @@ class ContentsServiceTest extends BcTestCase
         $folder = $this->ContentsService->get(6);
         $this->assertEquals(1, $folder->parent_id);
         $this->assertEquals('/service/', $folder->url);
-        $this->assertTrue($folder->status);
+        // 元が公開でも、フォルダを非公開で戻すため、中身も公開されない
+        $this->assertFalse($folder->status);
         foreach([11 => '/service/service1', 12 => '/service/service2', 13 => '/service/service3'] as $id => $url) {
             $content = $this->ContentsService->get($id);
             $this->assertEquals(6, $content->parent_id);
             $this->assertEquals($url, $content->url);
-            $this->assertTrue($content->status);
+            $this->assertTrue($content->self_status);
+            $this->assertFalse($content->status);
         }
         // ツリー構造が崩れていないこと
         $this->assertEquals(

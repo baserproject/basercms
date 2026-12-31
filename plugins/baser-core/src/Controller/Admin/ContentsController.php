@@ -213,10 +213,11 @@ class ContentsController extends BcAdminAppController
         $this->disableAutoRender();
         $trash = $service->getTrash($id);
         if ($restored = $service->restore($id)) {
-            if ($restored->parent_id === $trash->trashed_parent_id) {
-                $this->BcMessage->setSuccess(__d('baser_core', 'ゴミ箱「{0}」を戻しました。', $restored->title));
+            $message = __d('baser_core', 'ゴミ箱「{0}」を非公開の状態で戻しました。', $restored->title);
+            if ($notices = $service->getRestoreNotices($trash, $restored)) {
+                $this->BcMessage->setWarning(implode("\n", array_merge([$message], $notices)), true);
             } else {
-                $this->BcMessage->setWarning(__d('baser_core', 'ゴミ箱「{0}」を戻しましたが、元のフォルダが存在しないため、サイト直下に非公開の状態で戻しました。', $restored->title), true);
+                $this->BcMessage->setSuccess($message);
             }
             return $this->redirect(['action' => 'index']);
         } else {

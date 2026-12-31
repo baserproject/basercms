@@ -681,7 +681,7 @@ class ContentsTable extends AppTable
      * @noTodo
      * @unitTest
      */
-    protected function updateRelateSubSiteContent($data)
+    public function updateRelateSubSiteContent($data)
     {
         // 自身がエイリアスか確認し、エイリアスの場合は終了
         if (!empty($data->alias_id) || !isset($data->site_id)) {

@@ -210,6 +210,40 @@ interface ContentsServiceInterface extends CrudBaseServiceInterface
     public function restoreAll(array $queryParams = []): int;
 
     /**
+     * ゴミ箱のコンテンツの、元の場所の情報を取得する
+     *
+     * @param iterable $trashes
+     * @return array
+     * @checked
+     * @noTodo
+     * @unitTest
+     */
+    public function getTrashedPlaces(iterable $trashes): array;
+
+    /**
+     * ゴミ箱のコンテンツの、元の場所を表す文言を取得する
+     *
+     * @param iterable $trashes
+     * @return array
+     * @checked
+     * @noTodo
+     * @unitTest
+     */
+    public function getTrashedPlaceTexts(iterable $trashes): array;
+
+    /**
+     * ゴミ箱から戻した結果のうち、利用者に知らせる必要があることを取得する
+     *
+     * @param EntityInterface $trash
+     * @param EntityInterface $restored
+     * @return string[]
+     * @checked
+     * @noTodo
+     * @unitTest
+     */
+    public function getRestoreNotices(EntityInterface $trash, EntityInterface $restored): array;
+
+    /**
      * コンテンツ情報を取得する
      *
      * @return array

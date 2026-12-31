@@ -221,6 +221,7 @@ class ContentsControllerTest extends BcTestCase
         // requestテスト
         $this->get('/baser/admin/baser-core/contents/trash_index/');
         $this->assertResponseOk();
+        $this->assertResponseContains('元の場所：');
     }
 
     /**
@@ -238,6 +239,7 @@ class ContentsControllerTest extends BcTestCase
         $this->assertRedirect('/baser/admin/baser-core/contents/index');
         $this->assertResponseSuccess();
         $this->assertNotEmpty($this->ContentsService->get($id));
+        $this->assertFlashMessage('ゴミ箱「' . $this->ContentsService->get($id)->title . "」を非公開の状態で戻しました。\n元の場所の記録がないため、サイト直下に戻しました。");
     }
 
     /**

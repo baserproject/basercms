@@ -780,6 +780,48 @@ class ContentsTableTest extends BcTestCase
     }
 
     /**
+     * メインサイトのフォルダをゴミ箱から中身ごと戻したとき、連携先のサブサイトがあっても、
+     * ツリー構造が壊れず、フォルダを公開するまで中身が公開されない
+     */
+    public function testRestoreFolderWithRelatedSubSite()
+    {
+        [$siteId] = $this->setUpRelatedSubSiteWithTrash();
+        $folderId = $this->createContentInNewRequest('ContentFolder', 'foo', 1, 1);
+        $pageIds = [];
+        foreach(['b', 'a', 'c'] as $name) {
+            $pageIds[] = $this->createContentInNewRequest('Page', $name, $folderId, 1);
+        }
+        foreach(array_merge([$folderId], $pageIds) as $id) {
+            $this->newRequest();
+            (new ContentsService())->publish($id);
+        }
+
+        $this->newRequest();
+        (new ContentsService())->deleteRecursive($folderId);
+        $this->newRequest();
+        (new ContentsService())->restore($folderId);
+
+        $this->newRequest();
+        $contentsTable = $this->getTableLocator()->get('BaserCore.Contents');
+        $this->assertTrue((new UtilitiesService())->verityTree($contentsTable));
+        $children = $contentsTable->find()->where(['parent_id' => $folderId])->orderBy('lft')->all();
+        $this->assertEquals($pageIds, $children->extract('id')->toList());
+        $this->assertEquals(['/foo/b', '/foo/a', '/foo/c'], $children->extract('url')->toList());
+        $this->assertEquals([false], array_unique($children->extract('status')->toList()));
+        // 連携先のサブサイトでも公開されない
+        $aliases = $contentsTable->find()->where(['site_id' => $siteId, 'alias_id IN' => $pageIds])->all();
+        $this->assertEquals([false], array_unique($aliases->extract('status')->toList()));
+
+        // フォルダを公開すると、中身も公開される
+        (new ContentsService())->publish($folderId);
+        $this->newRequest();
+        $contentsTable = $this->getTableLocator()->get('BaserCore.Contents');
+        $this->assertTrue((new UtilitiesService())->verityTree($contentsTable));
+        $statuses = $contentsTable->find()->where(['id IN' => $pageIds])->all()->extract('status')->toList();
+        $this->assertEquals([true], array_unique($statuses));
+    }
+
+    /**
      * メインサイトのコンテンツを更新したとき、既存のエイリアスの連携先を決められない場合、
      * エイリアスを今の場所に残したまま、タイトルや公開状態は連携する
      */
