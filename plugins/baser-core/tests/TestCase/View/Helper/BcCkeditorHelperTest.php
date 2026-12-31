@@ -111,7 +111,34 @@ class BcCkeditorHelperTest extends BcTestCase
         $result = $this->execPrivateMethod($this->BcCkeditor, 'build', ["Page.contents", $options]);
         $this->assertMatchesRegularExpression('/<input type="hidden" name="ContentPreviewMode"/', $result);
         $jsResult = $this->BcCkeditor->getView()->fetch('script');
-        $this->assertMatchesRegularExpression('/let config = JSON\.parse\(\'\{"ckeditorField/', $jsResult);
+        $this->assertMatchesRegularExpression('/let config = \{"ckeditorField/', $jsResult);
+    }
+
+    /**
+     * スタイルに引用符や HTML を含んでも、JavaScript と script タグを壊さず、元の値のまま引き渡せることを確認
+     */
+    public function testBuildEscapesEditorStyles()
+    {
+        $this->BcCkeditor->getView()->setTheme('BcAdminThird');
+        $request = $this->BcCkeditor->getView()->getRequest()->withAttribute('formTokenData', ['dummy']);
+        $this->BcCkeditor->getView()->setRequest($request);
+        $this->BcCkeditor->BcAdminForm->create();
+
+        $styles = ['default' => [[
+            'name' => "見出し'\"</script><!--<script>&(h3)",
+            'element' => 'h3',
+            'styles' => ['font-family' => '"MS Gothic"', 'content' => "'\\201C'"]
+        ]]];
+        $this->execPrivateMethod($this->BcCkeditor, 'build', ['Page.contents', [
+            'editorStylesSet' => 'default',
+            'editorStyles' => $styles
+        ]]);
+        $jsResult = $this->BcCkeditor->getView()->fetch('script');
+        $this->assertSame(1, preg_match('/let config = (\{.*\});\s*\$\.bcCkeditor/s', $jsResult, $matches));
+        $this->assertDoesNotMatchRegularExpression('/[<>&\']/', $matches[1]);
+        $config = json_decode($matches[1], true);
+        $this->assertSame($styles, $config['editorStyle']);
+        $this->assertSame($styles, $config['editorOptions']['styles']);
     }
 
     /**

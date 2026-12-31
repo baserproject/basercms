@@ -92,9 +92,22 @@ class BcUploadHelper  extends Helper
     /**
      * ファイルへのリンクを取得する
      *
-     * @param string $fieldName
-     * @param array $options
-     * @return string
+     * 画像の場合は画像タグ、その他の場合はダウンロード用のリンクを figure タグで囲んで返す
+     *
+     * @param string $fieldName フィールド名
+     * @param EntityInterface $entity ファイル名を保持しているエンティティ
+     * @param array $options オプション（初期値 : []）
+     *  - `imgsize` : 画像サイズ（初期値 : medium）
+     *  - `rel` : A タグの rel 属性（初期値 : ''）
+     *  - `title` : A タグの title 属性（初期値 : ''）
+     *  - `link` : 大きいサイズの画像へのリンク有無（初期値 : true）。画像以外で配列を指定した場合は、リンクの属性となる
+     *  - `force` : ファイルの存在有無に関わらず強制的に画像タグを表示するかどうか（初期値 : false）
+     *  - `width` / `height` : 画像の横幅と高さ（初期値 : ''）
+     *  - `figure` / `img` / `figcaption` : 各タグの属性
+     *  - `table` : BcUpload ビヘイビアを設定しているテーブル名（初期値 : setTable() で設定したテーブル）
+     *  - `value` : ファイル名を直接指定する場合に指定
+     * @return string|false ファイルへのリンク。値がファイル名でない場合は false
+     * @throws BcException エンティティを指定していない場合
      * @checked
      * @noTodo
      * @unitTest
@@ -257,16 +270,31 @@ class BcUploadHelper  extends Helper
     }
 
     /**
-     * アップロードした画像のタグをリンク付きで出力する
+     * アップロードした画像のタグをリンク付きで取得する
+     *
      * Uploadビヘイビアの設定による
      * 上から順に大きい画像を並べている事が前提で
      * 指定したサイズ内で最大の画像を出力
      * リンク先は存在する最大の画像へのリンクとなる
+     * 事前に setTable() でテーブルを設定するか、`table` オプションを指定する
      *
-     * @param string $fieldName
-     * @param string $fileName
-     * @param array $options
-     * @return string
+     * @param string $fieldName フィールド名
+     * @param EntityInterface $entity ファイル名を保持しているエンティティ
+     * @param array $options オプション（初期値 : []）
+     *  - `imgsize` : 画像サイズ。default で元のサイズ（初期値 : medium）
+     *  - `link` : 大きいサイズの画像へのリンク有無（初期値 : true）
+     *  - `alt` : alt属性（初期値 : ''）
+     *  - `width` / `height` : 横幅と高さ（初期値 : ''）
+     *  - `class` : 画像タグの class 属性（初期値 : ''）
+     *  - `noimage` : 画像が存在しない場合に表示する画像（初期値 : ''）
+     *  - `output` : 出力形式。url でURL、tag で画像タグだけを返す。未指定の場合は `link` に従う（初期値 : ''）
+     *  - `table` : BcUpload ビヘイビアを設定しているテーブル名（初期値 : setTable() で設定したテーブル）
+     *  - `mobile` : モバイルの画像を表示する場合に true を指定（初期値 : false）
+     *  - `tmp` : 一時保存データの場合に true を指定（初期値 : false）
+     *  - `force` : 画像が存在しない場合でも強制的に出力する場合に true を指定（初期値 : false）
+     *  - `limited` : 公開制限フォルダを利用する場合にフォルダ名を設定する（初期値 : false）
+     * @return string 画像のHTML、またはURL。画像が設定されていない場合は空文字
+     * @throws BcException エンティティを指定していない場合
      * @checked
      * @unitTest
      * @noTodo
@@ -405,6 +433,7 @@ class BcUploadHelper  extends Helper
             $mostSizeUrl = $fileUrl . str_replace('/', '_', $fileName);
         } else {
             $check = false;
+            $inTheme = false;
             $maxSizeExists = false;
             $mostSizeExists = false;
 
@@ -444,30 +473,49 @@ class BcUploadHelper  extends Helper
                     $file = str_replace('/', DS, $subdir) . $imgPrefix . $basename . $imgSuffix . '.' . $ext;
 
                     $fileExists = false;
+                    $filePath = null;
                     if (file_exists($saveDir . $file)) {
                         $fileExists = true;
+                        $filePath = $saveDir . $file;
 					} elseif (file_exists($saveDirInTheme . $file)) {
 						$fileExists = true;
 						$fileUrl = $fileUrlInTheme;
+                        $inTheme = true;
+                        $filePath = $saveDirInTheme . $file;
 					}
 
                     if ($fileExists || $options['force']) {
                         if ($check && !$mostSizeExists) {
-                            $mostSizeUrl = $fileUrl . $subdir . $imgPrefix . $basename . $imgSuffix . '.' . $ext . '?' . rand();
+                            $mostSizeUrl = $fileUrl . $this->encodeFileNameForUrl($subdir . $imgPrefix . $basename . $imgSuffix . '.' . $ext);
+                            $mostSizePath = $filePath;
                             $mostSizeExists = true;
                         } elseif (!$mostSizeExists && !$maxSizeExists) {
-                            $maxSizeUrl = $fileUrl . $subdir . $imgPrefix . $basename . $imgSuffix . '.' . $ext . '?' . rand();
+                            $maxSizeUrl = $fileUrl . $this->encodeFileNameForUrl($subdir . $imgPrefix . $basename . $imgSuffix . '.' . $ext);
+                            $maxSizePath = $filePath;
                             $maxSizeExists = true;
                         }
                     }
                 }
             }
 
+            // 元の画像の保存先（URL がテーマのファイルを指していればテーマ側）
+            $originalPath = ($inTheme? $saveDirInTheme : $saveDir) . str_replace('/', DS, $fileName);
             if (!isset($mostSizeUrl)) {
-                $mostSizeUrl = $fileUrl . $fileName . '?' . rand();
+                $mostSizeUrl = $fileUrl . $this->encodeFileNameForUrl($fileName);
+                $mostSizePath = $originalPath;
             }
             if (!isset($maxSizeUrl)) {
-                $maxSizeUrl = $fileUrl . $fileName . '?' . rand();
+                $maxSizeUrl = $fileUrl . $this->encodeFileNameForUrl($fileName);
+                $maxSizePath = $originalPath;
+            }
+
+            // 画像を差し替えたときだけ URL が変わるよう、乱数ではなくファイルの更新日時を付ける
+            // サイトの Asset.timestamp の設定に関係なく付ける（差し替えた画像が古いまま表示されないように）
+            // 更新日時は URL からではなく、保存先の実際のパスから取る（URL をデコードして webroot の外を探らせないため）
+            // ファイル名に .. を含むときは、保存先の外を指しうるので付けない
+            if (!preg_match('#(^|[/\\\\])\.\.([/\\\\]|$)#', $fileName)) {
+                $mostSizeUrl = $this->addFileTimestamp($mostSizeUrl, $mostSizePath ?? null);
+                $maxSizeUrl = $this->addFileTimestamp($maxSizeUrl, $maxSizePath ?? null);
             }
         }
 
@@ -518,15 +566,57 @@ class BcUploadHelper  extends Helper
         return $out;
     }
 
-	/**
-	 * アップロード先のベースパスを取得
-	 *
-	 * @param string $fieldName 格納されているDBのフィールド名、ex) BlogPost.eye_catch
-	 * @param bool $isTheme テーマ内の初期データのパスとするかどうか
-	 * @return string パス
+    /**
+     * ファイル名を URL に使える形にする
+     *
+     * ファイル名に含まれる % を %25 にして、%2e%2e%2f のような符号化された文字列が
+     * ブラウザやサーバで別の文字（../ など）として解釈されないようにする
+     *
+     * @param string $fileName
+     * @return string
      * @checked
      * @noTodo
      * @unitTest
+     */
+    protected function encodeFileNameForUrl(string $fileName): string
+    {
+        return str_replace('%', '%25', $fileName);
+    }
+
+    /**
+     * URL にファイルの更新日時を付ける
+     *
+     * 更新日時は、保存先の実際のパスから取る（URL をデコードしてパスを組み立てることはしない）
+     * ファイルが無いときは付けない
+     *
+     * @param string $url
+     * @param string|null $path 保存先の実際のパス
+     * @return string
+     * @checked
+     * @noTodo
+     * @unitTest
+     */
+    protected function addFileTimestamp(string $url, ?string $path): string
+    {
+        if (!$path || !is_file($path)) {
+            return $url;
+        }
+        $time = filemtime($path);
+        if ($time === false) {
+            return $url;
+        }
+        return $url . '?' . $time;
+    }
+
+	/**
+	 * アップロード先のベースパスを取得
+	 *
+	 * @param array $settings BcUpload ビヘイビアの設定。`saveDir` を参照する
+	 * @param bool $isTheme テーマ内の初期データのパスとするかどうか（初期値 : false）
+	 * @return string パス
+	 * @checked
+	 * @noTodo
+	 * @unitTest
 	 */
 	public function getBasePath($settings, $isTheme = false)
 	{
@@ -589,9 +679,12 @@ class BcUploadHelper  extends Helper
     }
 
     /**
-     * テーブルをセットする
+     * アップロード画像を扱うテーブルを設定する
      *
-     * @param string $tableName
+     * uploadImage() や fileLink() の前に呼び出す。
+     * テンプレートでは、$this->BcBaser->setTableToUpload() でも呼び出せる。
+     *
+     * @param string $tableName テーブル名（例：BcBlog.BlogPosts）
      * @return void
      * @checked
      * @noTodo

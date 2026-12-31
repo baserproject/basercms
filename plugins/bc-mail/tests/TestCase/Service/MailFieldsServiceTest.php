@@ -252,6 +252,8 @@ class MailFieldsServiceTest extends BcTestCase
     {
         $this->loadFixtureScenario(MailFieldsScenario::class);
         $this->loadFixtureScenario(MailContentsScenario::class);
+        // PostgreSQL では id を指定したデータの登録でシーケンスが進まないため、合わせておく
+        $this->getService(BcDatabaseServiceInterface::class)->updateSequence();
         $result = $this->MailFieldsService->copy(1, 1);
         $this->assertTrue($result);
         $mailField = $this->MailFieldsService->get(4);

@@ -13,9 +13,11 @@ namespace BcMcp\Test\TestCase\Mcp;
 
 use BaserCore\Test\Scenario\InitAppScenario;
 use BaserCore\TestSuite\BcTestCase;
+use BcBlog\Test\Factory\BlogTagFactory;
 use BcBlog\Test\Scenario\BlogContentScenario;
 use BcMcp\Mcp\McpContext;
 use BcMcp\Test\TestSuite\McpTestTrait;
+use Cake\ORM\TableRegistry;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
 
 /**
@@ -77,6 +79,68 @@ class McpServerToolCallTest extends BcTestCase
         // McpContext 経由でログインユーザーが反映されている事を確認
         $this->assertEquals(1, $result['user_id']);
         $this->assertFalse($result['status']);
+    }
+
+    /**
+     * test tools/call addBlogPost / editBlogPost - ブログタグを付けられること
+     */
+    public function testCallToolBlogPostTags()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $this->loadFixtureScenario(BlogContentScenario::class, 1, 1, null, 'news', '/news/');
+        BlogTagFactory::make(['id' => 1, 'name' => 'お知らせ'])->persist();
+        BlogTagFactory::make(['id' => 2, 'name' => 'baserCMS'])->persist();
+        BlogTagFactory::make(['id' => 3, 'name' => '未使用'])->persist();
+        McpContext::setLoginUserId(1);
+
+        // 追加時に付けられる
+        [$result] = $this->callMcpTool('addBlogPost', [
+            'title' => 'タグ付きの記事',
+            'detail' => '詳細',
+            'tags' => ['お知らせ', 'baserCMS'],
+        ]);
+        $this->assertArrayHasKey('id', $result, json_encode($result, JSON_UNESCAPED_UNICODE));
+        $id = $result['id'];
+        $this->assertEquals([1, 2], $this->getBlogTagIds($id));
+
+        // 省略した場合は変更しない
+        $this->callMcpTool('editBlogPost', ['id' => $id, 'title' => '変更後']);
+        $this->assertEquals([1, 2], $this->getBlogTagIds($id));
+
+        // 指定した内容に置き換える
+        $this->callMcpTool('editBlogPost', ['id' => $id, 'tags' => ['未使用']]);
+        $this->assertEquals([3], $this->getBlogTagIds($id));
+
+        // 登録されていないタグを含む場合は、エラーとして何も変更しない
+        [$result] = $this->callMcpTool('editBlogPost', ['id' => $id, 'title' => '保存されない', 'tags' => ['お知らせ', '無いタグ']]);
+        $this->assertStringContainsString('ブログタグ「無いタグ」が見つかりません', $result['content']);
+        $this->assertEquals([3], $this->getBlogTagIds($id));
+        $this->assertEquals('変更後', TableRegistry::getTableLocator()->get('BcBlog.BlogPosts')->get($id)->title);
+
+        // 空の配列は全て外す
+        $this->callMcpTool('editBlogPost', ['id' => $id, 'tags' => []]);
+        $this->assertEquals([], $this->getBlogTagIds($id));
+
+        // 追加時も、登録されていないタグを含む場合は記事を追加しない
+        $posts = TableRegistry::getTableLocator()->get('BcBlog.BlogPosts');
+        $count = $posts->find()->count();
+        [$result] = $this->callMcpTool('addBlogPost', ['title' => '追加されない', 'detail' => '詳細', 'tags' => ['無いタグ']]);
+        $this->assertArrayNotHasKey('id', $result);
+        $this->assertEquals($count, $posts->find()->count());
+    }
+
+    /**
+     * ブログ記事に付いているブログタグのIDを取得する
+     *
+     * @param int $id
+     * @return int[]
+     */
+    private function getBlogTagIds(int $id): array
+    {
+        $post = TableRegistry::getTableLocator()->get('BcBlog.BlogPosts')->get($id, contain: ['BlogTags']);
+        $ids = array_column($post->toArray()['blog_tags'], 'id');
+        sort($ids);
+        return $ids;
     }
 
     /**

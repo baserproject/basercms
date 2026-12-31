@@ -57,7 +57,7 @@ class InstallCommandTest extends BcTestCase
         //addOption
         $options = $parser->options();
         $this->assertArrayHasKey('datasource', $options);
-        $this->assertStringContainsString('データベースタイプ ( mysql or postgresql or sqlite )', $options['datasource']->help());
+        $this->assertStringContainsString('データベースタイプ ( mysql or postgres or sqlite )', $options['datasource']->help());
         $this->assertEquals('mysql', $options['datasource']->defaultValue());
 
         $this->assertArrayHasKey('host', $options);

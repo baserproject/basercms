@@ -14,6 +14,7 @@ namespace BaserCore\Test\TestCase\View\Helper;
 use BaserCore\Model\Entity\Content;
 use BaserCore\Model\Entity\Site;
 use BaserCore\Test\Factory\ContentFactory;
+use BaserCore\Test\Factory\SiteFactory;
 use BaserCore\Test\Scenario\ContentsScenario;
 use BaserCore\Test\Scenario\PermissionsScenario;
 use BaserCore\Test\Scenario\SitesScenario;
@@ -328,32 +329,63 @@ class BcContentsHelperTest extends BcTestCase
     }
 
     /**
-     * 現在のURLを元に指定したサブサイトのURLを取得する
+     * 現在のURLを元に指定したサイトのURLを取得する
      * getCurrentRelatedSiteUrl
-     * フロントエンド専用メソッド
-     * @param string $siteName
-     * @param mixed|string $expect 期待値
+     * @param string $currentUrl 現在のURL
+     * @param string $siteName サイトの識別名称
+     * @param string $expect 期待値
      * @dataProvider getCurrentRelatedSiteUrlDataProvider
      */
-    public function testGetCurrentRelatedSiteUrl($siteName, $expect)
+    public function testGetCurrentRelatedSiteUrl($currentUrl, $siteName, $expect)
     {
-        $this->markTestIncomplete('このテストは、まだ実装されていません。');
-        $this->BcContents->request = $this->getRequest('/');
-        $_SERVER['HTTP_USER_AGENT'] = 'iPhone';
-        $result = $this->BcContents->getCurrentRelatedSiteUrl($siteName);
-        $this->assertEquals($expect, $result);
+        // コンテンツが存在しないURLの場合、リクエストに現在のサイトが設定されないため、明示的に設定する
+        $site = $this->getTableLocator()->get('BaserCore.Sites')->findByUrl($currentUrl);
+        $this->BcContents->getView()->setRequest(
+            $this->getRequest($currentUrl)->withAttribute('currentSite', $site)
+        );
+        $this->assertSame($expect, $this->BcContents->getCurrentRelatedSiteUrl($siteName));
+    }
+
+    /**
+     * 別ドメインのサイトの場合は、getUrl() で正式なURLに変換できる
+     */
+    public function testGetCurrentRelatedSiteUrlAnotherDomain()
+    {
+        SiteFactory::make(['id' => 100, 'name' => 'another-domain', 'alias' => 'example.com', 'use_subdomain' => true, 'domain_type' => 2])->persist();
+        $this->BcContents->getView()->setRequest($this->getRequest('/about'));
+        $url = $this->BcContents->getCurrentRelatedSiteUrl('another-domain');
+        $this->assertSame('/example.com/about', $url);
+        $this->assertSame('https://example.com/about', $this->BcContents->getUrl($url, true, true));
     }
 
     public static function getCurrentRelatedSiteUrlDataProvider()
     {
         return [
-            // 戻り値が空でないもの（）
-            ['smartphone', '/s/'],
-            ['mobile', '/m/'],
-            // $siteNameの値が空の場合、返り値も空
-            ['', ''],
-            ['hoge', ''],
+            // メインサイトから他のサイト
+            ['/', 'smartphone', '/s/'],
+            ['/', 'en', '/en/'],
+            ['/about', 'en', '/en/about'],
+            ['/service/service1', 'smartphone', '/s/service/service1'],
+            // クエリーは含まない
+            ['/about?a=1', 'en', '/en/about'],
+            // 現在のサイトのエイリアスを除いてから、指定したサイトのエイリアスを付ける
+            ['/en/about', 'smartphone', '/s/about'],
+            ['/en/about', 'en', '/en/about'],
+            ['/en/', 'smartphone', '/s/'],
+            // メインサイトの識別名称は空文字
+            ['/en/about', '', '/about'],
+            // 存在しないサイト
+            ['/about', 'hoge', ''],
         ];
+    }
+
+    /**
+     * 現在のサイトを特定できない場合は空文字を返す
+     */
+    public function testGetCurrentRelatedSiteUrlWithoutCurrentSite()
+    {
+        $this->BcContents->getView()->setRequest($this->getRequest('/about')->withoutAttribute('currentSite'));
+        $this->assertSame('', $this->BcContents->getCurrentRelatedSiteUrl('en'));
     }
 
     /**

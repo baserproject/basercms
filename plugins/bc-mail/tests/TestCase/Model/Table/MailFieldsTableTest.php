@@ -355,6 +355,15 @@ class MailFieldsTableTest extends BcTestCase
         $data = MailFieldsFactory::make(['mail_content_id' => 2, 'field_name' => 'name_2', 'name' => 'hogeName', 'sort' => 999])->getEntity();
         $result = $this->MailFieldsTable->copy(false, $data, $options);
         $this->assertEquals('hogeName', $result['name']);
+
+        // 未設定（null）の項目があっても複製できる
+        MailFieldsFactory::make([
+            'id' => 10, 'mail_content_id' => 3, 'no' => 1, 'name' => 'お名前', 'field_name' => 'name_3', 'type' => 'text',
+            'attention' => null, 'description' => null, 'default_value' => null, 'group_field' => null,
+        ])->persist();
+        $result = $this->MailFieldsTable->copy(10, null, $options);
+        $this->assertEquals('name_3_copy', $result['field_name']);
+        $this->assertNull($result['description']);
     }
 
     /**

@@ -127,12 +127,10 @@ class CustomFieldsToolTest extends BcTestCase
      */
     public function testDeleteCustomField()
     {
-        $result = $this->CustomFieldsTool->deleteCustomField(1);
-
-        $this->assertIsArray($result);
-        if (isset($result['success'])) {
-            $this->assertArrayHasKey('content', $result);
-        }
+        $added = $this->CustomFieldsTool->addCustomField('delete_target', '削除対象', 'BcCcText');
+        $this->assertArrayHasKey('id', $added, json_encode($added, JSON_UNESCAPED_UNICODE));
+        $result = $this->CustomFieldsTool->deleteCustomField($added['id']);
+        $this->assertEquals('カスタムフィールドを削除しました', $result['message'] ?? $result['content']);
     }
 
     /**

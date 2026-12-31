@@ -12,6 +12,7 @@ namespace BcBlog\Test\TestCase\Model;
 use BaserCore\Service\PluginsServiceInterface;
 use BaserCore\Test\Factory\ContentFactory;
 use BaserCore\Test\Factory\UserFactory;
+use BaserCore\Service\BcDatabaseServiceInterface;
 use BaserCore\TestSuite\BcTestCase;
 use BaserCore\Utility\BcContainerTrait;
 use BaserCore\Utility\BcUtil;
@@ -383,6 +384,8 @@ class BlogContentsTableTest extends BcTestCase
         //init data
         UserFactory::make()->admin()->persist();
         $this->loadFixtureScenario(MultiSiteBlogPostScenario::class);
+        // PostgreSQL では id を指定したデータの登録でシーケンスが進まないため、合わせておく
+        $this->getService(BcDatabaseServiceInterface::class)->updateSequence();
         $this->loginAdmin($this->getRequest());
         //サービスクラス
         $blogContentService = $this->getService(BlogContentsServiceInterface::class);

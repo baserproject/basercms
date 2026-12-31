@@ -1,10 +1,10 @@
 'use strict';
 BgE.registerTypeModule('Image', {
 	open: (editorDialog, type) => {
-		editorDialog.$el.find('[name="bge-imported"]').val(1);
+		$(editorDialog.el).find('[name="bge-imported"]').val(1);
 		const data = type.export();
 		if (data.loading === 'eager' && data.decoding === 'auto') {
-			editorDialog.$el.find('[name="bge-lazy"]').prop('checked', false);
+			$(editorDialog.el).find('[name="bge-lazy"]').prop('checked', false);
 		}
 	},
 	beforeChange: (value) => {

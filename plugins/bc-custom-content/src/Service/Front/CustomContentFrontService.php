@@ -17,6 +17,7 @@ use BaserCore\Annotation\Checked;
 use BaserCore\Error\BcException;
 use BaserCore\Service\BcQueryParameterTrait;
 use BaserCore\Service\Front\BcFrontContentsService;
+use BaserCore\Service\Front\PreviewPermissionTrait;
 use BaserCore\Utility\BcContainerTrait;
 use BaserCore\Utility\BcSiteConfig;
 use BaserCore\Utility\BcUtil;
@@ -46,6 +47,7 @@ class CustomContentFrontService extends BcFrontContentsService implements Custom
      */
     use BcContainerTrait;
     use BcQueryParameterTrait;
+    use PreviewPermissionTrait;
 
     /**
      * カスタムエントリーサービス
@@ -347,6 +349,15 @@ class CustomContentFrontService extends BcFrontContentsService implements Custom
         $controller->set($this->getViewVarsForView($customContent, $entryId, true));
         $customEntry = $controller->viewBuilder()->getVar('customEntry');
 
+        // 送信された内容で書き換える前の、保存されている公開状態で確認する
+        $screen = '/bc-custom-content/custom_entries/' . ($customEntry? 'edit/' : 'add/') . $customContent->custom_table_id
+            . ($customEntry? '/' . $customEntry->id : '');
+        $this->requireEditScreenIfUnpublished($customContent->content, $screen);
+        if ($customEntry) {
+            $this->requireEditScreenIfUnpublished($customEntry, $screen);
+            if (!$request->getData() && $request->getQuery('preview') === 'draft') $this->requireEditScreen($screen);
+        }
+
         BcCcFileUtil::setupUploader($customContent->custom_table_id);
 
         $customEntriesTable = TableRegistry::getTableLocator()->get('BcCustomContent.CustomEntries');
@@ -412,6 +423,7 @@ class CustomContentFrontService extends BcFrontContentsService implements Custom
     {
         $request = $controller->getRequest();
         $customContent = $this->ContentsService->get($request->getParam('entityId'));
+        $this->requireEditScreenIfUnpublished($customContent->content, '/bc-custom-content/custom_contents/edit/' . $customContent->id);
         $customContent = $this->ContentsService->CustomContents->patchEntity($customContent, $request->getData());
         $controller->setRequest($request->withAttribute('currentContent', $customContent->content));
 
@@ -429,7 +441,8 @@ class CustomContentFrontService extends BcFrontContentsService implements Custom
         $controller->set($this->getViewVarsForIndex(
             $customContent,
             $controller->paginate($this->getCustomEntries($customContent, [
-                'status' => null,
+                // 公開していないエントリーは、エントリーの一覧画面を使える場合だけ表示する
+                'status' => $this->isAllowedAdminScreen('/bc-custom-content/custom_entries/index/' . $customContent->custom_table_id)? null : 'publish',
                 'contain' => ['CustomTables']
             ]))
         ));

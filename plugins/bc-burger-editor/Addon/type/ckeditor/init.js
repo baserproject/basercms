@@ -4,7 +4,7 @@ BgE.registerTypeModule('Ckeditor', {
 	},
 	open: function (editorDialog, type) {
 		const CKEDITOR_STYLE_SET_NAME = 'bgeditor';
-		const $editor = editorDialog.$el.find('[name="bge-ckeditor"]');
+		const $editor = $(editorDialog.el).find('[name="bge-ckeditor"]');
 		if ($editor.val() === '本文を入力してください') {
 			$editor.val('');
 		}
@@ -101,7 +101,14 @@ BgE.registerTypeModule('Ckeditor', {
 			CKEDITOR.stylesSet.add(CKEDITOR_STYLE_SET_NAME, config.stylesSet);
 		}
 		CKEDITOR.config.stylesCombo_stylesSet = CKEDITOR_STYLE_SET_NAME;
-		config.templates_files = ['/admin/editor_templates/js'];
+		// テンプレートは、エディタテンプレートのプラグインが有効なときだけ使う（bgeconfig.json で指定したときはそれを使う）
+		if (!(BgE.config.ckeditorConfig && BgE.config.ckeditorConfig.templates_files)) {
+			if (BgE.config.api && BgE.config.api.editorTemplates) {
+				config.templates_files = [BgE.config.api.editorTemplates];
+			} else {
+				config.toolbar = config.toolbar.map((group) => group.filter((item) => item !== 'Templates')).filter((group) => group.length);
+			}
+		}
 		if (config.protectedSource) {
 			// eslint-disable-next-line unicorn/better-regex
 			config.protectedSource.push(/<\?[\s\S]*?\?>/g);

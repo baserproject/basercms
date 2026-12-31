@@ -76,6 +76,17 @@ class EditorTemplatesTable extends AppTable
         $validator
             ->scalar('description')
             ->maxLength('description', 255, __d('baser_core', '説明文は255文字以内で入力してください。'));
+        // コンテンツは本文へ挿入されるため、本文と同じくスクリプトの入力を制限する
+        $validator
+            ->scalar('html')
+            ->allowEmptyString('html')
+            ->add('html', [
+                'containsScript' => [
+                    'rule' => ['containsScript'],
+                    'provider' => 'bc',
+                    'message' => __d('baser_core', 'コンテンツでスクリプトの入力は許可されていません。')
+                ]
+            ]);
         $validator
             ->allowEmptyString('image')
             ->add('image', [

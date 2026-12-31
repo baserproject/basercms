@@ -14,6 +14,8 @@ namespace BcUploader\Model\Table;
 use ArrayObject;
 use BaserCore\Model\Table\AppTable;
 use BaserCore\Utility\BcContainerTrait;
+use BaserCore\Utility\BcFile;
+use BaserCore\Utility\BcFolder;
 use BaserCore\Utility\BcUtil;
 use BcUploader\Service\UploaderConfigsService;
 use BcUploader\Service\UploaderConfigsServiceInterface;
@@ -95,10 +97,6 @@ class UploaderFilesTable extends AppTable
                 ]
             ]
         ]);
-        // BcUploadBehavior より優先順位をあげる為登録、イベントを登録しなおす
-        // TODO ucmitz 未実装
-//        $this->getEventManager()->detach([$this, 'beforeDelete'], 'Model.beforeDelete');
-//        $this->getEventManager()->attach([$this, 'beforeDelete'], 'Model.beforeDelete', ['priority' => 5]);
     }
 
     /**
@@ -156,7 +154,7 @@ class UploaderFilesTable extends AppTable
         }
 
         // publish_begin
-        $validator->add('publish_begin', [
+        $validator->allowEmptyDateTime('publish_begin')->add('publish_begin', [
             'checkPeriod' => [
                 'rule' => 'checkPeriod',
                 'provider' => 'table',
@@ -165,7 +163,7 @@ class UploaderFilesTable extends AppTable
         ]);
 
         // publish_end
-        $validator->add('publish_end', [
+        $validator->allowEmptyDateTime('publish_end')->add('publish_end', [
             'checkPeriod' => [
                 'rule' => 'checkPeriod',
                 'provider' => 'table',
@@ -186,6 +184,8 @@ class UploaderFilesTable extends AppTable
      */
     public function beforeSave(EventInterface $event, EntityInterface $entity, ArrayObject $options)
     {
+        // 公開期間を付けたファイルは、新規でも上書きでも、はじめから limited フォルダに保存する
+        $this->setupSavePath((bool)$entity->isLimited());
         if ($entity->id) {
             $savePath = $this->getBehavior('BcUpload')->getFileUploader()->getSaveDir();
             $sizes = ['large', 'midium', 'small', 'mobile_large', 'mobile_small'];
@@ -224,6 +224,20 @@ class UploaderFilesTable extends AppTable
     }
 
     /**
+     * After Save
+     *
+     * @param EventInterface $event
+     * @param EntityInterface $entity
+     * @param ArrayObject $options
+     * @return void
+     */
+    public function afterSave(EventInterface $event, EntityInterface $entity, ArrayObject $options)
+    {
+        // BcUploadBehavior がファイルを保存したあとに、beforeSave() で変えたフォルダを元に戻す
+        $this->setupSavePath(false);
+    }
+
+    /**
      * ソースファイルの名称を取得する
      * @param $fileName
      * @return mixed
@@ -246,12 +260,23 @@ class UploaderFilesTable extends AppTable
      */
     public function beforeDelete(EventInterface $event, EntityInterface $entity, \ArrayObject $options)
     {
-        $entity = $event->getData('entity');
+        // limited フォルダのファイルかどうかは BcUploadBehavior が判定するため、元のフォルダに戻す
+        $this->setupSavePath(false);
+    }
+
+    /**
+     * ファイルを保存・削除するフォルダを設定する
+     *
+     * @param bool $limited 公開期間を付けたファイルのフォルダにするかどうか
+     * @return void
+     */
+    private function setupSavePath(bool $limited): void
+    {
         $fileUploader = $this->getFileUploader();
-        if ($entity->isLimited()) {
-            $fileUploader->savePath .= 'limited' . DS;
-        } else {
-            $fileUploader->savePath = preg_replace('/' . preg_quote('limited' . DS, '/') . '$/', '', $fileUploader->savePath);
+        $fileUploader->savePath = $fileUploader->getSaveDir() . ($limited? 'limited' . DS : '');
+        if ($limited && !is_dir($fileUploader->savePath)) {
+            (new BcFolder($fileUploader->savePath))->create();
+            (new BcFile($fileUploader->savePath . '.htaccess'))->write("Order allow,deny\nDeny from all");
         }
     }
 

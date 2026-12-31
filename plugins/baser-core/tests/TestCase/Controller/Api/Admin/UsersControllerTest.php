@@ -175,6 +175,21 @@ class UsersControllerTest extends BcTestCase
     }
 
     /**
+     * Test Delete 削除できないユーザーの場合
+     */
+    public function testDelete_notDeletableUser()
+    {
+        $this->enableSecurityToken();
+        $this->enableCsrfToken();
+        // ログイン中の自分自身（スーパーユーザー）は削除できない
+        $this->post('/baser/api/admin/baser-core/users/delete/1.json?token=' . $this->accessToken);
+        $this->assertResponseCode(400);
+        $result = json_decode((string)$this->_response->getBody());
+        $this->assertEquals('データベース処理中にエラーが発生しました。特権エラーが発生しました。', $result->message);
+        $this->assertTrue($this->getTableLocator()->get('BaserCore.Users')->exists(['id' => 1]));
+    }
+
+    /**
      * Test View
      */
     public function testView()

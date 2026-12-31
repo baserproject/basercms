@@ -117,13 +117,6 @@ class AppControllerTest extends BcTestCase
 
         // インストーラー、アップデーターでない場合はここでテーマをセットしない
         $this->assertEquals('', $this->AppController->viewBuilder()->getTheme());
-
-        // TODO ucmitz インストーラー実装後に対応する（ルーティングが解決できない）
-//        $this->AppController->setRequest($this->getRequest('/baser/installations/index'));
-//        $this->assertEquals('BcAdminThird', $this->AppController->viewBuilder()->getTheme());
-        // TODO ucmitz アップデーター実装後に対応する（ルーティングが解決できない）
-//        $this->AppController->setRequest($this->getRequest('/baser/updaters/index'));
-//        $this->assertEquals('BcAdminThird', $this->AppController->viewBuilder()->getTheme());
     }
 
 //    /**

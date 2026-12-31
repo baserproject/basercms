@@ -15,7 +15,6 @@ use BaserCore\Test\Factory\ContentFactory;
 use BaserCore\Test\Factory\PageFactory;
 use BaserCore\Test\Factory\UserFactory;
 use BaserCore\Test\Factory\UserGroupFactory;
-use Cake\Core\Configure;
 use Cake\Event\Event;
 use Cake\Event\EventList;
 use Cake\Event\EventManager;
@@ -143,39 +142,6 @@ class BcFormHelperTest extends BcTestCase
             ['baser', ['value' => '2010-4-1 '], 'value="2010\/4\/1".*value="".* value="2010-4-1 "', '時間を指定いない場合出力できません'],
             ['baser', ['value' => '2010 hogehoge'], 'value="2010".*value="hogehoge".*value="2010 hogehoge"', '時間指定が不適切でない場合出力できません'],
             ['baser', ['value' => 'hoge hogehoge'], 'value="hoge".*value="hogehoge".*value="hoge hogehoge"', '時間指定が不適切でない場合出力できません']
-        ];
-    }
-
-    /**
-     * Returns a set of SELECT elements for a full datetime setup: day, month and year, and then time.
-     *
-     * @param string $fieldName Prefix name for the SELECT element
-     * @param string $dateFormat DMY, MDY, YMD, or null to not generate date inputs.
-     * @param string $timeFormat 12, 24, or null to not generate time inputs.
-     * @param array $attributes Array of Attributes
-     * @param string $expected 期待値
-     * @param string $message テストが失敗した時に表示されるメッセージ
-     * @dataProvider dateTimeDataProvider
-     */
-    public function testDateTime($fieldName, $dateFormat, $timeFormat, $attributes, $expected, $message)
-    {
-
-        // TODO ucmitz移行時に未実装のため代替措置
-        // >>>
-        $this->markTestIncomplete('このテストは、まだ実装されていません。');
-        // <<<
-
-        $result = $this->BcForm->dateTime($fieldName, $dateFormat, $timeFormat, $attributes);
-        $this->assertMatchesRegularExpression('/' . $expected . '/s', $result, $message);
-    }
-
-    public static function dateTimeDataProvider()
-    {
-        return [
-            ['test', 'W', '12', ['maxYear' => 2010], 'id="testWareki".*<option value="h-22">平成 22', 'datetime()を出力できません'],
-            ['test', 'WY', '12', [], '年.*年', '年の接尾辞を出力できません'],
-            ['test', 'WM', '12', [], '月', '月の接尾辞を出力できません'],
-            ['test', 'WD', '12', [], '日', '日の接尾辞を出力できません'],
         ];
     }
 
@@ -369,68 +335,6 @@ class BcFormHelperTest extends BcTestCase
 
 
     /**
-     * 和暦年
-     *
-     * @param string $fieldName Prefix name for the SELECT element
-     * @param integer $minYear First year in sequence
-     * @param integer $maxYear Last year in sequence
-     * @param string $selected Option which is selected.
-     * @param array $attributes Attribute array for the select elements.
-     * @param boolean $showEmpty Show/hide the empty select option
-     * @param string $message テストが失敗した時に表示されるメッセージ
-     * @param string $expected 期待値
-     * @dataProvider wyearDataProvider
-     */
-    public function testWyear($fieldName, $minYear, $maxYear, $selected, $attributes, $showEmpty, $expected, $message)
-    {
-
-        // TODO ucmitz移行時に未実装のため代替措置
-        // >>>
-        $this->markTestIncomplete('このテストは、まだ実装されていません。');
-        // <<<
-
-        $result = $this->BcForm->wyear($fieldName, $minYear, $maxYear, $selected, $attributes, $showEmpty);
-        $this->assertMatchesRegularExpression('/' . $expected . '/s', $result, $message);
-    }
-
-    public static function wyearDataProvider()
-    {
-        return [
-            ['test', null, null, null, [], true, '<input type="hidden" name="data\[test\]\[wareki\].*<option value="h-', 'wyear()がされません	'],
-            ['test', 2010, null, null, [], true, '<option value="h-22">平成 22<\/option>.<\/select>$', '最小の年を指定できません'],
-            ['test', null, 2010, null, [], true, 'id="testYear">.<option value=""><\/option>.<option value="h-22">', '最大の年を指定できません'],
-            ['test', null, null, '2035-1-1', [], true, 'value="r-17" selected', '要素を選択状態にできません(Y-m-d形式)'],
-            ['test', null, null, 'r-17', [], true, 'value="r-17" selected', '要素を選択状態にできません(和暦形式)'],
-            ['test', null, null, null, ['class' => 'testclass'], true, 'class="testclass"', '属性を付与できません'],
-            ['test', null, null, null, ['class' => 'testclass', 'size' => '5'], true, 'size="5"', '属性を複数付与できません'],
-            ['test', null, null, null, [], false, 'id="testYear">.<option value="r-', '空の要素を非表示にできません'],
-        ];
-    }
-
-    /**
-     * 和暦年
-     *
-     * wyear()の今年を選択状態にするテスト
-     */
-    public function testWyearNow()
-    {
-
-        // TODO ucmitz移行時に未実装のため代替措置
-        // >>>
-        $this->markTestIncomplete('このテストは、まだ実装されていません。');
-        // <<<
-
-        // 現在の和暦
-        $wareki = $this->BcTime->convertToWareki(date('Y-m-d'));
-        $w = $this->BcTime->wareki($wareki);
-        $wyear = $this->BcTime->wyear($wareki);
-        $now = $w . '-' . $wyear;
-
-        $result = $this->BcForm->wyear('test', null, null, 'now');
-        $this->assertMatchesRegularExpression('/' . $now . '" selected/s', $result, '今年を選択状態にできません');
-    }
-
-    /**
      * ファイルインプットボックス出力
      *
      * @param string $fieldName
@@ -494,72 +398,6 @@ class BcFormHelperTest extends BcTestCase
     }
 
     /**
-     * Creates a set of radio widgets. Will create a legend and fieldset
-     * by default. Use $options to control this
-     *
-     * @param string $fieldName Name of a field, like this "Modelname.fieldname"
-     * @param array $options Radio button options array.
-     * @param array $attributes Array of HTML attributes, and special attributes above.
-     * @param string $expected 期待値
-     * @param string $message テストが失敗した時に表示されるメッセージ
-     * @dataProvider radioDataProvider
-     */
-    public function testRadio($fieldName, $options, $attributes, $expected, $message)
-    {
-        // TODO ucmitz移行時に未実装のため代替措置
-        // >>>
-        $this->markTestIncomplete('このテストは、まだ実装されていません。');
-        // <<<
-        $result = $this->BcForm->radio($fieldName, $options, $attributes);
-        $this->assertMatchesRegularExpression('/' . $expected . '/s', $result, $message);
-    }
-
-    public static function radioDataProvider()
-    {
-        return [
-            ['baser', [], [], '<input type="hidden" name="data\[baser\]" id="baser_" value=""', 'radio()を出力できません'],
-            ['baser', ['BaserCMS1'], [], 'id="baser0" value="0" \/><label for="baser0">BaserCMS1<', 'optionを出力できません'],
-            ['baser', ['BaserCMS1', 'BaserCMS2'], [], '<legend>Baser.*value="0".*BaserCMS1.*value="1".*BaserCMS2', 'optionを複数出力できません'],
-            ['baser', ['BaserCMS1', 'BaserCMS2'], ['between' => 'test'], '<\/legend>test', ' legend と最初の要素の間に挿入されるコンテンツを出力できません'],
-            ['baser', ['BaserCMS1', 'BaserCMS2'], ['between' => ['test1', 'test2']], 'BaserCMS1<\/label>test1.*BaserCMS2<\/label>test2', '要素の後に挿入されるコンテンツを出力できません'],
-            ['baser', ['BaserCMS1'], ['label' => ['class' => 'bcclass']], 'class="bcclass"', 'labelに属性を付与できません'],
-        ];
-    }
-
-    /**
-     * testFormCreateWithSecurity method
-     *
-     * Test BcForm->create() with security key.
-     *
-     * @return void
-     */
-    public function testCreateWithSecurity()
-    {
-
-        // TODO ucmitz移行時に未実装のため代替措置
-        // >>>
-        $this->markTestIncomplete('このテストは、まだ実装されていません。');
-        // <<<
-
-        $this->BcForm->request['_Token'] = ['key' => 'testKey'];
-        $encoding = strtolower(Configure::read('App.encoding'));
-        $result = $this->BcForm->create('Contact', ['url' => '/contacts/add']);
-        $expected = [
-            'form' => ['action' => '/contacts/add', 'novalidate' => 'novalidate', 'id' => 'ContactAddForm', 'method' => 'post', 'accept-charset' => $encoding],
-            'div' => ['style' => 'display:none;'],
-            ['input' => ['type' => 'hidden', 'name' => '_method', 'value' => 'POST']],
-            ['input' => [
-                'type' => 'hidden', 'name' => 'data[_Token][key]', 'value' => 'testKey', 'id', 'autocomplete' => 'off'
-            ]],
-            '/div'
-        ];
-        $this->assertTags($result, $expected);
-        $result = $this->BcForm->create('Contact', ['url' => '/contacts/add', 'id' => 'MyForm']);
-        $expected['form']['id'] = 'MyForm';
-        $this->assertTags($result, $expected);
-    }
-
-    /**
      * testFileUploadField method
      *
      * @return void
@@ -617,86 +455,6 @@ class BcFormHelperTest extends BcTestCase
         //     '/figcaption',
         //     '/figure',
         // ];
-    }
-
-    /**
-     * ファイルアップロードフィールドのテスト（hasMany対応）
-     *
-     * @return void
-     */
-    public function testFileUploadFieldHasManyField()
-    {
-
-        // TODO ucmitz移行時に未実装のため代替措置
-        // >>>
-        $this->markTestIncomplete('このテストは、まだ実装されていません。');
-        // <<<
-
-        $fieldName = 'Contact.0.upload';
-        $this->BcForm->setEntity($fieldName);
-
-        // 通常
-        $result = $this->BcForm->file($fieldName);
-
-        $expected = [
-            ['input' => ['type' => 'file', 'name' => 'data[Contact][0][upload]', 'id' => 'Contact0Upload']],
-        ];
-        $this->assertTags($result, $expected);
-    }
-
-    /**
-     * ファイルアップロードフィールドのテスト（hasMany対応）
-     *
-     * データと画像が既に存在する場合について
-     *
-     * @return void
-     */
-    public function testFileUploadFieldHasManyFieldWithImageFile()
-    {
-
-        // TODO ucmitz移行時に未実装のため代替措置
-        // >>>
-        $this->markTestIncomplete('このテストは、まだ実装されていません。');
-        // <<<
-
-        $fieldName = 'Contact.0.eye_catch';
-        $this->BcForm->setEntity($fieldName);
-        $this->BcForm->BcUpload->request->data = [
-            'Contact' => [
-                [
-                    'id' => '1',
-                    'eye_catch' => 'template1.jpg',
-                    'modified' => '2013-07-21 01:41:12', 'created' => '2013-07-21 00:53:42',
-                ],
-            ]
-        ];
-
-        $result = $this->BcForm->file($fieldName);
-
-        $expected = [
-            ['input' => ['type' => 'file', 'name' => 'data[Contact][0][eye_catch]', 'id' => 'Contact0EyeCatch']],
-            '&nbsp;',
-            ['span' => []],
-            ['input' => ['type' => 'hidden', 'name' => 'data[Contact][0][eye_catch_delete]', 'id' => 'Contact0EyeCatchDelete_', 'value' => '0']],
-            ['input' => ['type' => 'checkbox', 'name' => 'data[Contact][0][eye_catch_delete]', 'value' => '1', 'id' => 'Contact0EyeCatchDelete']],
-            'label' => ['for' => 'Contact0EyeCatchDelete'],
-            '削除する',
-            '/label',
-            '/span',
-            ['input' => ['type' => 'hidden', 'name' => 'data[Contact][0][eye_catch_]', 'value' => 'template1.jpg', 'id' => 'Contact0EyeCatch']],
-            ['br' => true],
-            ['figure' => []],
-            'a' => ['href' => 'preg:/' . preg_quote('/files/template1.jpg?', '/') . '\d+/', 'rel' => 'colorbox', 'title' => ''],
-            ['img' => ['src' => 'preg:/' . preg_quote('/files/template1.jpg?', '/') . '\d+/', 'alt' => '']],
-            '/a',
-            ['br' => true],
-            ['figcaption' => ['class' => 'file-name']],
-            'template1.jpg',
-            '/figcaption',
-            '/figure',
-        ];
-
-        $this->assertTags($result, $expected);
     }
 
     /**

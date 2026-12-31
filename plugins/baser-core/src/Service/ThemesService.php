@@ -303,7 +303,12 @@ class ThemesService implements ThemesServiceInterface
         // テーマ梱包のプラグインをインストール
         // 利用者が選択していないため、権限定義のないプラグインにはフルアクセスを作らない（管理ユーザーのみ利用）
         foreach($plugins as $plugin) {
+            $registered = TableRegistry::getTableLocator()->get('BaserCore.Plugins')->findByName($plugin)->first();
+            $hasPermission = TableRegistry::getTableLocator()->get('BaserCore.PermissionGroups')->exists(['plugin' => $plugin]);
             $pluginsService->install($plugin, false);
+            // 登録済みのプラグインはアクセスルールを作り直さない（ルールの重複と、変更済みの設定の上書きを防ぐ）
+            // プラグイン一覧で無効にするとルールも削除されるため、その場合だけは作り直す
+            if ($registered && ($registered->status || $hasPermission)) continue;
             $permissionGroupsService->buildByPlugin($plugin, false);
         }
     }
@@ -483,7 +488,14 @@ class ThemesService implements ThemesServiceInterface
         $this->assertThemeName($theme);
         $path = BcUtil::getPluginPath($theme);
         if (!$path) throw new BcException(__d('baser_core', 'テーマが見つかりません。'));
-        if (!is_writable($path)) throw new BcException($path . ' に書込み権限がありません。');
+        // サイトで使用中のテーマは削除しない
+        $site = TableRegistry::getTableLocator()->get('BaserCore.Sites')->find()
+            ->where(['Sites.theme' => $theme])
+            ->first();
+        if ($site) {
+            throw new BcException(__d('baser_core', 'テーマ「{0}」は、サイト「{1}」で使用中のため削除できません。', $theme, $site->display_name));
+        }
+        if (!is_writable($path)) throw new BcException(__d('baser_core', 'テーマフォルダのアクセス権限を見直してください。') . $path . ' に書込み権限がありません。');
         $folder = new BcFolder($path);
         if (!$folder->delete()) {
             return false;
@@ -546,7 +558,8 @@ class ThemesService implements ThemesServiceInterface
         $folder->create();
         BcUtil::emptyFolder($tmpDir);
         BcUtil::clearAllCache();
-        $excludes = ['plugins', 'dblogs', 'users'];
+        // ユーザーの情報や、認証に使うキーを持つテーブルは出力しない
+        $excludes = ['plugins', 'dblogs', 'users', 'login_stores', 'password_requests', 'two_factor_authentications'];
         // プラグインのCSVを生成
         $plugins = Plugin::loaded();
         foreach($plugins as $plugin) {
@@ -598,8 +611,11 @@ class ThemesService implements ThemesServiceInterface
     /**
      * CSVファイルを書きだす
      *
-     * @param string $configKeyName
+     * メールフォームの受信データのテーブルは、個人情報を含むため書き出さない
+     *
+     * @param string $plugin
      * @param string $path
+     * @param array $exclude 除外するテーブル名（プレフィックスを除く）
      * @return boolean
      * @checked
      * @noTodo
@@ -622,7 +638,11 @@ class ThemesService implements ThemesServiceInterface
         foreach($tables as $table) {
             $baredTable = preg_replace('/^' . $prefix . '/', '', $table);
             if (in_array($table, $tableList[$plugin])) {
-                if (in_array($table, $exclude)) continue;
+                // テーブルプレフィックスを設定している場合も除外できるよう、プレフィックスを除いた名前で判定する
+                if (in_array($baredTable, $exclude, true)) continue;
+                // メールフォームの受信データは出力しない（mail_messages / mail_message_{メールコンテンツID}）
+                // 受信用テーブルは、初期データの読み込み時にフィールドの定義から作成される
+                if (preg_match('/^mail_message(s|_\d+)$/', $baredTable)) continue;
                 if (!$dbService->writeCsv($table, [
                     'path' => $path . $baredTable . '.csv',
                     'encoding' => 'UTF-8',

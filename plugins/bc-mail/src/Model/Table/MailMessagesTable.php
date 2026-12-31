@@ -15,10 +15,8 @@ use Authentication\PasswordHasher\DefaultPasswordHasher;
 use BaserCore\Error\BcException;
 use BaserCore\Utility\BcUtil;
 use BcMail\View\Helper\MaildataHelper;
-use Cake\Datasource\ConnectionManager;
 use Cake\Datasource\EntityInterface;
 use Cake\Event\Event;
-use Cake\ORM\Query\SelectQuery;
 use Cake\ORM\ResultSet;
 use Cake\ORM\TableRegistry;
 use BaserCore\Annotation\NoTodo;
@@ -327,9 +325,6 @@ class MailMessagesTable extends MailAppTable
                                         'message' => __d('baser_core', 'ファイルのアップロードに失敗しました。')
                                     ]
                                 ]);
-                                // TODO ucmitz 未検証
-                                // 必須入力としている場合、必須エラーが優先され、ファイルサイズオーバーのエラーメッセージとならないため、バリデーションエラーの優先度を入れ替える
-                                //$this->validate[$mailField->field_name] = array_reverse($this->validate[$mailField->field_name]);
                             }
                             break;
 
@@ -659,26 +654,6 @@ class MailMessagesTable extends MailAppTable
                 $result = false;
             }
         }
-        return $result;
-    }
-
-    /**
-     * find
-     *
-     * @param String $type
-     * @param mixed $args
-     * @return SelectQuery
-     */
-    public function find(string $type = 'all', mixed ...$args): SelectQuery
-    {
-        return parent::find($type, ...$args);
-        // TODO ucmitz 以下、未検証
-        // テーブルを共用しているため、環境によってはデータ取得に失敗する。
-        // その原因のキャッシュメソッドをfalseに設定。
-        $db = ConnectionManager::get('default');
-        $db->cacheMethods = false;
-        $result = parent::find($type, $options);
-        $db->cacheMethods = true;
         return $result;
     }
 }

@@ -107,16 +107,16 @@ $(function() {
  *--------------------------------------------------------------------------*/
 
 $(function(){
-	var baseUrl = $('#Logo a').attr('href');
 	if( window.matchMedia('(max-width:768px)').matches ){
 		var flg = "close";
 		$("#BtnMenu img").click(function(){
 			$('#GrobalNavi > ul').slideToggle();
+			// 画像のURLは、テンプレートで出力したボタンの画像のURLのファイル名だけを差し替えて作る
 			if(flg=="close") {
-				this.src = baseUrl + "theme/bccolumn/img/sp/btn_close.png";
+				this.src = this.src.replace(/btn_menu\.png/, "btn_close.png");
 				flg = "open";
 			} else {
-				this.src = baseUrl + "theme/bccolumn/img/sp/btn_menu.png";
+				this.src = this.src.replace(/btn_close\.png/, "btn_menu.png");
 				flg = "close";
 			}
 		});

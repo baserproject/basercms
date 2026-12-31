@@ -12,6 +12,7 @@
 namespace BaserCore\Utility;
 
 use Cake\Core\Configure;
+use Cake\Utility\Security;
 use Firebase\JWT\JWT;
 use BaserCore\Annotation\UnitTest;
 use BaserCore\Annotation\NoTodo;
@@ -34,7 +35,12 @@ class BcApiUtil
     public static function createAccessToken(int $userId, string $prefix = 'Api/Admin')
     {
         $algorithm = Configure::read('Jwt.algorithm');
-        $privateKey = file_get_contents(Configure::read('Jwt.privateKeyPath'));
+        // HS256 は検証（BaserCorePlugin::setupJwtAuth()）と同じくソルトで署名する。RS256 は秘密鍵で署名する
+        if ($algorithm === 'HS256') {
+            $privateKey = Security::getSalt();
+        } else {
+            $privateKey = file_get_contents(Configure::read('Jwt.privateKeyPath'));
+        }
         $sub = $userId;
         if($prefix) $sub = $prefix . '_' . $sub;
         return [

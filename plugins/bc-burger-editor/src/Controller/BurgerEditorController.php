@@ -56,8 +56,7 @@ class BurgerEditorController extends BcFrontAppController
         parent::initialize();
         if(isset($this->Authentication)) {
             $this->Authentication->allowUnauthenticated([
-                'dl',
-                'panel'
+                'dl'
             ]);
         }
     }
@@ -70,9 +69,6 @@ class BurgerEditorController extends BcFrontAppController
      */
     public function beforeFilter(EventInterface $event)
     {
-        if ($this->getRequest()->getParam('action') === 'panel') {
-            $this->setRequest($this->getRequest()->withAttribute('requested', true));
-        }
         $result = parent::beforeFilter($event);
 
         $this->set("addonDir", BurgerEditorUtil::getAddonPath());

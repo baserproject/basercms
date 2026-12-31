@@ -272,6 +272,7 @@ class BcCkeditorHelper extends Helper
             $this->BcAdminForm->unlockField($options['editorPreviewModeId']);
         }
 
+        // script タグ内に JavaScript のオブジェクトとして直接出力するため、HTML と文字列の区切りになる文字をエスケープする
         $setting = json_encode([
                 'ckeditorField' => "editor_{$field}",
                 'editorStylesSet' => $options['editorStylesSet'],
@@ -299,12 +300,12 @@ class BcCkeditorHelper extends Helper
                     'baseFloatZIndex' => $options['editorBaseFloatZIndex'],
                     'styles' => $options['editorStyles'],
                 ]
-        ]);
+        ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
         $this->BcAdminForm->unlockField('ckeditor.setting.' . $fieldName);
         $this->BcHtml->scriptStart(['block' => true]);
         echo <<< SCRIPT_END
         $(function(){
-            let config = JSON.parse('{$setting}');
+            let config = {$setting};
             $.bcCkeditor.show(config);
         });
         SCRIPT_END;

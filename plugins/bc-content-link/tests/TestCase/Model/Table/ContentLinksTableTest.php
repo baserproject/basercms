@@ -13,6 +13,7 @@ namespace BcContentLink\Test\TestCase\Model\Table;
 
 use BcContentLink\Test\Factory\BlogTagFactory;
 use BcContentLink\Model\Table\ContentLinksTable;
+use BaserCore\Service\BcDatabaseServiceInterface;
 use BaserCore\TestSuite\BcTestCase;
 use BcContentLink\Test\Factory\ContentLinkFactory;
 use BcContentLink\Test\Scenario\ContentLinksServiceScenario;
@@ -176,6 +177,8 @@ class ContentLinksTableTest extends BcTestCase
         $this->loadFixtureScenario(ContentLinksServiceScenario::class);
         $contents = $this->getTableLocator()->get('BaserCore.Contents');
         $contents->updateAll(['layout_template' => 'link_layout'], ['id' => 1]);
+        // PostgreSQL では id を指定したデータの登録でシーケンスが進まないため、合わせておく
+        $this->getService(BcDatabaseServiceInterface::class)->updateSequence();
         //コピーメソッドをコール
         $rs = $this->ContentLinks->copy(1, 2, 'new title', 1, 2);
         //戻る値を確認

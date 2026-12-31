@@ -383,7 +383,7 @@ $this->log(\'test\');');
         $plugin = new BcPlugin(['name' => 'BcTest']);
         $plugin->migrate(['connection' => 'test']);
         $tableSchema = $collection->describe('bc_test');
-        $this->assertEquals('datetime', $tableSchema->getColumnType('name'));
+        $this->assertEquals('text', $tableSchema->getColumnType('name'));
 
         // 初期化
         (new BcFolder($pluginPath))->delete();
@@ -422,7 +422,7 @@ class AlterBcTest extends BaseMigration
     public function change()
     {
         $table = $this->table(\'bc_test\');
-        $table->changeColumn(\'name\', \'datetime\');
+        $table->changeColumn(\'name\', \'text\');
         $table->update();
     }
 }');

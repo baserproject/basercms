@@ -36,11 +36,15 @@
         show: function (config) {
             this.setUpConfig(config);
             if (!this.initStatus) {
+                this.setUpStylePreview();
                 CKEDITOR.addStylesSet('basercms', config.initialStyle);
                 this.initStatus = true;
             }
-            if (!this.styleInitStatus && config.editorStyle.length) {
-                this.editorStyle.map((editor, key) => CKEDITOR.addStylesSet(key, editor));
+            // editorStyle はスタイルセット名をキーとするオブジェクト（例：{default: [...]}）
+            // 指定がない場合は空の配列となるため、登録済みとせず、後に表示するエディタの指定を登録できるようにする
+            const styleNames = Object.keys(config.editorStyle || {});
+            if (!this.styleInitStatus && styleNames.length) {
+                styleNames.forEach((name) => CKEDITOR.addStylesSet(name, config.editorStyle[name]));
                 this.styleInitStatus = true;
             }
             config.themeEditorCsses.map((css) => {
@@ -76,6 +80,32 @@
             if (typeof CKEDITOR.config.contentsCss === 'string') {
                 CKEDITOR.config.contentsCss = [CKEDITOR.config.contentsCss];
             }
+        },
+
+        /**
+         * スタイル一覧の見本の出力設定
+         *
+         * CKEditor 標準の buildPreview() は、スタイル名やスタイルの値をエスケープせずに HTML に出力するため、
+         * エスケープする処理に置き換える
+         */
+        setUpStylePreview: function () {
+            CKEDITOR.style.prototype.buildPreview = function (label) {
+                const definition = this._.definition;
+                const encode = CKEDITOR.tools.htmlEncodeAttr;
+                let element = String(definition.element);
+                if (!/^[a-z][a-z0-9-]*$/i.test(element) || /^(bdo|script|style|iframe|object|embed)$/i.test(element)) {
+                    element = 'span';
+                }
+                let attributes = '';
+                Object.keys(definition.attributes || {}).forEach((name) => {
+                    attributes += ` ${name}="${encode(definition.attributes[name])}"`;
+                });
+                const style = CKEDITOR.style.getStyleText(definition);
+                if (style) {
+                    attributes += ` style="${encode(style)}"`;
+                }
+                return `<${element}${attributes}>${encode(label || definition.name)}</${element}>`;
+            };
         },
 
         /**

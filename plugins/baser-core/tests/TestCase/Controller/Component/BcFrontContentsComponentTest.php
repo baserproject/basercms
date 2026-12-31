@@ -87,7 +87,6 @@ class BcFrontContentsComponentTest extends BcTestCase
     /**
      * testSetupFront
      * コントローラーがPagesControllerの場合
-     * ※ NOTE ucmitz: プレビュー時のテスト未完了
      * @return void
      */
     public function testSetupFront()

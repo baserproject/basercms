@@ -98,6 +98,10 @@ class PreviewControllerTest extends BcTestCase
         $this->post('/baser/admin/baser-core/preview/view?url=https://localhost/&preview=default', $page->toArray());
         $this->assertResponseOk();
         $this->assertSame('', $this->viewVariable('page')->content->title);
+
+        // 該当するコンテンツがない場合
+        $this->get('/baser/admin/baser-core/preview/view?url=https://localhost/not-found-page&preview=publish');
+        $this->assertResponseCode(404);
     }
 
     /**

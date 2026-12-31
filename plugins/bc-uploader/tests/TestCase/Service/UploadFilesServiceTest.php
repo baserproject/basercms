@@ -27,6 +27,7 @@ use Cake\ORM\TableRegistry;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
 use BcUploader\Test\Factory\UploaderCategoryFactory;
 use BcUploader\Test\Factory\UploaderFileFactory;
+use Laminas\Diactoros\UploadedFile;
 
 /**
  * UploadFilesServiceTest
@@ -116,6 +117,7 @@ class UploadFilesServiceTest extends BcTestCase
         $this->assertEquals([
             ['UploaderFiles.name LIKE' => '%.png'],
             ['UploaderFiles.name LIKE' => '%.jpg'],
+            ['UploaderFiles.name LIKE' => '%.jpeg'],
             ['UploaderFiles.name LIKE' => '%.gif']
         ], $result['or']);
         $this->assertEquals([
@@ -132,6 +134,7 @@ class UploadFilesServiceTest extends BcTestCase
         $this->assertEquals([
             ['UploaderFiles.name NOT LIKE' => '%.png'],
             ['UploaderFiles.name NOT LIKE' => '%.jpg'],
+            ['UploaderFiles.name NOT LIKE' => '%.jpeg'],
             ['UploaderFiles.name NOT LIKE' => '%.gif']
         ], $result['and']);
 
@@ -281,6 +284,96 @@ class UploadFilesServiceTest extends BcTestCase
     }
 
     /**
+     * test update - 上書きでは、NFD のまま保存したファイルの名前を変えない
+     */
+    public function test_update_overwriteKeepsStoredName()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $this->loginAdmin($this->getRequest());
+        $dir = WWW_ROOT . 'files' . DS . 'uploads' . DS;
+        if (!is_dir($dir)) mkdir($dir, 0777, true);
+        $nfd = "\u{30CF}\u{309A}overwrite_test.txt"; // 「パ」を「ハ」＋「゜」で書いた名前
+        file_put_contents($dir . $nfd, 'old');
+        UploaderFileFactory::make(['id' => 10, 'name' => $nfd, 'user_id' => 1])->persist();
+        $tmp = TMP . 'overwrite_test_src.txt';
+        file_put_contents($tmp, 'new');
+
+        $entity = $this->UploaderFilesService->getByName($nfd);
+        $entity = $this->UploaderFilesService->update($entity, [
+            'overwrite' => 1,
+            'file' => new UploadedFile($tmp, 3, UPLOAD_ERR_OK, $nfd, 'text/plain')
+        ]);
+        $this->assertSame($nfd, $entity->name);
+        $this->assertSame($nfd, $this->UploaderFilesService->get(10)->name);
+
+        foreach(glob($dir . '*overwrite_test*') as $file) unlink($file);
+        if (file_exists($tmp)) unlink($tmp);
+    }
+
+    /**
+     * test create - 公開期間を付けて登録したファイルは、はじめから limited フォルダに保存する
+     */
+    public function test_create_limitedFile()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $this->loginAdmin($this->getRequest());
+        $dir = WWW_ROOT . 'files' . DS . 'uploads' . DS;
+        $tmp = TMP . 'limited_create_src.txt';
+        foreach([true, false] as $limited) {
+            file_put_contents($tmp, 'new');
+            $entity = $this->UploaderFilesService->create([
+                'file' => new UploadedFile($tmp, 3, UPLOAD_ERR_OK, 'limited_create.txt', 'text/plain'),
+                'publish_begin' => $limited? '2040-01-01 00:00:00' : '',
+                'publish_end' => '',
+            ]);
+            $this->assertSame($limited, file_exists($dir . 'limited' . DS . $entity->name));
+            $this->assertSame(!$limited, file_exists($dir . $entity->name));
+            $this->UploaderFilesService->delete($entity->id);
+        }
+        $this->assertFileExists($dir . 'limited' . DS . '.htaccess');
+        $this->assertSame([], array_merge(glob($dir . 'limited_create*'), glob($dir . 'limited' . DS . 'limited_create*')));
+        if (file_exists($tmp)) unlink($tmp);
+    }
+
+    /**
+     * test update - 公開期間を付けたファイルを上書きしても、名前を変えず、公開フォルダに出さない
+     */
+    public function test_update_overwriteLimitedFile()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $this->loginAdmin($this->getRequest());
+        $dir = WWW_ROOT . 'files' . DS . 'uploads' . DS;
+        if (!is_dir($dir . 'limited')) mkdir($dir . 'limited', 0777, true);
+        foreach([10, 11] as $id) {
+            file_put_contents($dir . 'limited' . DS . $id . '_limited_test.txt', 'old');
+            UploaderFileFactory::make(['id' => $id, 'name' => $id . '_limited_test.txt', 'user_id' => 1, 'publish_end' => '2021-01-01 00:00:00'])->persist();
+        }
+        $tmp = TMP . 'limited_test_src.txt';
+        file_put_contents($tmp, 'new');
+
+        $entity = $this->UploaderFilesService->update($this->UploaderFilesService->get(10), [
+            'overwrite' => 1,
+            'file' => new UploadedFile($tmp, 3, UPLOAD_ERR_OK, 'a.txt', 'text/plain')
+        ]);
+        $this->assertSame('10_limited_test.txt', $entity->name);
+        $this->assertStringEqualsFile($dir . 'limited' . DS . '10_limited_test.txt', 'new');
+        $this->assertFileDoesNotExist($dir . '10_limited_test.txt');
+
+        // 更新に続けて削除しても、実体が残らない
+        $this->UploaderFilesService->delete(11);
+        $this->assertFileDoesNotExist($dir . 'limited' . DS . '11_limited_test.txt');
+
+        // 公開期間を外すと、公開フォルダに戻る
+        $this->UploaderFilesService->update($this->UploaderFilesService->get(10), ['publish_begin' => '', 'publish_end' => '']);
+        $this->assertNull($this->UploaderFilesService->get(10)->publish_end);
+        $this->assertStringEqualsFile($dir . '10_limited_test.txt', 'new');
+
+        $this->UploaderFilesService->delete(10);
+        $this->assertSame([], array_merge(glob($dir . '*_limited_test*'), glob($dir . 'limited' . DS . '*_limited_test*')));
+        if (file_exists($tmp)) unlink($tmp);
+    }
+
+    /**
      * test update - 他レコードのファイル名・不正なファイル名への変更、所有者の変更を拒否すること
      *
      * 任意の name を保存できると、beforeSave のリネームや削除時の unlink で他ユーザーの
@@ -382,6 +475,19 @@ class UploadFilesServiceTest extends BcTestCase
         //正常系実行: 保存時の正規化と同じルール（'/' → '_'）でファイル名が変換されてマッチする
         $result = $this->UploaderFilesService->getByName('a/b.jpg');
         $this->assertEquals(2, $result->id);
+
+        //正常系実行: NFD の名前で探しても、NFC で保存したファイルを取得できる
+        $nfc = "\u{30D1}.jpg"; // パ
+        $nfd = "\u{30CF}\u{309A}.jpg"; // ハ＋半濁点
+        UploaderFileFactory::make(['id' => 4, 'name' => $nfc, 'user_id' => 1])->persist();
+        $result = $this->UploaderFilesService->getByName($nfd);
+        $this->assertEquals(4, $result->id);
+
+        //正常系実行: NFC にそろえる前に NFD のまま保存したファイルも、NFD の名前で取得できる
+        $nfdOnly = "\u{30D2}\u{309A}.jpg"; // ヒ＋半濁点
+        UploaderFileFactory::make(['id' => 5, 'name' => $nfdOnly, 'user_id' => 1])->persist();
+        $result = $this->UploaderFilesService->getByName($nfdOnly);
+        $this->assertEquals(5, $result->id);
 
         //異常系実行: 該当なしは RecordNotFoundException
         $this->expectException('Cake\Datasource\Exception\RecordNotFoundException');
