@@ -422,6 +422,18 @@ class UsersServiceTest extends BcTestCase
     }
 
     /**
+     * test returnLoginUserFromAgent
+     * 代理ログインしていない場合は例外になる
+     */
+    public function testReturnLoginUserFromAgentWithoutAgent()
+    {
+        $request = $this->loginAdmin($this->getRequest('/baser/admin/baser-core/users/'));
+        $this->expectException(\Exception::class);
+        $this->expectExceptionMessage('対象データが見つかりません。');
+        $this->Users->returnLoginUserFromAgent($request, new Response());
+    }
+
+    /**
      * test reload
      *
      * @return void

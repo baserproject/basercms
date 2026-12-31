@@ -3,8 +3,12 @@ declare(strict_types=1);
 
 namespace BcMcp\Mcp;
 
+use Authentication\AuthenticationService;
+use BaserCore\Service\ContentsService;
+use BaserCore\Service\ContentsServiceInterface;
 use BaserCore\Utility\BcContainerTrait;
 use BaserCore\Utility\BcUtil;
+use Cake\Http\ServerRequest;
 use Cake\ORM\TableRegistry;
 use Cake\Routing\Router;
 
@@ -234,12 +238,16 @@ abstract class BaseMcpTool
      */
     protected function executeWithErrorHandling(callable $callback): array
     {
+        $originalRequest = null;
         try {
+            $originalRequest = $this->applyLoginUser();
             return $callback();
         } catch (\Throwable $e) {
             // \Error を捕捉しない場合、MCPサーバー側でトレースが失われ、
             // 発生箇所を特定できなくなるため、\Throwable にて捕捉する
             return $this->createErrorResponse($e->getMessage(), $e);
+        } finally {
+            if ($originalRequest) Router::setRequest($originalRequest);
         }
     }
 
@@ -934,6 +942,83 @@ abstract class BaseMcpTool
             $fileData['name'],        // clientFilename
             $fileData['type']         // clientMediaType
         );
+    }
+
+    /**
+     * メインサイトのIDを取得する
+     *
+     * 固定ページやメールフォームは Content が必須で、Content にはサイトの指定が必須である。
+     * サイトIDが省略された場合の既定値として、ID を決め打ちせずメインサイトを
+     * DB から解決する。
+     *
+     * @return int|null
+     */
+    public function getMainSiteId(): ?int
+    {
+        // getRootMain() は SitesTable が提供する（SitesService には無い）
+        $mainSite = TableRegistry::getTableLocator()->get('BaserCore.Sites')->getRootMain();
+        return $mainSite? $mainSite->id : null;
+    }
+
+    /**
+     * サイトルートのコンテンツIDを取得する
+     *
+     * 親フォルダが指定されなかった場合の配置先として使う。
+     *
+     * @param int $siteId サイトID
+     * @return int|null
+     */
+    public function getSiteRootContentId(int $siteId): ?int
+    {
+        /** @var ContentsService $contentsService */
+        $contentsService = $this->getService(ContentsServiceInterface::class);
+        $siteRoot = $contentsService->getSiteRoot($siteId);
+        return $siteRoot? $siteRoot->id : null;
+    }
+
+    /**
+     * コンテンツをゴミ箱へ移す
+     *
+     * 種類ごとのサービスの delete() はゴミ箱に残らないため、管理画面と同じ ContentsService::delete() を使う。
+     *
+     * @param int $contentId コンテンツID
+     * @return bool
+     */
+    protected function moveContentToTrash(int $contentId): bool
+    {
+        /** @var ContentsService $contentsService */
+        $contentsService = $this->getService(ContentsServiceInterface::class);
+        return (bool)$contentsService->delete($contentId);
+    }
+
+    /**
+     * 認証済みの操作者を、本体のログインユーザーとして参照できるようにする
+     *
+     * 本体のサービス等は BcUtil::loginUser() でログインユーザーを判定するが、
+     * MCP の操作者は McpContext にしか無いため、ツールの実行中だけ
+     * 現在のリクエストに認証結果を載せる。これにより、管理者以外に対する
+     * 本体側の制限（作成者の変更不可など）が MCP 経由でも効く。
+     * また、セッションのログイン状態へのフォールバックも起きなくなる。
+     *
+     * @return \Cake\Http\ServerRequest|null 元のリクエスト（差し替えなかった場合は null）
+     */
+    protected function applyLoginUser(): ?ServerRequest
+    {
+        $userId = McpContext::getLoginUserId();
+        $request = Router::getRequest();
+        if (!$userId || !$request) return null;
+        $user = TableRegistry::getTableLocator()->get('BaserCore.Users')
+            ->find()->where(['Users.id' => $userId])->contain(['UserGroups'])->first();
+        if (!$user) return null;
+
+        $authentication = new AuthenticationService();
+        $authentication->authenticators()->set('BcMcp', new McpAuthenticator($user));
+        $authentication->authenticate($request);
+        Router::setRequest($request
+            ->withAttribute('authentication', $authentication)
+            ->withAttribute('identity', $authentication->buildIdentity($user))
+        );
+        return $request;
     }
 
 }

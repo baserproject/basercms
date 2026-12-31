@@ -11,6 +11,7 @@
 
 namespace BcUploader\Test\TestCase\Service;
 
+use BaserCore\Service\BcDatabaseServiceInterface;
 use BaserCore\TestSuite\BcTestCase;
 use BcUploader\Service\UploaderCategoriesService;
 use BcUploader\Service\UploaderCategoriesServiceInterface;
@@ -188,6 +189,8 @@ class UploadCategoriesServiceTest extends BcTestCase
     {
         //データを生成
         $this->loadFixtureScenario(UploaderCategoriesScenario::class);
+        // PostgreSQL では id を指定したデータの登録でシーケンスが進まないため、合わせておく
+        $this->getService(BcDatabaseServiceInterface::class)->updateSequence();
         //対象メソッドをコール
         $rs = $this->UploaderCategoriesService->copy(1);
         //戻る値を確認

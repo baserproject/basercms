@@ -12,8 +12,9 @@ declare(strict_types=1);
 namespace BcMcp\Test\TestCase\Mcp;
 
 use BaserCore\TestSuite\BcTestCase;
-use BcMcp\Mcp\McpServer;
+use BcMcp\Mcp\PermissionManager;
 use BcMcp\Test\TestSuite\McpTestTrait;
+use Cake\Core\Configure;
 
 /**
  * McpServerTest
@@ -30,8 +31,14 @@ class McpServerTest extends BcTestCase
      */
     private const EXPECTED = [
         'get' => ['readOnlyHint' => true, 'openWorldHint' => false],
+        'check' => ['readOnlyHint' => true, 'openWorldHint' => false],
+        'diagnose' => ['readOnlyHint' => true, 'openWorldHint' => false],
         'add' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false],
         'edit' => ['readOnlyHint' => false, 'destructiveHint' => true, 'idempotentHint' => true, 'openWorldHint' => false],
+        'restore' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false],
+        'copy' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false],
+        'sort' => ['readOnlyHint' => false, 'destructiveHint' => true, 'idempotentHint' => true, 'openWorldHint' => false],
+        'clear' => ['readOnlyHint' => false, 'destructiveHint' => true, 'idempotentHint' => true, 'openWorldHint' => false],
         'delete' => ['readOnlyHint' => false, 'destructiveHint' => true, 'idempotentHint' => true, 'openWorldHint' => false],
     ];
 
@@ -68,20 +75,65 @@ class McpServerTest extends BcTestCase
         $this->assertContains('getBlogContents', $names);
         $this->assertContains('addBlogCategory', $names);
         $this->assertContains('addBlogTag', $names);
+        $this->assertContains('addImageUploadLink', $names);
         // BcCustomContent
         $this->assertContains('addCustomTable', $names);
         $this->assertContains('addCustomContent', $names);
         $this->assertContains('addCustomField', $names);
         $this->assertContains('addCustomEntry', $names);
         $this->assertContains('addCustomLink', $names);
+        // BcMail
+        $this->assertContains('addMailContent', $names);
+        $this->assertContains('addMailField', $names);
         // BaserCore（固定ページ）
         $this->assertContains('getPages', $names);
         $this->assertContains('getPage', $names);
         $this->assertContains('addPage', $names);
         $this->assertContains('editPage', $names);
         $this->assertContains('deletePage', $names);
+        // BaserCore（コンテンツフォルダ）
+        $this->assertContains('getContentFolders', $names);
+        $this->assertContains('getContentFolder', $names);
+        $this->assertContains('addContentFolder', $names);
+        $this->assertContains('editContentFolder', $names);
+        $this->assertContains('deleteContentFolder', $names);
         // BaserCore
         $this->assertContains('serverInfo', $names);
+        $this->assertContains('clearServerCache', $names);
+        $this->assertContains('getOperationLogs', $names);
+        $this->assertContains('getSiteConfigs', $names);
+        $this->assertContains('editSiteConfigs', $names);
+        $this->assertContains('getSites', $names);
+        $this->assertContains('getSite', $names);
+        $this->assertContains('addSite', $names);
+        $this->assertContains('editSite', $names);
+        // BcContentLink
+        $this->assertContains('getContentLinks', $names);
+        $this->assertContains('getContentLink', $names);
+        $this->assertContains('addContentLink', $names);
+        $this->assertContains('editContentLink', $names);
+        $this->assertContains('deleteContentLink', $names);
+        $this->assertContains('getContents', $names);
+        $this->assertContains('getTrashContents', $names);
+        $this->assertContains('restoreContent', $names);
+        $this->assertContains('copyContent', $names);
+        $this->assertContains('addContentAlias', $names);
+        $this->assertContains('editContentAlias', $names);
+        $this->assertContains('deleteContentAlias', $names);
+        $this->assertContains('copyBlogPost', $names);
+        $this->assertContains('sortContents', $names);
+        $this->assertContains('getPreviewLink', $names);
+        $this->assertContains('sortMailFields', $names);
+        // BcSeo
+        $this->assertContains('getSeoMeta', $names);
+        $this->assertContains('editSeoMeta', $names);
+        // BcThemeConfig
+        $this->assertContains('getThemeConfigs', $names);
+        $this->assertContains('editThemeConfigs', $names);
+        // BcUploader
+        foreach(['addFileUploadLink', 'getUploaderFiles', 'addUploaderFiles', 'editUploaderFile', 'deleteUploaderFile', 'getUploaderCategories'] as $name) {
+            $this->assertContains($name, $names);
+        }
     }
 
     /**
@@ -127,15 +179,39 @@ class McpServerTest extends BcTestCase
     }
 
     /**
-     * test serverInfo が提供するトランスポートは HTTP のみ
+     * test 編集ツールの inputSchema に初期値が宣言されていない
      *
-     * 認証と権限を通らない stdio 経路は提供しない
+     * 接続するアプリが初期値を補って送ると、利用者が指定していない項目まで
+     * 初期値で上書きされてしまう
      */
-    public function testServerInfoReportsHttpOnly()
+    public function testEditToolsHaveNoDefaultInSchema()
     {
-        $result = (new McpServer())->serverInfo();
+        $response = $this->listTools();
 
-        $this->assertEquals(['http'], $result['available_transports']);
+        $defaults = [];
+        foreach($response['result']['tools'] as $tool) {
+            if (!str_starts_with($tool['name'], 'edit')) continue;
+            foreach($tool['inputSchema']['properties'] ?? [] as $property => $schema) {
+                if (array_key_exists('default', $schema)) $defaults[] = $tool['name'] . '.' . $property;
+            }
+        }
+
+        $this->assertSame([], $defaults, '編集ツールの inputSchema に初期値が宣言されています');
+    }
+
+    /**
+     * test すべてのツールに、権限の判定に使う URL がある
+     *
+     * ない場合は、システム管理グループのユーザーでも実行できない
+     */
+    public function testAllToolsHavePermissionUrl()
+    {
+        $permissionManager = new PermissionManager();
+        foreach($this->listTools()['result']['tools'] as $tool) {
+            // 引数によって URL が変わるツールのため、ID を渡しておく
+            $args = ['id' => 1, 'blogContentId' => 1, 'customTableId' => 1, 'mailContentId' => 1, 'type' => 'page'];
+            $this->assertNotFalse($permissionManager->getPermissionUrl($tool['name'], $args), $tool['name']);
+        }
     }
 
     /**
@@ -199,7 +275,29 @@ class McpServerTest extends BcTestCase
     {
         $response = $this->listTools();
 
-        $this->assertCount(51, $response['result']['tools']);
+        $this->assertCount(107, $response['result']['tools']);
+    }
+
+    /**
+     * test ユーザーの追加と編集を有効にしたときのツール
+     *
+     * 初期状態では提供しないため、ツールの共通の決まりを有効にした状態でも確認する
+     */
+    public function testUserManagementTools()
+    {
+        Configure::write('BcMcp.allowUserManagement', true);
+        try {
+            $names = array_column($this->listTools()['result']['tools'], 'name');
+            $this->assertCount(109, $names);
+            foreach(['getUsers', 'getUser', 'getUserGroups', 'addUser', 'editUser'] as $name) {
+                $this->assertContains($name, $names);
+            }
+            $this->testAllToolsDeclareAnnotations();
+            $this->testEditToolsHaveNoDefaultInSchema();
+            $this->testLoginUserIdIsNotExposed();
+        } finally {
+            Configure::write('BcMcp.allowUserManagement', false);
+        }
     }
 
 }

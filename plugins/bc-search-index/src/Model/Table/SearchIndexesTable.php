@@ -16,6 +16,7 @@ use BaserCore\Annotation\UnitTest;
 use BaserCore\Annotation\NoTodo;
 use BaserCore\Annotation\Checked;
 use BaserCore\Annotation\Note;
+use Cake\ORM\TableRegistry;
 
 /**
  * SearchIndexesTable
@@ -61,6 +62,35 @@ class SearchIndexesTable extends AppTable
             $allowPublish = false;
         }
         return $allowPublish;
+    }
+
+    /**
+     * 公開状態となっている検索インデックスを取得するための conditions を取得
+     *
+     * 検索インデックスの公開状態は保存時の写しのため、親フォルダやブログなど、
+     * 上位の公開状態が変わると古くなる場合がある。
+     * 元のコンテンツが非公開のものは、検索インデックスが公開状態でも対象にしない。
+     *
+     * @return array
+     */
+    public function getConditionAllowPublish()
+    {
+        $now = date('Y-m-d H:i:s');
+        $privateContents = TableRegistry::getTableLocator()->get('BaserCore.Contents')->find()
+            ->applyOptions(['withDeleted'])
+            ->select(['Contents.id'])
+            ->where(['OR' => [
+                ['Contents.status' => false],
+                ['Contents.status IS' => null],
+                ['Contents.publish_begin >' => $now],
+                ['Contents.publish_end <' => $now],
+            ]]);
+        $conditions = parent::getConditionAllowPublish();
+        $conditions[] = ['OR' => [
+            [$this->getAlias() . '.content_id IS' => null],
+            [$this->getAlias() . '.content_id NOT IN' => $privateContents],
+        ]];
+        return $conditions;
     }
 
 }

@@ -14,7 +14,7 @@ namespace BaserCore\Controller\Api\Admin;
 use Authentication\Authenticator\JwtAuthenticator;
 use Authentication\Controller\Component\AuthenticationComponent;
 use BaserCore\Service\UsersServiceInterface;
-use Cake\Core\Exception\Exception;
+use Exception;
 use Cake\Datasource\Exception\RecordNotFoundException;
 use Cake\ORM\Exception\PersistenceFailedException;
 use BaserCore\Annotation\UnitTest;

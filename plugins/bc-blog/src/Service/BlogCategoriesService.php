@@ -311,7 +311,17 @@ class BlogCategoriesService implements BlogCategoriesServiceInterface
     {
         try {
             $blogCategory = $this->BlogCategories->get($id);
-            $result = $this->BlogCategories->deleteOrFail($blogCategory);
+            // 子カテゴリは TreeBehavior がまとめて削除し、記事のカテゴリが外れないため、先に外しておく
+            $childIds = $this->BlogCategories->find('children', for: $id)->all()->extract('id')->toList();
+            $result = $this->BlogCategories->getConnection()->transactional(function () use ($blogCategory, $childIds) {
+                if ($childIds) {
+                    $this->BlogCategories->BlogPosts->updateAll(
+                        ['blog_category_id' => null],
+                        ['blog_category_id IN' => $childIds]
+                    );
+                }
+                return $this->BlogCategories->deleteOrFail($blogCategory);
+            });
         } catch(RecordNotFoundException $e) {
             $result = true;
         }

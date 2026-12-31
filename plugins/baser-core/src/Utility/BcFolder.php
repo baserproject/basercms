@@ -238,8 +238,8 @@ class BcFolder
             while($file = readdir($dir_handle)) {
                 if ($file != "." && $file != "..") {
                     if (is_dir($source . "/" . $file)) {
-                        $this->path = $source . DS . $file;
-                        self::copy($dest . DS . $file);
+                        // 自身のパスを書き換えないよう、サブフォルダは別のインスタンスでコピーする
+                        (new BcFolder($source . DS . $file))->copy($dest . DS . $file);
                     } else {
                         copy($source . "/" . $file, $dest . "/" . $file);
                         chmod($dest . "/" . $file, $fileMode);

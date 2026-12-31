@@ -440,6 +440,63 @@ class ThemeFilesServiceTest extends BcTestCase
     }
 
     /**
+     * test upload
+     * NFD の名前（macOS から送られた濁点・半濁点を含む名前）は NFC にそろえて保存する
+     */
+    public function test_upload_normalizeNfdFileName()
+    {
+        $nfc = "\u{30D1}\u{30F3}\u{30D5}\u{30EC}\u{30C3}\u{30C8}.png"; // パンフレット.png（NFC）
+        $nfd = \Normalizer::normalize($nfc, \Normalizer::FORM_D);
+        $this->assertNotEquals($nfc, $nfd);
+
+        // アップロード先はテーマの中でなければならない
+        $dest = BASER_PLUGINS . 'BcThemeSample' . DS . 'templates' . DS . 'layout' . DS . 'test_upload_nfc';
+        $fullpath = TMP . 'test_upload_nfc' . DS;
+        $src = $fullpath . 'src.png';
+        (new BcFolder($fullpath))->create();
+        file_put_contents($src, 'test');
+        try {
+            $this->ThemeFileService->upload($dest, [
+                'file' => new UploadedFile($src, 4, UPLOAD_ERR_OK, $nfd, 'image/png')
+            ]);
+            // macOS のファイルシステムでは NFC と NFD を同じ名前として扱うため、保存された名前のバイト列で確認する
+            $names = array_values(array_diff(scandir($dest), ['.', '..']));
+            $this->assertSame([$nfc], $names);
+        } finally {
+            (new BcFolder($fullpath))->delete();
+            (new BcFolder($dest))->delete();
+        }
+    }
+
+    /**
+     * test upload
+     * 同じ名前のファイルがすでにある場合（上書き）は、NFD の名前でもそろえずにそのまま上書きする
+     */
+    public function test_upload_overwriteKeepsStoredFileName()
+    {
+        $nfd = \Normalizer::normalize("\u{30D1}\u{30F3}\u{30D5}\u{30EC}\u{30C3}\u{30C8}.png", \Normalizer::FORM_D);
+
+        $dest = BASER_PLUGINS . 'BcThemeSample' . DS . 'templates' . DS . 'layout' . DS . 'test_upload_nfc';
+        $fullpath = TMP . 'test_upload_nfc' . DS;
+        $src = $fullpath . 'src.png';
+        (new BcFolder($fullpath))->create();
+        (new BcFolder($dest))->create();
+        file_put_contents($dest . DS . $nfd, 'old');
+        file_put_contents($src, 'new');
+        try {
+            $this->ThemeFileService->upload($dest, [
+                'file' => new UploadedFile($src, 3, UPLOAD_ERR_OK, $nfd, 'image/png')
+            ]);
+            $names = array_values(array_diff(scandir($dest), ['.', '..']));
+            $this->assertSame([$nfd], $names);
+            $this->assertEquals('new', file_get_contents($dest . DS . $nfd));
+        } finally {
+            (new BcFolder($fullpath))->delete();
+            (new BcFolder($dest))->delete();
+        }
+    }
+
+    /**
      * test copyToTheme
      */
     public function test_copyToTheme()

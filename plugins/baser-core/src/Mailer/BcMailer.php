@@ -66,7 +66,9 @@ class BcMailer extends Mailer
         } else {
             $fromAdmin = $adminMail;
         }
-        $this->setFrom($fromAdmin, BcSiteConfig::get('formal_name'));
+        $fromName = BcSiteConfig::get('formal_name');
+        if (!$fromName && $site) $fromName = $site->title;
+        $this->setFrom($fromAdmin, $fromName ?: null);
     }
 
     /**

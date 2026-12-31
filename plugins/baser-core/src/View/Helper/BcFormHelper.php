@@ -120,12 +120,13 @@ class BcFormHelper extends FormHelper
     }
 
     /**
-     * コントロールソースを取得する
-     * Model側でメソッドを用意しておく必要がある
+     * コントロールソース（選択肢）を取得する
      *
-     * @param string $field フィールド名
-     * @param array $options
-     * @return array|false コントロールソース
+     * サービス、またはテーブルに getControlSource() を用意しておく必要がある
+     *
+     * @param string $field フィールド名。「モデル名.フィールド名」、または「プラグイン名.モデル名.フィールド名」で指定する
+     * @param array $options getControlSource() に引き渡すオプション（初期値 : []）
+     * @return array|false コントロールソース。取得できない場合は false
      * @checked
      * @noTodo
      * @unitTest
@@ -160,9 +161,12 @@ class BcFormHelper extends FormHelper
      *
      * jquery-ui-1系 必須
      *
-     * @param string フィールド文字列
-     * @param array オプション
-     * @return string html
+     * @param string $fieldName フィールド名
+     * @param array $options オプション（初期値 : []）
+     *  - `value` : 初期値（初期値 : フォームのデータ）。時刻は取り除き、日付を / 区切りで表示する
+     *  - `id` : id属性（初期値 : フィールド名から生成）
+     *  ※ その他のオプションについては、FormHelper::text() を参照
+     * @return string テキストボックスと、カレンダーを有効にする script タグ
      * @checked
      * @noTodo
      * @unitTest
@@ -194,9 +198,15 @@ SCRIPT_END;
      *
      * jquery.timepicker.js 必須
      *
-     * @param string $fieldName
-     * @param array $options
-     * @return string
+     * @param string $fieldName フィールド名
+     * @param array $options オプション（初期値 : []）
+     *  - `value` : 初期値（初期値 : フォームのデータ）
+     *  - `id` : id属性（初期値 : フィールド名から生成）。日付欄と時間欄には、それぞれ -date と -time を付ける
+     *  - `timeStep` : 時間の選択肢の間隔（分）（初期値 : 30）
+     *  - `dateInput` / `timeInput` : 日付欄と時間欄の属性
+     *  - `dateDiv` / `timeDiv` : 日付欄と時間欄を囲むタグの属性。`tag` でタグ名を指定（初期値 : ['tag' => 'span']）
+     *  - `dateLabel` / `timeLabel` : 日付欄と時間欄のラベル。`text` で文言を指定（初期値 : 日付 / 時間）
+     * @return string 日付欄、時間欄、送信用の hidden タグ、script タグ
      * @checked
      * @noTodo
      * @unitTest
@@ -448,11 +458,17 @@ SCRIPT_END;
     }
 
     /**
-     * Creates a hidden input field.
+     * hidden タグを取得する
      *
-     * @param string $fieldName Name of a field, in the form of "Modelname.fieldname"
-     * @param array $options Array of HTML attributes.
-     * @return string A generated hidden input
+     * 配列の値を送信する場合は `multiple` を利用する。
+     *
+     * @param string $fieldName フィールド名
+     * @param array $options オプション（初期値 : []）
+     *  - `value` : 値（初期値 : フォームのデータ）
+     *  - `multiple` : 値の配列を、要素ごとの hidden タグで出力するかどうか
+     *  - `secure` : フォーム改ざん防止の対象に含めるかどうか（初期値 : true）
+     *  ※ その他のオプションは、HTML属性となる
+     * @return string hidden タグ
      * @link https://book.cakephp.org/2.0/en/core-libraries/helpers/form.html#FormHelper::hidden
      * @checked
      * @noTodo
@@ -676,11 +692,12 @@ SCRIPT_END;
     /**
      * CKEditorを出力する
      *
-     * @param string $fieldName
-     * @param array $options
-     * @param array $editorOptions
-     * @param array $styles
-     * @return string
+     * @param string $fieldName フィールド名
+     * @param array $options オプション（初期値 : []）
+     *  - `editorUseDraft` : 草稿機能を利用するかどうか
+     *  - `editorDraftField` : 草稿を保存するフィールド名
+     *  ※ editor から始まるその他のオプションはエディタの設定、それ以外は textarea の属性となる。BcCkeditorHelper を参照
+     * @return string CKEditor の HTML
      * @checked
      * @noTodo
      * @unitTest
@@ -694,9 +711,12 @@ SCRIPT_END;
     /**
      * エディタを表示する
      *
-     * @param string $fieldName
-     * @param array $options
-     * @return string
+     * @param string $fieldName フィールド名
+     * @param array $options オプション（初期値 : []）
+     *  - `editor` : エディタのヘルパー名。none を指定した場合や、プラグインが無効な場合は textarea を表示する（初期値 : BaserCore.BcCkeditor）
+     *  - `style` : style属性（初期値 : width:99%;height:540px）
+     *  ※ その他のオプションについては、各エディタのヘルパーの editor() を参照
+     * @return string エディタの HTML
      * @checked
      * @noTodo
      * @unitTest
@@ -777,18 +797,21 @@ SCRIPT_END;
      *
      * 画像の場合は画像タグ、その他の場合はファイルへのリンク
      * そして削除用のチェックボックスを表示する
+     * 対象のテーブルに BcUpload ビヘイビアがない場合は、FormHelper::file() と同じ動作となる
      *
-     * 《オプション》
-     * imgsize    画像のサイズを指定する
-     * rel        A タグの rel 属性を指定
-     * title    A タグの title 属性を指定
-     * link        大きいサイズへの画像へのリンク有無
-     * delCheck    削除用チェックボックスの利用可否
-     * force    ファイルの存在有無に関わらず強制的に画像タグを表示するかどうか
-     *
-     * @param string $fieldName
-     * @param array $options
-     * @return string
+     * @param string $fieldName フィールド名
+     * @param array $options オプション（初期値 : []）
+     *  - `imgsize` : 画像のサイズを指定する（初期値 : medium）
+     *  - `rel` : A タグの rel 属性を指定（初期値 : ''）
+     *  - `title` : A タグの title 属性を指定（初期値 : ''）
+     *  - `link` : 大きいサイズの画像へのリンク有無（初期値 : true）
+     *  - `delCheck` : 削除用チェックボックスの利用可否（初期値 : true）
+     *  - `force` : ファイルの存在有無に関わらず強制的に画像タグを表示するかどうか（初期値 : false）
+     *  - `width` / `height` : 画像の横幅と高さ（初期値 : ''）
+     *  - `table` : BcUpload ビヘイビアを設定しているテーブル名（初期値 : フィールドから判定）
+     *  - `figure` / `img` / `figcaption` : 画像を表示する各タグの属性
+     *  - `deleteSpan` / `deleteCheckbox` / `deleteLabel` : 削除用チェックボックスの各タグの属性
+     * @return string ファイルインプットボックスの HTML
      * @checked
      * @noTodo
      * @unitTest
@@ -1027,8 +1050,9 @@ SCRIPT_END;
 
     /**
      * フィールドに紐づくテーブルを取得する
-     * @param string $fieldName
-     * @return \Cake\ORM\Table|false
+     *
+     * @param string $fieldName フィールド名
+     * @return \Cake\ORM\Table|false テーブル。フォームのコンテキストがエンティティでない場合などは false
      * @checked
      * @noTodo
      * @unitTest
@@ -1070,16 +1094,22 @@ SCRIPT_END;
     }
 
     /**
-     * フォームコントロールを取得
+     * フォームコントロールを取得する
      *
      * CakePHPの標準仕様をカスタマイズ
      * - labelタグを自動で付けない
      * - legendタグを自動で付けない
      * - errorタグを自動で付けない
      *
-     * @param string $fieldName
-     * @param array $options
-     * @return string
+     * @param string $fieldName フィールド名
+     * @param array $options オプション（初期値 : []）
+     *  - `type` : コントロールの種類（text / textarea / select / radio / checkbox / file / hidden など）。省略時はフィールドから判定する
+     *  - `options` : select や radio の選択肢（値をキー、表示名を値とした配列）
+     *  - `label` : ラベル（初期値 : false）
+     *  - `error` : エラーメッセージを付けるかどうか（初期値 : false）
+     *  - `counter` : 文字数カウンター用の CSS クラスを付けるかどうか（初期値 : false）
+     *  ※ その他のオプションについては、FormHelper::control() を参照
+     * @return string フォームコントロールの HTML
      * @checked
      * @noTodo
      * @unitTest

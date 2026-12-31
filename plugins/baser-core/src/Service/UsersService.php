@@ -31,6 +31,7 @@ use BaserCore\Annotation\NoTodo;
 use BaserCore\Annotation\Checked;
 use Cake\Routing\Router;
 use DateTime;
+use Exception;
 use Cake\Http\Response;
 
 /**

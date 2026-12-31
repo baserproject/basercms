@@ -24,7 +24,8 @@ return [
             'plugin' => 'BcFavorite',
             'type' => 'Api/Admin',
             'items' => [
-                // TODO ucmitz 本体側のログインユーザー別制御ができていないため一旦フルアクセスとする
+                // ログインユーザー別の制御（他のユーザーのお気に入りを扱えないようにする）は、
+                // FavoritesController・FavoritesService側で行う
                 'Full' => ['title' => __d('baser_core', 'フルアクセス'), 'url' => '/baser/api/admin/bc-favorite/favorites/*.json', 'method' => '*', 'auth' => true],
             ]
         ],

@@ -105,8 +105,6 @@ $config = [
             'jsp', 'jspx', 'asp', 'aspx', 'ashx',
             'htaccess', 'htpasswd',
         ],
-        // 保存対象のターゲットとなるフィールド
-        'targetColumns' => ['content', 'content_draft', 'detail', 'detail_draft']
     ]
 ];
 

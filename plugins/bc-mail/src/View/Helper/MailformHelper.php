@@ -48,17 +48,13 @@ class MailformHelper extends BcFreezeHelper
     /**
      * メールフィールドのデータよりコントロールを生成する
      *
-     * @param string $type コントロールタイプ
-     * @param string $fieldName フィールド文字列
-     * @param array $options コントロールソース
-     * @param array $attributes HTML属性
-     * @return string フォームコントロールのHTMLタグ
+     * FormHelper::control()に合わせ、baserCMS 4系からシグネチャを変更している。
+     * コントロールタイプ・コントロールソースは$attributesのtype・optionsで渡す。
+     * baserCMS 4系のシグネチャ：control($type, $fieldName, $options, $attributes = [])
      *
-     * @TODO ucmitz 2022/09/08
-     * FormHelper に control が追加になった事によりシグネチャが変わった
-     * メソッド名を変える必要あり。
-     * 以前のシグネチャは以下のとおり
-     * $type, $fieldName, $options, $attributes = [])
+     * @param string $fieldName フィールド文字列
+     * @param array $attributes HTML属性（type：コントロールタイプ、options：コントロールソース）
+     * @return string フォームコントロールのHTMLタグ
      */
     public function control(string $fieldName, array $attributes = []): string
     {
@@ -138,7 +134,13 @@ class MailformHelper extends BcFreezeHelper
                 } elseif (!$address2) {
                     $address2 = $address1;
                 }
-                $attributes['onKeyUp'] = "AjaxZip3.zip2addr(this,'','{$address1}','{$address2}')";
+                // 選択リストの値を JavaScript の文字列として埋め込むため、引用符などをエスケープする
+                $jsonFlags = JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE;
+                $attributes['onKeyUp'] = sprintf(
+                    "AjaxZip3.zip2addr(this,'',%s,%s)",
+                    json_encode((string)$address1, $jsonFlags),
+                    json_encode((string)$address2, $jsonFlags)
+                );
                 unset($attributes['type']);
                 $out = $this->BcBaser->js('vendor/ajaxzip3', false) .
                     $this->text($fieldName, array_merge($attributes, [
@@ -253,12 +255,17 @@ class MailformHelper extends BcFreezeHelper
 
 
     /**
-     * create
-     * ファイル添付の対応のためにデフォルト値を変更
+     * メールフォームの開始タグを取得する
      *
-     * @param array $model
-     * @param array $options
-     * @return string
+     * ファイル添付の対応のためにデフォルト値を変更
+     * テンプレートでは、$this->BcBaser->createMailForm() で呼び出す。
+     *
+     * @param mixed $context フォームのコンテキスト（メールメッセージのエンティティなど）（初期値 : null）
+     * @param array $options オプション（初期値 : []）
+     *  - `type` : フォームのタイプ（初期値 : file）
+     *  - `url` : 送信先のURL
+     *  ※ その他のオプションについては、BcFormHelper::create() を参照
+     * @return string フォームの開始タグ
      * @checked
      * @noTodo
      * @unitTest
@@ -275,14 +282,16 @@ class MailformHelper extends BcFreezeHelper
     }
 
     /**
-     * ファイルタグを出力
+     * ファイルタグを取得する
      *
      * MailMessages テーブルの BcUpload 設定を利用して
      * front 側でも tmp プレビューと確認画面のリンク表示を有効にする。
      *
-     * @param string $fieldName
-     * @param array $options
-     * @return string
+     * @param string $fieldName フィールド名
+     * @param array $options オプション（初期値 : []）
+     *  - `table` : BcUpload ビヘイビアを設定しているテーブル名（初期値 : BcMail.MailMessages）
+     *  ※ その他のオプションについては、BcFormHelper::file() を参照
+     * @return string ファイルタグ
      */
     public function file($fieldName, $options = []): string
     {
@@ -294,12 +303,19 @@ class MailformHelper extends BcFreezeHelper
     }
 
     /**
-     * 認証キャプチャを表示する
+     * 認証キャプチャを出力する
      *
-     * @param $fieldName
+     * auth_captcha エレメントを読み込む。
+     * テンプレートでは、$this->BcBaser->mailFormAuthCaptcha() で呼び出す。
+     *
+     * 《利用例》
+     * $this->BcBaser->mailFormAuthCaptcha('auth_captcha')
+     *
+     * @param string $fieldName フィールド名
      * @param array $options オプション（初期値 : []）
-     *    - `separate` : 画像と入力欄の区切り（初期値：''）
-     *    - `class` : CSSクラス名（初期値：auth-captcha-image）
+     *  - `helper` : エレメントの出力に利用する BcBaserHelper（初期値 : MailformHelper が利用する BcBaserHelper）
+     *  - `separate` : 画像と入力欄の区切り（初期値：''）
+     *  - `class` : CSSクラス名（初期値：auth-captcha-image）
      * @return void
      * @checked
      * @noTodo
@@ -308,6 +324,7 @@ class MailformHelper extends BcFreezeHelper
     public function authCaptcha(string $fieldName, array $options = [])
     {
         $options = array_merge([
+            'helper' => $this->BcBaser,
             'separate' => '',
             'class' => 'auth-captcha-image'
         ], $options);
@@ -328,11 +345,13 @@ class MailformHelper extends BcFreezeHelper
     /**
      * 指定したgroup_validをもつフィールドのエラーを取得する
      *
-     * @param iterable $mailFields
-     * @param string $groupValid
-     * @param array $options
-     * @param bool $distinct 同じエラーメッセージをまとめる
-     * @return array
+     * テンプレートでは、$this->BcBaser->getMailFormGroupValidErrors() で呼び出す。
+     *
+     * @param iterable $mailFields メールフィールドの一覧
+     * @param string $groupValid グループ入力チェックのグループ名
+     * @param array $options error() に引き渡すオプション（初期値 : []）
+     * @param bool $distinct 同じエラーメッセージをまとめる（初期値 : true）
+     * @return array フィールド名をキー、エラーメッセージのHTMLを値とした配列
      * @checked
      * @noTodo
      * @unitTest
@@ -369,10 +388,11 @@ class MailformHelper extends BcFreezeHelper
      *
      * - 次のフィールドがないもの
      * - 次のフィールドがある、次のフィールドとグループが違うもの
+     * テンプレートでは、$this->BcBaser->isMailFormGroupLastField() で呼び出す。
      *
-     * @param iterable $mailFields
-     * @param MailField $currentMailField
-     * @return bool
+     * @param iterable $mailFields メールフィールドの一覧
+     * @param MailField $currentMailField 判定するメールフィールド
+     * @return bool グループの最後の場合は true を返す。グループに属していない場合は false
      * @checked
      * @noTodo
      * @unitTest

@@ -79,7 +79,7 @@ class UploaderHelper extends Helper
         $options = array_merge($_options, $options);
         // 上書きアップロード後のブラウザキャッシュ対策: modified のタイムスタンプをクエリパラメータとして付与
         $cacheBuster = $uploaderFile->modified ? '?t=' . $uploaderFile->modified->getTimestamp() : '';
-        if (in_array(strtolower($ext), ['gif', 'jpg', 'png'])) {
+        if (in_array(strtolower($ext), ['gif', 'jpg', 'jpeg', 'png'])) {
             if (isset($options['size'])) {
                 $resizeName = $pathInfo['filename'] . '__' . $options['size'] . '.' . $ext;
                 if (!empty($uploaderFile->publish_begin) || !empty($uploaderFile->publish_end)) {

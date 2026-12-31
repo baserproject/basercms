@@ -13,6 +13,10 @@ namespace BaserCore\Test\TestCase\Service\Admin;
 
 use BaserCore\Service\Admin\UtilitiesAdminService;
 use BaserCore\TestSuite\BcTestCase;
+use Cake\Database\Driver\Mysql;
+use Cake\Database\Driver\Postgres;
+use Cake\Database\Driver\Sqlite;
+use Cake\Datasource\ConnectionManager;
 
 /**
  * Class UtilitiesAdminServiceTest
@@ -59,7 +63,8 @@ class UtilitiesAdminServiceTest extends BcTestCase
     public function test_getDriver()
     {
         $result = $this->execPrivateMethod($this->UtilitiesAdminService, '_getDriver');
-        $this->assertEquals('MySQL', $result);
+        $names = [Mysql::class => 'MySQL', Postgres::class => 'PostgreSQL', Sqlite::class => 'SQLite'];
+        $this->assertEquals($names[ConnectionManager::getConfig('test')['driver']], $result);
     }
 
     /**

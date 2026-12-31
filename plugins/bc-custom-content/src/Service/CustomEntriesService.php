@@ -304,7 +304,13 @@ class CustomEntriesService implements CustomEntriesServiceInterface
 
         // 公開年
         if (!is_null($params['publishedYear'])) {
-            $conditions['YEAR(CustomEntries.published)']  = $params['publishedYear'];
+            // 年の取り出し方はデータベースによって違うため、CakePHPの関数で組み立てる
+            // SQLiteでは文字列で返るため、文字列で比較する
+            $conditions[] = $query->newExpr()->eq(
+                $query->func()->extract('YEAR', 'CustomEntries.published'),
+                (string)(int)$params['publishedYear'],
+                'string'
+            );
         }
 
         // custom_content_id
@@ -455,7 +461,10 @@ class CustomEntriesService implements CustomEntriesServiceInterface
             ]);
             if($options['status'] === 'publish') {
                 $conditions = array_merge_recursive($conditions, [
-                    'CustomEntries.name' => ''
+                    'OR' => [
+                        ['CustomEntries.name' => ''],
+                        ['CustomEntries.name IS' => null],
+                    ]
                 ]);
             }
         } else {

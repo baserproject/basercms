@@ -269,7 +269,12 @@ CKEDITOR.plugins.draft =
 				}
 				if(editor.mode == 'wysiwyg') {
 					setTimeout(function(){
-						$('#cke_'+editor.name+' iframe').contents().find('body').css('background-color',color);
+						// iframe の中の文書を jQuery に渡すと、jQuery がその window に unload を登録し、
+						// ブラウザのコンソールに違反（unload is not allowed）が出るため、CKEditor の API で変更する
+						var body = editor.document ? editor.document.getBody() : null;
+						if(body) {
+							body.setStyle('background-color', color);
+						}
 					}, 300);
 				} else if(editor.mode == 'source') {
 					$('#cke_'+editor.name+' textarea').css('background-color', color);

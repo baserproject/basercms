@@ -13,12 +13,14 @@ namespace BcBurgerEditor\Test\TestCase\Service;
 
 use BaserCore\Test\Scenario\InitAppScenario;
 use BaserCore\TestSuite\BcTestCase;
+use BcBurgerEditor\Lib\BurgerEditorUtil;
 use BcBurgerEditor\Service\BurgerEditorService;
 use Cake\Core\Configure;
 use Cake\Core\Configure\Engine\PhpConfig;
 use Cake\Core\Plugin;
 use Cake\Routing\Router;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
+use Laminas\Diactoros\UploadedFile;
 use ReflectionProperty;
 
 /**
@@ -522,6 +524,92 @@ class BurgerEditorServiceTest extends BcTestCase
             $fileList[] = ['fileId' => (string)$i, 'name' => "sample{$i}.jpg"];
         }
         return $fileList;
+    }
+
+    /**
+     * test searchImages
+     *
+     * 名前か番号の一部で探し、番号の降順で返す
+     */
+    public function test_searchImages()
+    {
+        $this->setBaseDir('imageFileBaseDir', $this->tmpDir);
+        $this->setBaseDir('imageFileBaseURL', '/files/');
+        $gaikan = '12__' . BurgerEditorUtil::b64e('会社の<外観>');
+        $staff = '3__' . BurgerEditorUtil::b64e('スタッフ');
+        foreach([$gaikan . '.png', $gaikan . '__org.png', $gaikan . '__small.png', $staff . '.jpg', 'plain.png'] as $file) {
+            file_put_contents($this->tmpDir . $file, 'dummy');
+        }
+        $getFiles = fn(?string $word) => array_column($this->BurgerEditorService->searchImages($word), 'file');
+
+        $this->assertSame([$gaikan . '.png', $staff . '.jpg', 'plain.png'], $getFiles(null));
+        $this->assertSame([$gaikan . '.png'], $getFiles('外観'));
+        $this->assertSame([$staff . '.jpg'], $getFiles('3'));
+        $this->assertSame([], $getFiles('ありません'));
+
+        $image = $this->BurgerEditorService->searchImages('外観')[0];
+        // エスケープは表示する側で行う
+        $this->assertSame('会社の<外観>.png', $image['name']);
+        $this->assertSame('/files/' . $gaikan . '.png', $image['url']);
+        $this->assertSame('/files/' . $gaikan . '__org.png', $image['original']);
+        $this->assertSame('/files/' . $gaikan . '__small.png', $image['thumb']);
+        // サイズ別のファイルがない場合は 0
+        $this->assertSame(0, $this->BurgerEditorService->searchImages('スタッフ')[0]['original']);
+    }
+
+    /**
+     * test validateImage と saveImage
+     */
+    public function test_saveImage()
+    {
+        $this->setBaseDir('imageFileBaseDir', $this->tmpDir);
+        file_put_contents($this->tmpDir . '7__YQ.png', 'dummy');
+        $create = function(string $name, string $content) {
+            $path = $this->tmpDir . '.' . uniqid();
+            file_put_contents($path, $content);
+            return new UploadedFile($path, filesize($path), UPLOAD_ERR_OK, $name);
+        };
+        $png = file_get_contents(Plugin::path('BcBurgerEditor') . 'webroot' . DS . 'img' . DS . 'bg-sample.png');
+
+        $this->assertNull($this->BurgerEditorService->validateImage($create('外観.png', $png)));
+        $this->assertNotNull($this->BurgerEditorService->validateImage($create('外観.png', '<script></script>')));
+        // 拡張子と中身が一致しない
+        $this->assertNotNull($this->BurgerEditorService->validateImage($create('外観.jpg', $png)));
+        $this->assertNotNull($this->BurgerEditorService->validateImage($create('外観.php', $png)));
+
+        $base = '8__' . BurgerEditorUtil::b64e('外観');
+        $this->assertSame(
+            [$base . '__org.png', $base . '__small.png', $base . '.png'],
+            $this->BurgerEditorService->saveImage($create('外観.png', $png))
+        );
+        $this->assertFileExists($this->tmpDir . $base . '.png');
+    }
+
+    /**
+     * test deleteImage
+     *
+     * サイズ別のファイルもあわせて削除し、保存先の外のファイルは削除しない
+     */
+    public function test_deleteImage()
+    {
+        $imageDir = $this->tmpDir . 'img' . DS;
+        mkdir($imageDir);
+        $this->setBaseDir('imageFileBaseDir', $imageDir);
+        foreach(['img/1__YQ.png', 'img/1__YQ__org.png', 'img/1__YQ__small.png', 'img/2__Yg.png', 'outside.png'] as $file) {
+            file_put_contents($this->tmpDir . $file, 'dummy');
+        }
+        try {
+            $this->assertTrue($this->BurgerEditorService->deleteImage('1__YQ.png'));
+            $this->assertSame(['2__Yg.png'], array_values(array_diff(scandir($imageDir), ['.', '..'])));
+
+            $this->assertFalse($this->BurgerEditorService->deleteImage('1__YQ.png'));
+            $this->assertFalse($this->BurgerEditorService->deleteImage(''));
+            $this->assertFalse($this->BurgerEditorService->deleteImage('../outside.png'));
+            $this->assertFileExists($this->tmpDir . 'outside.png');
+        } finally {
+            array_map('unlink', glob($imageDir . '*'));
+            rmdir($imageDir);
+        }
     }
 
 }

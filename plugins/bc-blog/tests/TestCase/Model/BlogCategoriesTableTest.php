@@ -365,6 +365,31 @@ class BlogCategoriesTableTest extends BcTestCase
     }
 
     /**
+     * カテゴリリストを取得する
+     * 並び順を指定できること
+     */
+    public function testGetCategoryList_order()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $this->loadFixtureScenario(BlogContentScenario::class, 1, 1, null, 'news1', '/news/');
+        BlogCategoryFactory::make(['id' => 1, 'title' => 'title 1', 'name' => 'name-b', 'blog_content_id' => 1, 'lft' => 1, 'rght' => 2])->persist();
+        BlogCategoryFactory::make(['id' => 2, 'title' => 'title 2', 'name' => 'name-c', 'blog_content_id' => 1, 'lft' => 3, 'rght' => 4])->persist();
+        BlogCategoryFactory::make(['id' => 3, 'title' => 'title 3', 'name' => 'name-a', 'blog_content_id' => 1, 'lft' => 5, 'rght' => 6])->persist();
+        // 1つのカテゴリに記事が複数あっても、カテゴリは重複しない
+        foreach ([1 => 1, 2 => 1, 3 => 2, 4 => 3] as $id => $categoryId) {
+            BlogPostFactory::make(['id' => $id, 'posted' => '2015-01-27 12:57:59', 'blog_content_id' => 1, 'blog_category_id' => $categoryId, 'user_id' => 1, 'status' => true])->persist();
+        }
+
+        foreach ([null, 1] as $siteId) {
+            $getIds = fn($options) => array_column($this->BlogCategoriesTable->getCategoryList(1, ['siteId' => $siteId] + $options)->toArray(), 'id');
+            $this->assertEquals([1, 2, 3], $getIds([]));
+            $this->assertEquals([3, 1, 2], $getIds(['order' => 'BlogCategories.name']));
+            $this->assertEquals([2, 1, 3], $getIds(['order' => 'BlogCategories.name DESC']));
+            $this->assertEquals([3, 2, 1], $getIds(['order' => 'BlogCategories.id DESC']));
+        }
+    }
+
+    /**
      * test _getCategoryList
      */
     public function test__getCategoryList()

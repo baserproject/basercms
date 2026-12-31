@@ -23,7 +23,6 @@ use BaserCore\Test\Factory\UsersUserGroupFactory;
 use BaserCore\Test\Scenario\ContentsScenario;
 use BaserCore\Test\Scenario\InitAppScenario;
 use BaserCore\Utility\BcContainer;
-use BaserCore\Utility\BcUtil;
 use BaserCore\View\BcFrontAppView;
 use BaserCore\View\Helper\BcContentsHelper;
 use BaserCore\View\Helper\BcHtmlHelper;
@@ -441,6 +440,26 @@ class BcBaserHelperTest extends BcTestCase
     }
 
     /**
+     * Test setScript
+     *
+     * @return void
+     */
+    public function testSetScript()
+    {
+        // 初期値では script ブロックに追加し、空文字を返す
+        $this->assertSame('', $this->BcBaser->setScript('siteInfo', ['name' => '日本語', 'id' => 1]));
+        $this->assertSame(
+            '<script>var siteInfo = {"name":"日本語","id":1};</script>',
+            $this->BcBaser->getView()->fetch('script')
+        );
+        // block に false を指定した場合は文字列で返す
+        $this->assertSame(
+            '<script>var test = "<\/script>";</script>',
+            $this->BcBaser->setScript('test', '</script>', ['block' => false])
+        );
+    }
+
+    /**
      * Test i18nScript
      *
      * @return void
@@ -692,36 +711,6 @@ class BcBaserHelperTest extends BcTestCase
             // サブフォルダ
             ['/sampletest', false, '/sub', '/sub/sampletest'],
         ];
-    }
-
-    /**************** TODO ucmitz :下記basercms4系より移行 メソッドが準備され次第　調整して上記のテストコードに追加してください　********************/
-
-    /**
-     * ログイン状態にする
-     * @return void
-     */
-    protected function _login()
-    {
-        $this->markTestIncomplete('このテストは、まだ実装されていません。');
-
-        $User = ClassRegistry::init('User');
-        $user = $User->find('first', ['conditions' => ['User.id' => 1]]);
-        unset($user['User']['password']);
-        $this->BcBaser->set('user', $user['User']);
-        $user['User']['UserGroup'] = $user['UserGroup'];
-        $sessionKey = BcUtil::authSessionKey('Admin');
-        $_SESSION['Auth'][$sessionKey] = $user['User'];
-    }
-
-    /**
-     * ログイン状態を解除する
-     * @return void
-     */
-    protected function _logout()
-    {
-        $this->markTestIncomplete('このテストは、まだ実装されていません。');
-
-        $this->BcBaser->set('user', '');
     }
 
     /**
@@ -2193,14 +2182,6 @@ class BcBaserHelperTest extends BcTestCase
     /**
      * @return void
      */
-    public function testCurrentPrefix()
-    {
-        $this->markTestIncomplete('このテストは、まだ実装されていません。');
-    }
-
-    /**
-     * @return void
-     */
     public function testGetSitePrefix()
     {
         //isInstalled is false
@@ -2312,6 +2293,35 @@ class BcBaserHelperTest extends BcTestCase
             '<meta name="sample" content="test"><link href="https://localhost/" rel="canonical">',
             $view->fetch('meta')
         );
+    }
+
+    /**
+     * testSetCanonicalUrl
+     * スマートフォンサイトが「メインサイトと同一URLでアクセス」の場合に、メインサイトのURLを出力すること
+     * @dataProvider setCanonicalUrlSameMainUrlDataProvider
+     */
+    public function testSetCanonicalUrlSameMainUrl($url, $expected)
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $site = SiteFactory::make([
+            'id' => 2,
+            'main_site_id' => 1,
+            'alias' => 's',
+            'device' => 'smartphone',
+            'same_main_url' => true
+        ])->persist();
+
+        $this->BcBaser->getView()->setRequest($this->getRequest($url)->withAttribute('currentSite', $site));
+        $this->BcBaser->setCanonicalUrl();
+        $this->assertEquals($expected, $this->BcBaser->getView()->fetch('meta'));
+    }
+
+    public static function setCanonicalUrlSameMainUrlDataProvider()
+    {
+        return [
+            ['/', '<link href="https://localhost/" rel="canonical">'],
+            ['/about', '<link href="https://localhost/about" rel="canonical">'],
+        ];
     }
 
     public static function setCanonicalUrlDataProvider()

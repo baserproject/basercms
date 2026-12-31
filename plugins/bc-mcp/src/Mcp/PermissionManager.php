@@ -18,6 +18,12 @@ class PermissionManager
     use BcContainerTrait;
 
     /**
+     * 公開するツールの一覧
+     * @var \BcMcp\Mcp\McpToolRegistry|null
+     */
+    private ?McpToolRegistry $registry = null;
+
+    /**
      * 権限チェックを行う
      * @param $action
      * @param $loginGroupIds
@@ -27,40 +33,51 @@ class PermissionManager
     {
         $permissionUrl = $this->getPermissionUrl($action, $arguments);
         if (!$permissionUrl) return false;
-        // PermissionsService は解決できない URL やプレフィックスのない URL を許可とみなすため、
-        // 管理 API として解決できない URL はここで拒否する
-        if (!$this->isApiAdminUrl($permissionUrl[key($permissionUrl)])) return false;
         /** @var PermissionsService $permissionsService */
         $permissionsService = $this->getService(PermissionsServiceInterface::class);
-        return $permissionsService->check($permissionUrl[key($permissionUrl)], $loginGroupIds, key($permissionUrl));
+        // URL が複数ある場合は、どれか1つが許可されていればよい
+        foreach((array)$permissionUrl[key($permissionUrl)] as $url) {
+            // PermissionsService は解決できない URL やプレフィックスのない URL を許可とみなすため、
+            // 管理 API として解決できない URL は許可の対象にしない
+            if (!$this->isApiAdminUrl($url)) continue;
+            if ($permissionsService->check($url, $loginGroupIds, key($permissionUrl))) return true;
+        }
+        return false;
     }
 
     /**
      * 権限チェック用のURLを取得する
      * @param string $action
      * @param array $arguments
-     * @return array|false
+     * @return array|false HTTP メソッドをキーとした URL。どれか1つが許可されていればよい場合は URL の配列
      */
     public function getPermissionUrl($action, $arguments): array|false
     {
-        foreach(Configure::read('BcMcp.availableServers') as $serverClass) {
+        // ほかのプラグインが同じ名前を使っていても、実行するツール自身の権限で判定する
+        $toolClass = $this->getRegistry()->getToolClass((string)$action);
+        if (!$toolClass) return false;
+        $permissionUrl = $toolClass::getPermissionUrl($action, $arguments);
+        if (!$permissionUrl) return false;
 
-            $resourceClasses = $serverClass::getToolClasses();
-            foreach($resourceClasses as $resourceClass) {
-                if (!method_exists($resourceClass, 'getPermissionUrl')) {
-                    throw new \RuntimeException(sprintf('Tool class %s must implement getPermissionUrls method.', $resourceClass));
-                }
-                $permissionUrl = $resourceClass::getPermissionUrl($action, $arguments);
-                if($permissionUrl) {
-                    // 管理 API のパスは管理画面のプレフィックス（ADMIN_PREFIX）に依存しないため、
-                    // Api/Admin の alias から組み立てる
-                    $permissionUrl[key($permissionUrl)] = '/' . BcUtil::getBaserCorePrefix()
-                        . Configure::read('BcPrefixAuth.Api/Admin.alias') . $permissionUrl[key($permissionUrl)];
-                    return $permissionUrl;
-                }
-            }
-        }
-        return false;
+        // 管理 API のパスは管理画面のプレフィックス（ADMIN_PREFIX）に依存しないため、
+        // Api/Admin の alias から組み立てる
+        $prefix = '/' . BcUtil::getBaserCorePrefix() . Configure::read('BcPrefixAuth.Api/Admin.alias');
+        $method = key($permissionUrl);
+        $urls = $permissionUrl[$method];
+        $permissionUrl[$method] = is_array($urls)
+            ? array_map(fn($url) => $prefix . $url, $urls)
+            : $prefix . $urls;
+        return $permissionUrl;
+    }
+
+    /**
+     * 公開するツールの一覧を取得する
+     *
+     * @return \BcMcp\Mcp\McpToolRegistry
+     */
+    private function getRegistry(): McpToolRegistry
+    {
+        return $this->registry ??= new McpToolRegistry();
     }
 
     /**

@@ -46,7 +46,6 @@ return [
         /**
          * Web API
          */
-        // TODO ucmitz API未実装のためURLの設定値について未検証
         'ThemeFilesApi' => [
             'title' => __d('baser_core', 'テーマファイルAPI'),
             'plugin' => 'BcThemeFile',
@@ -60,10 +59,10 @@ return [
                 'View' => ['title' => __d('baser_core', '単一取得'), 'url' => '/baser/api/admin/bc-theme-file/theme_files/view.json', 'method' => 'GET', 'auth' => false],
                 'Img' => ['title' => __d('baser_core', '画像取得'), 'url' => '/baser/api/admin/bc-theme-file/theme_files/img.json', 'method' => 'GET', 'auth' => false],
                 'ImgThumb' => ['title' => __d('baser_core', 'サムネイル画像取得'), 'url' => '/baser/api/admin/bc-theme-file/theme_files/img_thumb.json', 'method' => 'GET', 'auth' => false],
+                'Upload' => ['title' => __d('baser_core', 'アップロード'), 'url' => '/baser/api/admin/bc-theme-file/theme_files/upload.json', 'method' => 'POST', 'auth' => false],
             ]
         ],
 
-        // TODO ucmitz API未実装のためURLの設定値について未検証
         'ThemeFoldersApi' => [
             'title' => __d('baser_core', 'テーマフォルダAPI'),
             'plugin' => 'BcThemeFile',
@@ -74,7 +73,7 @@ return [
                 'Edit' => ['title' => __d('baser_core', '編集'), 'url' => '/baser/api/admin/bc-theme-file/theme_folders/edit.json', 'method' => 'POST', 'auth' => false],
                 'Delete' => ['title' => __d('baser_core', '削除'), 'url' => '/baser/api/admin/bc-theme-file/theme_folders/delete.json', 'method' => 'POST', 'auth' => false],
                 'Copy' => ['title' => __d('baser_core', 'コピー'), 'url' => '/baser/api/admin/bc-theme-file/theme_folders/copy.json', 'method' => 'POST', 'auth' => false],
-                'Upload' => ['title' => __d('baser_core', 'アップロード'), 'url' => '/baser/api/admin/bc-theme-file/theme_folders/upload.json', 'method' => 'POST', 'auth' => false],
+                'Batch' => ['title' => __d('baser_core', '一括処理'), 'url' => '/baser/api/admin/bc-theme-file/theme_folders/batch.json', 'method' => 'POST', 'auth' => false],
                 'CopyToTheme' => ['title' => __d('baser_core', 'フォルダをテーマにコピー'), 'url' => '/baser/api/admin/bc-theme-file/theme_folders/copy_to_theme.json', 'method' => 'POST', 'auth' => false],
                 'View' => ['title' => __d('baser_core', '単一取得'), 'url' => '/baser/api/admin/bc-theme-file/theme_folders/view.json', 'method' => 'GET', 'auth' => false],
             ]

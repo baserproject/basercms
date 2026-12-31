@@ -107,4 +107,15 @@ class PasswordRequestsControllerTest extends BcTestCase
         $this->assertNoMailSent();
     }
 
+    /**
+     * Test apply
+     *
+     * 期限切れ・誤ったURLのときは、404で期限切れの画面を表示する
+     */
+    public function testApplyExpired()
+    {
+        $this->get('/baser-core/password_requests/apply/invalidkey');
+        $this->assertResponseCode(404);
+        $this->assertResponseContains('ページの有効期限が切れているか、もしくは誤ったURLにアクセスしています。');
+    }
 }

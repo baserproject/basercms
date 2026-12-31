@@ -280,6 +280,54 @@ class BcFileUploaderTest extends BcTestCase
         $this->assertSame('', $data['eyecatch']);
     }
 
+    /**
+     * test setupRequestData
+     * 濁点・半濁点を含むファイル名が NFD（Mac から送られた場合など）で届いても、NFC にそろえる
+     */
+    public function testSetupRequestData_normalizesFileNameToNfc()
+    {
+        $filePath = TMP . 'test_upload' . DS;
+        (new BcFolder($filePath))->create();
+        $testFile = $filePath . 'uploadTestFile.png';
+        (new BcFile($testFile))->create();
+        $nfd = "\u{30CF}\u{309A}\u{30F3}\u{30D5}\u{30EC}\u{30C3}\u{30C8}.png"; // 「パ」を「ハ」＋「゜」で書いた名前
+        $nfc = "\u{30D1}\u{30F3}\u{30D5}\u{30EC}\u{30C3}\u{30C8}.png";
+
+        $data = new ArrayObject([
+            'eyecatch' => new UploadedFile($testFile, 0, UPLOAD_ERR_OK, $nfd, 'image/png')
+        ]);
+        $data = $this->BcFileUploader->setupRequestData($data);
+        $uploaded = $this->BcFileUploader->getUploadingFiles($data['_bc_upload_id']);
+        $this->assertSame($nfc, $uploaded['eyecatch']['name']);
+        $this->assertSame($nfc, $data['eyecatch']['name']);
+
+        // NFC の名前・英数字の名前はそのまま
+        $data = new ArrayObject([
+            'eyecatch' => new UploadedFile($testFile, 0, UPLOAD_ERR_OK, $nfc, 'image/png')
+        ]);
+        $data = $this->BcFileUploader->setupRequestData($data);
+        $this->assertSame($nfc, $data['eyecatch']['name']);
+        $this->assertSame('uploadTestFile.png', BcFileUploader::normalizeFileName('uploadTestFile.png'));
+        $this->assertSame('', BcFileUploader::normalizeFileName(''));
+        $this->assertNull(BcFileUploader::normalizeFileName(null));
+
+        // 保存済みと同じ名前のファイル（上書き）は、NFD のままでもそろえない
+        $data = new ArrayObject([
+            'eyecatch' => new UploadedFile($testFile, 0, UPLOAD_ERR_OK, $nfd, 'image/png')
+        ]);
+        $data = $this->BcFileUploader->setupRequestData($data, new \Cake\ORM\Entity(['eyecatch' => '2026/12/' . $nfd]));
+        $this->assertSame($nfd, $data['eyecatch']['name']);
+
+        // 保存済みの名前と違うときは、NFC にそろえる
+        $data = new ArrayObject([
+            'eyecatch' => new UploadedFile($testFile, 0, UPLOAD_ERR_OK, $nfd, 'image/png')
+        ]);
+        $data = $this->BcFileUploader->setupRequestData($data, new \Cake\ORM\Entity(['eyecatch' => 'other.png']));
+        $this->assertSame($nfc, $data['eyecatch']['name']);
+
+        (new BcFolder($filePath))->delete();
+    }
+
     public function testSetupRequestData()
     {
         //テストファイルを作成
@@ -1248,6 +1296,52 @@ class BcFileUploaderTest extends BcTestCase
             $reflection = new ReflectionClass($this->BcFileUploader);
             $property = $reflection->getProperty('savePath');
             $property->setValue($this->BcFileUploader, []);
+        }
+    }
+
+    /**
+     * test isUsedByOthers
+     */
+    public function testIsUsedByOthers()
+    {
+        $this->loadFixtureScenario(ContentsScenario::class);
+        $entity = $this->ContentsService->get(6);
+        // 同じファイルを使うレコードが他にない場合
+        $this->assertFalse($this->BcFileUploader->isUsedByOthers($this->eyecatchField, $entity));
+        // 他にある場合
+        $this->table->updateAll(['eyecatch' => $entity->eyecatch], ['id' => 5]);
+        $this->assertTrue($this->BcFileUploader->isUsedByOthers($this->eyecatchField, $entity));
+        // ゴミ箱に入っているレコードも対象に含める
+        $this->table->updateAll(['deleted_date' => '2026-01-01 00:00:00'], ['id' => 5]);
+        $this->assertTrue($this->BcFileUploader->isUsedByOthers($this->eyecatchField, $entity));
+    }
+
+    /**
+     * test syncSharedFiles
+     */
+    public function testSyncSharedFiles()
+    {
+        $this->loadFixtureScenario(ContentsScenario::class);
+        $old = $this->ContentsService->get(6);
+        $fileName = $old->eyecatch;
+        $new = clone $old;
+        $new->eyecatch = 'new.gif';
+        $path = $this->savePath . $fileName;
+        $this->table->updateAll(['eyecatch' => $fileName, 'alias_id' => 6], ['id' => 5]);
+        $this->table->updateAll(['eyecatch' => 'new.gif'], ['id' => 6]);
+        touch($path);
+        try {
+            // 共有の設定がないフィールドは対象外
+            $this->BcFileUploader->settings['fields']['eyecatch'] = $this->eyecatchField;
+            $this->BcFileUploader->syncSharedFiles($old, $new);
+            $this->assertEquals($fileName, $this->table->get(5)->eyecatch);
+            // 参照側の値がそろい、使われなくなったファイルが削除される
+            $this->BcFileUploader->settings['fields']['eyecatch'] = $this->eyecatchField + ['shared' => ['alias_id']];
+            $this->BcFileUploader->syncSharedFiles($old, $new);
+            $this->assertEquals('new.gif', $this->table->get(5)->eyecatch);
+            $this->assertFileDoesNotExist($path);
+        } finally {
+            @unlink($path);
         }
     }
 

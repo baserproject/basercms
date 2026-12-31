@@ -1,7 +1,7 @@
 'use strict';
 BgE.registerTypeModule('Embed', {
 	open: (editorDialog) => {
-		editorDialog.$el.find('[name=bge-embed-code]').val((_, val) => {
+		$(editorDialog.el).find('[name=bge-embed-code]').val((_, val) => {
 			return BgE.Util.base64decode(val);
 		});
 	},

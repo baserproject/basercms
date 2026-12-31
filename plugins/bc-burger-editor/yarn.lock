@@ -2,32 +2,31 @@
 # yarn lockfile v1
 
 
-"@burger-editor/client@3.5.0":
-  version "3.5.0"
-  resolved "https://registry.yarnpkg.com/@burger-editor/client/-/client-3.5.0.tgz#c93aca547a45f3148dfe5d1c8184cc0888fe79ae"
-  integrity sha512-p7XhnwDg+VhBDMiOwiErij53hxamBu5iui7ZjExtKbWH5qJNhRuMxwafPCMxtfEeGPoOS3/kPK/OCvUSt74GzA==
+"@burger-editor/client@3.6.0":
+  version "3.6.0"
+  resolved "https://registry.yarnpkg.com/@burger-editor/client/-/client-3.6.0.tgz#6a27388b8504341a5fc4a240d00c8a884f9b1809"
+  integrity sha512-TTokXfBwbKQ33pg272+oVOztPzyp76n9DPmhRLCpe/YzlQLNQdJCN1D516xfcXXWpPrpL7H6zNLy4L83wHkVYw==
   dependencies:
     "@burger-editor/frozen-patty" "3.5.0"
     baserjs "1.0.0-beta.0"
     core-js "3.49.0"
     jaco "5.0.0"
-    jquery "3.7.1"
-    semver "7.8.0"
+    semver "7.8.6"
 
-"@burger-editor/css@3.5.0":
-  version "3.5.0"
-  resolved "https://registry.yarnpkg.com/@burger-editor/css/-/css-3.5.0.tgz#46fac324a44c7c1fb2e453e6de1229400f87005b"
-  integrity sha512-YzQ80elrnaVRYaRt4fP3XafHKFmC9GDX1xOl9bQMPuGdSKtoMT8dmBtd7JOxM+udia1VDLe6L7Zln0gvNsbI0g==
+"@burger-editor/css@3.6.0":
+  version "3.6.0"
+  resolved "https://registry.yarnpkg.com/@burger-editor/css/-/css-3.6.0.tgz#4432b1912eec26b97c53f8bed362deed6bd7cf42"
+  integrity sha512-G4Bdo7ec0Ds/3ynjsrwaNCD2IH7UsqkuDa+4oyb76rhaptejBPUQl6OgZ9Aw8CyVzBzblQmqZWsIjn9wS9XF2Q==
 
 "@burger-editor/frozen-patty@3.5.0":
   version "3.5.0"
   resolved "https://registry.yarnpkg.com/@burger-editor/frozen-patty/-/frozen-patty-3.5.0.tgz#f0e71cfe39a9b58b2cb98625cb1ee56b9913acf3"
   integrity sha512-jXygczxJiYp/x7E1b+2cx9qD/T+d1FakVmuwtMhRvE92WDPCfBbGMYuRreVEtx8fMt1l7rWv9yUC4yQoRrRIHg==
 
-"@burger-editor/runtime@3.5.0":
-  version "3.5.0"
-  resolved "https://registry.yarnpkg.com/@burger-editor/runtime/-/runtime-3.5.0.tgz#addf7aaae2ee59cdd6749620db7d41c07290a677"
-  integrity sha512-dUrhIGaTkn1x8ndvMWXJ5Rz4n2qyws8bohIeqq9CxtiL2SNeEXPVu/sBv9B45zgSVoBrFuHjXE8/RJP0zMfg1g==
+"@burger-editor/runtime@3.6.0":
+  version "3.6.0"
+  resolved "https://registry.yarnpkg.com/@burger-editor/runtime/-/runtime-3.6.0.tgz#c0be992be408d60d78291dd5b7bbdd287c01c509"
+  integrity sha512-m8Aag7mfPHGwqV29jjDgrvho0p/Pev6yh9pKfNQdyMZ5UjjUOEtnz8KE5Xpe7+fVfJKI1XEEu/ddwm6YhG+ZBw==
 
 ansi-styles@^6.2.1:
   version "6.2.1"
@@ -170,11 +169,6 @@ jaco@5.0.0:
   resolved "https://registry.npmjs.org/jaco/-/jaco-5.0.0.tgz"
   integrity sha512-hrjFU7S1hdnUO1biPv6MchKrDmIIj+N+9118USB7REplSOx/76COXjHFW3DtJ7xLA25LEdsC7+7IAYNO4LWOKA==
 
-jquery@3.7.1:
-  version "3.7.1"
-  resolved "https://registry.npmjs.org/jquery/-/jquery-3.7.1.tgz"
-  integrity sha512-m4avr8yL8kmFN8psrbFFFmB/If14iN5o9nw/NgnnM+kybDJpRsAynV2BsfpTYrTRysYUdADVD7CkUUizgkpLfg==
-
 json-parse-even-better-errors@^6.0.0:
   version "6.0.0"
   resolved "https://registry.npmjs.org/json-parse-even-better-errors/-/json-parse-even-better-errors-6.0.0.tgz"
@@ -245,10 +239,10 @@ read-package-json-fast@^6.0.0:
     json-parse-even-better-errors "^6.0.0"
     npm-normalize-package-bin "^6.0.0"
 
-semver@7.8.0:
-  version "7.8.0"
-  resolved "https://registry.npmjs.org/semver/-/semver-7.8.0.tgz"
-  integrity sha512-AcM7dV/5ul4EekoQ29Agm5vri8JNqRyj39o0qpX6vDF2GZrtutZl5RwgD1XnZjiTAfncsJhMI48QQH3sN87YNA==
+semver@7.8.6:
+  version "7.8.6"
+  resolved "https://registry.yarnpkg.com/semver/-/semver-7.8.6.tgz#67c0cda133a3ceb6f70b803e67625bf969000424"
+  integrity sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==
 
 shebang-command@^2.0.0:
   version "2.0.0"
