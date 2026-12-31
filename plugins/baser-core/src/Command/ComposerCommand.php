@@ -100,6 +100,8 @@ class ComposerCommand extends Command
             BcComposer::disableBlockInsecure();
         }
 
+        BcComposer::relaxPhpPlatform();
+        BcComposer::skipBlockingForPhp81();
         BcComposer::relaxFrameworkConstraints();
 
         $result = BcComposer::require('baser-core', $version);
