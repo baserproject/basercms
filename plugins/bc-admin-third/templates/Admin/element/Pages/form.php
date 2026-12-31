@@ -59,7 +59,7 @@
             <?php echo $this->BcAdminForm->label('page_template', __d('baser_core', '固定ページテンプレート')) ?>
           </th>
           <td class="col-input bca-form-table__input">
-            <?php echo $this->BcAdminForm->control('page_template', ['type' => 'select', 'options' => $pageTemplateList]) ?>
+            <?php echo $this->BcAdminForm->control('page_template', ['type' => 'select', 'options' => $pageTemplateList, 'empty' => false]) ?>
             <i class="bca-icon--question-circle bca-help"></i>
             <div class="bca-helptext">
               <?php echo __d('baser_core', 'テーマフォルダ内の、templates/Pages/ にテンプレートを配置する事で、ここでテンプレートを選択できます。') ?>

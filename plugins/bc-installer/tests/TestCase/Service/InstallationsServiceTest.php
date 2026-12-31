@@ -12,6 +12,7 @@
 namespace BcInstaller\Test\TestCase\Service;
 
 use BaserCore\Error\BcException;
+use BaserCore\Service\BcDatabaseServiceInterface;
 use BaserCore\Service\PermissionGroupsServiceInterface;
 use BaserCore\Test\Factory\ContentFactory;
 use BaserCore\Test\Factory\ContentFolderFactory;
@@ -23,8 +24,11 @@ use BaserCore\Utility\BcContainerTrait;
 use BaserCore\Utility\BcFile;
 use BcInstaller\Service\InstallationsService;
 use BcInstaller\Service\InstallationsServiceInterface;
+use BcMail\Test\Factory\MailContentFactory;
+use BcMail\Test\Factory\MailFieldsFactory;
 use BcSearchIndex\Test\Scenario\Service\SearchIndexesServiceScenario;
 use Cake\Core\Configure;
+use Cake\Datasource\ConnectionManager;
 use Cake\ORM\Exception\PersistenceFailedException;
 use Cake\TestSuite\EmailTrait;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
@@ -147,6 +151,33 @@ class InstallationsServiceTest extends BcTestCase
     }
 
     /**
+     * test reconstructMailMessageTables
+     *
+     * 新規インストール中（未インストールの状態）に、初期データのメールフォームに合わせて
+     * 受信用テーブルが再構築されること
+     */
+    public function testReconstructMailMessageTables()
+    {
+        // 標準のマイグレーションでは作成されない ID を利用する
+        MailContentFactory::make(['id' => 99])->persist();
+        MailFieldsFactory::make(['id' => 991, 'mail_content_id' => 99, 'field_name' => 'name_1'])->persist();
+        MailFieldsFactory::make(['id' => 992, 'mail_content_id' => 99, 'field_name' => 'tel_1'])->persist();
+
+        $dbService = $this->getService(BcDatabaseServiceInterface::class);
+        $isInstalled = Configure::read('BcEnv.isInstalled');
+        Configure::write('BcEnv.isInstalled', false);
+        try {
+            $this->assertTrue($this->execPrivateMethod($this->Installations, 'reconstructMailMessageTables'));
+            $this->assertTrue($dbService->tableExists('mail_message_99'));
+            $this->assertTrue($dbService->columnExists('mail_message_99', 'name_1'));
+            $this->assertTrue($dbService->columnExists('mail_message_99', 'tel_1'));
+        } finally {
+            Configure::write('BcEnv.isInstalled', $isInstalled);
+            if ($dbService->tableExists('mail_message_99')) $dbService->dropTable('mail_message_99');
+        }
+    }
+
+    /**
      * test getRealDbName
      * @param string $type
      * @param string $dbName
@@ -196,32 +227,57 @@ class InstallationsServiceTest extends BcTestCase
     }
 
     /**
+     * テストを実行している DB の接続情報を、インストーラーから渡される形で取得する
+     *
+     * @return array
+     */
+    private function getTestDbConfig(): array
+    {
+        $config = ConnectionManager::getConfig('test');
+        return [
+            'datasource' => strtolower(str_replace('Cake\\Database\\Driver\\', '', $config['driver'])),
+            'database' => $config['database'],
+            'host' => $config['host'] ?? '',
+            'port' => $config['port'] ?? '',
+            'username' => $config['username'] ?? '',
+            'password' => $config['password'] ?? '',
+            'schema' => $config['schema'] ?? '',
+            'prefix' => '',
+            'encoding' => $config['encoding'] ?? 'utf8'
+        ];
+    }
+
+    /**
      * test testConnectDb
      */
     public function testTestConnectDb()
     {
         $this->loadPlugins(['BcInstaller']);
-        // 接続情報を設定 MYSQL
-        $config = [
-            "datasource" => "MySQL",
-            "database" => "test_basercms",
-            "host" => "bc-db",
-            "port" => "3306",
-            "username" => "root",
-            "password" => "root",
-            "schema" => "",
-            "prefix" => "",
-            "encoding" => "utf8"
-        ];
+        // 接続情報を設定（テストを実行している DB）
+        $config = $this->getTestDbConfig();
         //接続できる場合、エラを返さない
         $this->Installations->testConnectDb($config);
 
         // 接続できない場合、エラーを返す
-        $config['host'] = 'test';
-        $this->expectException("PDOException");
-        $this->expectExceptionMessage('データベースへの接続でエラーが発生しました。データベース設定を見直してください。
+        switch ($config['datasource']) {
+            case 'mysql':
+                $config['host'] = 'test';
+                $this->expectException("PDOException");
+                $this->expectExceptionMessage('データベースへの接続でエラーが発生しました。データベース設定を見直してください。
 サーバー上に指定されたデータベースが存在しない可能性が高いです。
 SQLSTATE[HY000] [2002] php_network_getaddresses: getaddrinfo for test failed: ');
+                break;
+            case 'postgres':
+                $config['host'] = 'test';
+                $this->expectException("PDOException");
+                $this->expectExceptionMessage('could not translate host name "test" to address');
+                break;
+            case 'sqlite':
+                $config['database'] = TMP . 'not_exists' . DS . 'test.db';
+                $this->expectException(BcException::class);
+                $this->expectExceptionMessage('データベースへの接続でエラーが発生しました。データベース設定を見直してください。');
+                break;
+        }
 
         $this->Installations->testConnectDb($config);
     }

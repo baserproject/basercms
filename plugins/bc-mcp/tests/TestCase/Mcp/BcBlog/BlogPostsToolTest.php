@@ -19,10 +19,13 @@ use BaserCore\Test\Scenario\InitAppScenario;
 use BaserCore\TestSuite\BcTestCase;
 use BaserCore\Utility\BcFolder;
 use BcBlog\Test\Factory\BlogCategoryFactory;
+use BcBlog\Test\Factory\BlogCommentFactory;
 use BcBlog\Test\Factory\BlogContentFactory;
 use BcBlog\Test\Factory\BlogPostFactory;
 use BcBlog\Test\Scenario\BlogContentScenario;
 use BcBlog\Test\Scenario\BlogPostsAdminServiceScenario;
+use Cake\ORM\TableRegistry;
+use Cake\Routing\Router;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
 use BcMcp\Mcp\BcBlog\BlogPostsTool;
 use BcMcp\Mcp\McpContext;
@@ -409,11 +412,13 @@ class BlogPostsToolTest extends BcTestCase
         UserFactory::make(['id' => 2, 'name' => 'operator', 'email' => 'operator@example.com', 'status' => true])->persist();
         UsersUserGroupFactory::make(['user_id' => 2, 'user_group_id' => 2])->persist();
         UserFactory::make(['id' => 3, 'name' => 'other', 'email' => 'other@example.com', 'status' => true])->persist();
+        // 元の投稿者は乱数で決まり、変更先と同じ ID になることがあるため固定する
+        TableRegistry::getTableLocator()->get('BcBlog.BlogPosts')->updateAll(['user_id' => 1], ['id' => 1]);
         McpContext::setLoginUserId(2);
         try {
             $result = $this->BlogPostsTool->editBlogPost(1, email: 'other@example.com');
             $this->assertArrayNotHasKey('id', $result);
-            $this->assertNotEquals(3, BlogPostFactory::get(1)->user_id);
+            $this->assertEquals(1, BlogPostFactory::get(1)->user_id);
         } finally {
             McpContext::clear();
         }
@@ -906,6 +911,172 @@ class BlogPostsToolTest extends BcTestCase
         $this->assertArrayHasKey('content', $result);
         $this->assertArrayNotHasKey('title', $result);
         $this->assertStringContainsString('アイキャッチ画像', $result['content']);
+    }
+
+    /**
+     * test addBlogPost カテゴリの指定
+     */
+    public function testAddBlogPostCategory()
+    {
+        $this->loadCategories();
+        $add = fn(?string $category) => $this->BlogPostsTool->addBlogPost(
+            title: 'カテゴリテスト', detail: '詳細', blogContent: 'news', category: $category, loginUserId: 1
+        );
+
+        // 省略した場合と空文字の場合は、カテゴリなし
+        $this->assertNull($add(null)['blog_category_id']);
+        $this->assertNull($add('')['blog_category_id']);
+        // 識別名でも表示名でも、完全に一致するカテゴリだけが対象
+        $this->assertEquals(102, $add('release')['blog_category_id']);
+        $this->assertEquals(101, $add('プレスリリース')['blog_category_id']);
+
+        // 見つからない場合と、1つに決まらない場合は、記事を追加しない
+        $blogPosts = $this->getTableLocator()->get('BcBlog.BlogPosts');
+        $count = $blogPosts->find()->count();
+        // rel は部分一致、other は別のブログのカテゴリ
+        foreach(['rel', 'other', '%'] as $category) {
+            $this->assertStringContainsString('見つかりません', $add($category)['content']);
+        }
+        $this->assertStringContainsString('複数あります', $add('重複')['content']);
+        $this->assertEquals($count, $blogPosts->find()->count());
+    }
+
+    /**
+     * test editBlogPost カテゴリの指定
+     */
+    public function testEditBlogPostCategory()
+    {
+        $this->loadCategories();
+        BlogPostFactory::make(['id' => 1, 'blog_content_id' => 1000, 'blog_category_id' => 102, 'user_id' => 1])->persist();
+        $edit = fn(?string $category) => $this->BlogPostsTool->editBlogPost(
+            id: 1, title: '変更後', category: $category, loginUserId: 1
+        );
+        $getCategoryId = fn() => $this->getTableLocator()->get('BcBlog.BlogPosts')->get(1)->blog_category_id;
+
+        // 省略した場合は変更しない
+        $edit(null);
+        $this->assertEquals(102, $getCategoryId());
+        // 見つからない場合はエラーになり、付いているカテゴリを外さない
+        $this->assertStringContainsString('見つかりません', $edit('nothing')['content']);
+        $this->assertEquals(102, $getCategoryId());
+        $edit('press-release');
+        $this->assertEquals(101, $getCategoryId());
+        // 空文字でカテゴリなしにする
+        $edit('');
+        $this->assertNull($getCategoryId());
+    }
+
+    /**
+     * test getAuthorId メールアドレスが完全に一致するユーザーだけを投稿者にする
+     */
+    public function testGetAuthorIdMatchesExactEmail()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        UserFactory::make(['id' => 50, 'email' => 'xtaro@example.com'])->persist();
+        UserFactory::make(['id' => 51, 'email' => 'taro@example.com'])->persist();
+
+        $this->assertEquals(51, $this->BlogPostsTool->getAuthorId('taro@example.com', 1));
+        $this->expectExceptionMessage('投稿者を指定できませんでした。');
+        $this->BlogPostsTool->getAuthorId('example.com', 1);
+    }
+
+    /**
+     * カテゴリの指定のテストに使うデータを読み込む
+     *
+     * @return void
+     */
+    private function loadCategories(): void
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $this->loadFixtureScenario(BlogContentScenario::class, 1000, 1, null, 'news', '/news/');
+        BlogCategoryFactory::make(['id' => 101, 'name' => 'press-release', 'title' => 'プレスリリース', 'blog_content_id' => 1000])->persist();
+        BlogCategoryFactory::make(['id' => 102, 'name' => 'release', 'title' => 'リリース', 'blog_content_id' => 1000])->persist();
+        BlogCategoryFactory::make(['id' => 103, 'name' => 'dup1', 'title' => '重複', 'blog_content_id' => 1000])->persist();
+        BlogCategoryFactory::make(['id' => 104, 'name' => 'dup2', 'title' => '重複', 'blog_content_id' => 1000])->persist();
+        BlogCategoryFactory::make(['id' => 105, 'name' => 'other', 'title' => '別のブログ', 'blog_content_id' => 1001])->persist();
+    }
+
+    /**
+     * test getBlogPosts 投稿者とコメントの情報は、記事の内容に必要な項目だけを返す
+     */
+    public function testGetBlogPostsRelatedFields()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $this->loadFixtureScenario(BlogContentScenario::class, 1000, 1, null, 'news', '/news/');
+        UserFactory::make([
+            'id' => 50, 'name' => 'author-account', 'email' => 'author@example.com',
+            'real_name_1' => '山田', 'real_name_2' => '太郎', 'nickname' => 'やまだ',
+        ])->persist();
+        BlogPostFactory::make(['id' => 1, 'blog_content_id' => 1000, 'user_id' => 50, 'status' => true])->persist();
+        BlogPostFactory::make(['id' => 2, 'blog_content_id' => 1000, 'user_id' => null, 'status' => true])->persist();
+
+        BlogCommentFactory::make([
+            'id' => 1, 'blog_content_id' => 1000, 'blog_post_id' => 1, 'no' => 1, 'status' => true,
+            'name' => 'コメントした人', 'email' => 'visitor@example.com', 'message' => 'コメントの本文',
+        ])->persist();
+
+        $result = $this->BlogPostsTool->getBlogPosts(blogContentId: 1000);
+
+        // AI へ渡る JSON で確認する
+        $json = json_encode($result, JSON_UNESCAPED_UNICODE);
+        $this->assertStringNotContainsString('author@example.com', $json);
+        $this->assertStringNotContainsString('author-account', $json);
+        $posts = array_column(json_decode($json, true)['data'], null, 'id');
+        $this->assertEquals(
+            ['id' => 50, 'real_name_1' => '山田', 'real_name_2' => '太郎', 'nickname' => 'やまだ'],
+            $posts[1]['user']
+        );
+        $this->assertStringNotContainsString('visitor@example.com', $json);
+        $this->assertCount(1, $posts[1]['blog_comments']);
+        $this->assertArrayNotHasKey('email', $posts[1]['blog_comments'][0]);
+        $this->assertEquals('コメントした人', $posts[1]['blog_comments'][0]['name']);
+        $this->assertEquals('コメントの本文', $posts[1]['blog_comments'][0]['message']);
+        // 投稿者がいない記事も、これまでどおり返す
+        $this->assertNull($posts[2]['user']);
+    }
+
+    /**
+     * test copyBlogPost
+     */
+    public function testCopyBlogPost()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        ContentFactory::make(['name' => 'news', 'type' => 'BlogContent', 'plugin' => 'BcBlog', 'site_id' => 1, 'entity_id' => 1000])->persist();
+        BlogContentFactory::make([
+            'id' => 1000, 'eye_catch_size_thumb_width' => 150, 'eye_catch_size_thumb_height' => 150,
+            'eye_catch_size_mobile_thumb_width' => 100, 'eye_catch_size_mobile_thumb_height' => 100,
+        ])->persist();
+        Router::setRequest($this->getRequest());
+        McpContext::setLoginUserId(1);
+        $files = [];
+        try {
+            $post = $this->BlogPostsTool->addBlogPost('元の記事', '本文', 'news', status: 1, eyeCatch: $this->eyeCatchBase64(), loginUserId: 1);
+            $this->assertArrayHasKey('id', $post, json_encode($post, JSON_UNESCAPED_UNICODE));
+            foreach([[null, '元の記事_copy'], ['新しい記事', '新しい記事']] as [$title, $expected]) {
+                $copied = $this->BlogPostsTool->copyBlogPost($post['id'], $title);
+                $this->assertArrayHasKey('id', $copied, json_encode($copied, JSON_UNESCAPED_UNICODE));
+                $this->assertNotEquals($post['id'], $copied['id']);
+                $this->assertEquals($expected, $copied['title']);
+                $this->assertEquals('本文', $copied['detail']);
+                $this->assertEquals(1000, $copied['blog_content_id']);
+                $this->assertFalse($copied['status']);
+                $this->assertNotEmpty($copied['eye_catch']);
+                $files[] = $copied['eye_catch'];
+            }
+            $files[] = $post['eye_catch'];
+            $this->assertCount(3, array_unique($files));
+            foreach($files as $file) $this->assertFileExists(WWW_ROOT . 'files' . DS . 'blog' . DS . '1000' . DS . 'blog_posts' . DS . $file);
+
+            $source = TableRegistry::getTableLocator()->get('BcBlog.BlogPosts')->get($post['id']);
+            $this->assertEquals('元の記事', $source->title);
+            $this->assertTrue($source->status);
+            $this->assertStringContainsString('見つかりません', $this->BlogPostsTool->copyBlogPost(999)['content']);
+            $this->assertStringContainsString('title には', $this->BlogPostsTool->copyBlogPost($post['id'], '')['content']);
+            $this->assertEquals(['POST' => '/bc-blog/blog_posts/copy/3.json'], BlogPostsTool::getPermissionUrl('copyBlogPost', ['id' => 3]));
+        } finally {
+            McpContext::clear();
+            (new BcFolder(WWW_ROOT . 'files' . DS . 'blog' . DS . '1000'))->delete();
+        }
     }
 
 }

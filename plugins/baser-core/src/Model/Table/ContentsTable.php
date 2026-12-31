@@ -69,6 +69,9 @@ class ContentsTable extends AppTable
                     'namefield' => 'id',
                     'nameadd' => true,
                     'nameformat' => '%08d',
+                    // エイリアスと連携サイトのコンテンツは、元のコンテンツと同じファイルを使う
+                    // 元のコンテンツの ID を持つカラムを指定する
+                    'shared' => ['alias_id', 'main_site_content_id'],
                     'imagecopy' => [
                         'thumb' => ['suffix' => '_thumb', 'width' => '300', 'height' => '300'],
                         'medium' => ['suffix' => '_midium', 'width' => '800', 'height' => '800']
@@ -241,7 +244,37 @@ class ContentsTable extends AppTable
                 ]
             ])
             ->notEmptyDateTime('modified_date', __d('baser_core', '更新日が空になってます。'), 'update');
+        // 新規作成時、プラグインと種類が登録済みのコンテンツの種類か確かめる
+        // （不正な値で保存されると、以後そのコンテンツの操作がエラーになるため）
+        foreach(['plugin', 'type'] as $field) {
+            $validator->add($field, 'registeredContentType', [
+                'rule' => [$this, 'registeredContentType'],
+                'on' => 'create',
+                'message' => __d('baser_core', 'コンテンツのプラグインまたは種類に不正な値が指定されています。')
+            ]);
+        }
         return $validator;
+    }
+
+    /**
+     * プラグインと種類の組み合わせが、登録済みのコンテンツの種類かどうか
+     *
+     * @param mixed $value
+     * @param array $context
+     * @return bool
+     * @checked
+     * @noTodo
+     * @unitTest
+     */
+    public function registeredContentType($value, array $context): bool
+    {
+        $plugin = $context['data']['plugin'] ?? null;
+        $type = $context['data']['type'] ?? null;
+        // プラグインの指定がない場合は確かめない
+        if ($plugin === null) return true;
+        if (!is_string($plugin) || !is_string($type)) return false;
+        $items = Configure::read('BcContents.items');
+        return isset($items[$plugin][$type]);
     }
 
     /**
@@ -263,51 +296,66 @@ class ContentsTable extends AppTable
     }
 
     /**
-     * サイト設定にて、エイリアスを利用してメインサイトと自動連携するオプションを利用時に、
-     * 関連するサブサイトで、関連コンテンツを作成する際、同階層に重複名称のコンテンツがないか確認する
+     * メインサイトのコンテンツと連携しているサブサイトで、URL が重複するコンテンツがないか確認する
      *
-     *    - 新規の際は、存在するだけでエラー
-     *    - 編集の際は、main_site_content_id が自身のIDでない、alias_id が自身のIDでない場合エラー
+     * - 新規の際は、同じ URL のコンテンツが存在するだけでエラー
+     * - 編集の際は、名前か親フォルダを変えるときだけ確認し、
+     *   alias_id と main_site_content_id のどちらも自身の ID でないコンテンツが存在する場合エラー
+     * - フォルダ同士はそのまま連携するため、エラーとしない
      *
-     * @param $check
+     * @param mixed $check
+     * @param array $context
      * @return bool
+     * @checked
+     * @noTodo
+     * @unitTest
      */
-    public function duplicateRelatedSiteContent($check)
+    public function duplicateRelatedSiteContent($check, array $context): bool
     {
-        // TODO ucmitz 代替措置
-        // if (!$this->Sites->isMain($this->data['Content']['site_id'])) {
-        //     return true;
-        // }
-        // $parents = $this->getPath($this->data['Content']['parent_id'], ['name'], -1);
-        // $parents = Hash::extract($parents, "{n}.Content.name");
-        // unset($parents[0]);
-        // if ($this->data['Content']['site_id']) {
-        //     unset($parents[1]);
-        // }
-        // $baseUrl = '/';
-        // if ($parents) {
-        //     $baseUrl = '/' . implode('/', $parents) . '/';
-        // }
-        // $sites = $this->Sites->find('all', ...['conditions' => ['Site.main_site_id' => $this->data['Content']['site_id'], 'relate_main_site' => true]]);
-        // // URLを取得
-        // $urlAry = [];
-        // foreach($sites as $site) {
-        //     $prefix = $site['Site']['name'];
-        //     if ($site['Site']['alias']) {
-        //         $prefix = $site['Site']['alias'];
-        //     }
-        //     $urlAry[] = '/' . $prefix . $baseUrl . $check;
-        // }
-        // $conditions = ['Content.url' => $urlAry];
-        // if (!empty($this->data['Content']['id'])) {
-        //     $conditions = array_merge($conditions, [
-        //         ['or' => ['Content.alias_id <>' => $this->data['Content']['id'], 'Content.alias_id' => null]],
-        //         ['or' => ['Content.main_site_content_id <>' => $this->data['Content']['id'], 'Content.main_site_content_id' => null]]
-        //     ]);
-        // }
-        // if ($this->find('count', ['conditions' => $conditions])) {
-        //     return false;
-        // }
+        $data = $context['data'];
+        $id = $data['id'] ?? null;
+        if ($id) {
+            $saved = $this->find()->select(['name', 'site_id', 'parent_id', 'plugin', 'type'])->where([$this->aliasField('id') => $id])->first();
+            if ($saved) {
+                // 一部の項目だけを更新する場合は、保存済みの値で補う
+                $data += $saved->toArray();
+                // もとから重複しているコンテンツでも、タイトルなどは変更できるようにする
+                if ((string)$saved->name === (string)$check && (string)$saved->parent_id === (string)$data['parent_id']) return true;
+            }
+        }
+        // 名前や親フォルダが空の場合（サイトのルートなど）や不正な値の場合は、ほかのチェックに任せる
+        if (!is_scalar($check) || (string)$check === '') return true;
+        if (!is_numeric($data['site_id'] ?? null) || !is_numeric($data['parent_id'] ?? null)) return true;
+        if (!$this->Sites->isMain((int)$data['site_id'])) return true;
+
+        $sites = $this->Sites->find()->where(['main_site_id' => $data['site_id'], 'relate_main_site' => true, 'status' => true])->all();
+        if ($sites->isEmpty()) return true;
+        $parent = $this->find()->select(['url'])->where([$this->aliasField('id') => $data['parent_id']])->first();
+        if (!$parent) return true;
+
+        // URL の末尾の / の有無を createUrl() にそろえる
+        $plugin = $data['plugin'] ?? '';
+        $type = $data['type'] ?? '';
+        $isContentFolder = ($type === 'ContentFolder');
+        $url = $this->pureUrl($parent->url, $data['site_id']) . $check;
+        if ($isContentFolder || !Configure::read("BcContents.items.{$plugin}.{$type}.omitViewAction")) {
+            $url .= '/';
+        }
+        foreach($sites as $site) {
+            $prefix = $this->Sites->getPrefix($site->id);
+            $conditions = [
+                $this->aliasField('site_id') => $site->id,
+                $this->aliasField('url') => ($prefix? '/' . $prefix : '') . $url,
+            ];
+            if ($isContentFolder) {
+                $conditions[$this->aliasField('type') . ' <>'] = 'ContentFolder';
+            }
+            if ($id) {
+                $conditions[] = ['OR' => [$this->aliasField('alias_id') . ' <>' => $id, $this->aliasField('alias_id') . ' IS' => null]];
+                $conditions[] = ['OR' => [$this->aliasField('main_site_content_id') . ' <>' => $id, $this->aliasField('main_site_content_id') . ' IS' => null]];
+            }
+            if ($this->exists($conditions)) return false;
+        }
         return true;
     }
 
@@ -653,7 +701,11 @@ class ContentsTable extends AppTable
         $_data = $this->findById($data->id)->applyOptions(['withDeleted'])->first();
         if ($_data) {
             $this->getEventManager()->off('Model.beforeMarshal');
-            $data = $this->patchEntity($_data, $data->toArray(), ['validate' => false]);
+            // 編集画面などから保存した場合は、サイトやユーザーの情報も読み込まれている
+            // 含めたままにすると、新しいサイトなどとして登録しようとして入力チェックに失敗し、エイリアスを作成できないため除く
+            $dataArray = $data->toArray();
+            unset($dataArray['site'], $dataArray['user']);
+            $data = $this->patchEntity($_data, $dataArray, ['validate' => false]);
         }
 
         // URLが空の場合はゴミ箱へ移動する処理のため、連携更新を行わない

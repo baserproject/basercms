@@ -12,7 +12,10 @@
 namespace BcEditorTemplate\Test\TestCase\Model\Table;
 
 use BaserCore\TestSuite\BcTestCase;
+use BaserCore\Test\Scenario\InitAppScenario;
 use BcEditorTemplate\Model\Table\EditorTemplatesTable;
+use Cake\Routing\Router;
+use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
 
 /**
  * Class EditorTemplatesTable
@@ -21,6 +24,11 @@ use BcEditorTemplate\Model\Table\EditorTemplatesTable;
  */
 class EditorTemplatesTableTest extends BcTestCase
 {
+
+    /**
+     * ScenarioAwareTrait
+     */
+    use ScenarioAwareTrait;
 
     /**
      * Set Up
@@ -86,6 +94,28 @@ class EditorTemplatesTableTest extends BcTestCase
 
         //戻り値を確認
         $this->assertEquals('許可されていないファイルです。', current($errors['image']));
+    }
+
+    /**
+     * validate - コンテンツのスクリプトは管理者だけが入力できる
+     */
+    public function test_validationDefault_htmlContainsScript()
+    {
+        $validator = $this->EditorTemplatesTable->getValidator('default');
+        $script = ['name' => 'test', 'html' => '<p>test</p><img src="x" onerror="alert(1)" alt="">'];
+
+        // 管理者以外は、スクリプトを含む値を保存できない
+        $errors = $validator->validate($script);
+        $this->assertEquals('コンテンツでスクリプトの入力は許可されていません。', current($errors['html']));
+
+        // スクリプトを含まない値と空の値は保存できる
+        $this->assertEmpty($validator->validate(['name' => 'test', 'html' => '<p class="lead"><img src="/img/a.png" alt=""></p>']));
+        $this->assertEmpty($validator->validate(['name' => 'test', 'html' => '']));
+
+        // 管理者は、スクリプトを含む値も保存できる
+        $this->loadFixtureScenario(InitAppScenario::class);
+        Router::setRequest($this->loginAdmin($this->getRequest('/baser/admin')));
+        $this->assertEmpty($validator->validate($script));
     }
 
 }

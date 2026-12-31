@@ -11,6 +11,7 @@
 
 namespace BaserCore\Database\Schema;
 
+use Cake\Database\Driver\Sqlite;
 use Cake\Database\Schema\TableSchema;
 use Cake\Datasource\ConnectionManager;
 use Cake\ORM\TableRegistry;
@@ -156,6 +157,11 @@ class BcSchema extends TableSchema
         $connection = ConnectionManager::get($this->connection());
         $queries = $this->createSql($connection);
         foreach($queries as $query) {
+            // Phinx は SQLite のテーブル定義を文字列で書き換えて列を削除するが、
+            // 列の区切りが改行だと最後の列を削除できないため、1行の定義にする
+            if ($connection->getDriver() instanceof Sqlite) {
+                $query = preg_replace(['/,\n(?=")/', '/\n\)$/'], [', ', ')'], $query);
+            }
             $connection->execute($query);
         }
     }

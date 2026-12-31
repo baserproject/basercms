@@ -27,6 +27,10 @@ use BcBlog\Test\Factory\BlogTagFactory;
 use BcBlog\Test\Scenario\BlogContentScenario;
 use BcBlog\Test\Scenario\BlogPostsAdminServiceScenario;
 use BcBlog\Test\Scenario\MultiSiteBlogScenario;
+use Cake\Database\Driver\Mysql;
+use Cake\Database\Driver\Postgres;
+use Cake\Database\Driver\Sqlite;
+use Cake\Datasource\ConnectionManager;
 use Cake\Datasource\Exception\RecordNotFoundException;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
 use Cake\I18n\FrozenTime;
@@ -402,9 +406,14 @@ class BlogPostsServiceTest extends BcTestCase
 
         $result = $this->BlogPostsService->createYearMonthDayCondition([], '2022', '11', '01');
         //戻り値を確認
-        $this->assertEquals("2022", $result['YEAR(BlogPosts.posted)']);
-        $this->assertEquals("11", $result['MONTH(BlogPosts.posted)']);
-        $this->assertEquals("01", $result['DAY(BlogPosts.posted)']);
+        [$yearKey, $monthKey, $dayKey] = match (ConnectionManager::getConfig('test')['driver']) {
+            Mysql::class => ['YEAR(BlogPosts.posted)', 'MONTH(BlogPosts.posted)', 'DAY(BlogPosts.posted)'],
+            Postgres::class => ["date_part('year',BlogPosts.posted) = ", "date_part('month',BlogPosts.posted) = ", "date_part('day',BlogPosts.posted) = "],
+            Sqlite::class => ["strftime('%Y',BlogPosts.posted)", "strftime('%m',BlogPosts.posted)", "strftime('%d',BlogPosts.posted)"],
+        };
+        $this->assertEquals("2022", $result[$yearKey]);
+        $this->assertEquals("11", $result[$monthKey]);
+        $this->assertEquals("01", $result[$dayKey]);
     }
 
     /**
@@ -420,7 +429,12 @@ class BlogPostsServiceTest extends BcTestCase
         $this->assertEquals('BlogPosts.test DESC, BlogPosts.id DESC', $result);
         //random
         $result = $this->BlogPostsService->createOrder('test', 'random');
-        $this->assertEquals('RAND()', $result);
+        $driver = $this->BlogPostsService->BlogPosts->getConnection()->getDriver();
+        if ($driver instanceof Postgres || $driver instanceof Sqlite) {
+            $this->assertEquals('RANDOM()', $result);
+        } else {
+            $this->assertEquals('RAND()', $result);
+        }
 
         // --- SQLインジェクション対策のテスト ---
         // direction に不正な値
@@ -763,6 +777,29 @@ class BlogPostsServiceTest extends BcTestCase
         $this->expectExceptionMessage("タイトルは255文字以内で入力してください。");
         // サービスメソッドを呼ぶ
         $this->BlogPostsService->update(BlogPostFactory::get(1), ['title' => str_repeat('a', 256)]);
+    }
+
+    /**
+     * ブログ記事を更新する（アイキャッチの削除）
+     */
+    public function testUpdateDeleteEyeCatch()
+    {
+        // データ生成
+        BlogContentFactory::make(['id' => 1])->persist();
+        BlogPostFactory::make(['id' => 1, 'blog_content_id' => 1, 'no' => 1, 'eye_catch' => 'test_eye_catch.png'])->persist();
+        $this->BlogPostsService->setupUpload(1);
+        $filePath = $this->BlogPostsService->BlogPosts->getSaveDir() . 'test_eye_catch.png';
+        touch($filePath);
+
+        try {
+            // 削除を指定して更新すると、アイキャッチの値とファイルが削除されること
+            $result = $this->BlogPostsService->update(BlogPostFactory::get(1), ['eye_catch_delete' => 1]);
+            $this->assertEmpty($result->eye_catch);
+            $this->assertEmpty(BlogPostFactory::get(1)->eye_catch);
+            $this->assertFileDoesNotExist($filePath);
+        } finally {
+            @unlink($filePath);
+        }
     }
 
     /**

@@ -14,6 +14,7 @@ namespace BcThemeFile\Service;
 use BaserCore\Annotation\NoTodo;
 use BaserCore\Annotation\Checked;
 use BaserCore\Annotation\UnitTest;
+use BaserCore\Error\BcBadRequestException;
 use BaserCore\Error\BcException;
 use BaserCore\Utility\BcUtil;
 use BcThemeFile\Utility\BcThemeFileUtil;
@@ -84,7 +85,7 @@ class BcThemeFileService implements BcThemeFileServiceInterface
         // $fullPath は作成先の親ディレクトリ（$path が空の場合は baseDir 自身）を指すため、
         // dirname() ではなく $fullPath 自身がテーマディレクトリ内に収まっているかを検証する
         if (!BcThemeFileUtil::isWithinDir($fullPath, $baseDir)) {
-            throw new BcException(__d('baser_core', 'パスにテーマディレクトリ外への参照が含まれています。'));
+            throw new BcBadRequestException(__d('baser_core', 'パスにテーマディレクトリ外への参照が含まれています。'));
         }
 
         return $fullPath;
@@ -164,7 +165,7 @@ class BcThemeFileService implements BcThemeFileServiceInterface
         if (empty($params['theme']) || empty($params['type'])) return;
         $baseDir = $this->getBaseDir($params['theme'], (string)($params['plugin'] ?? ''), $params['type']);
         if (!BcThemeFileUtil::isWithinDir((string)($params['fullpath'] ?? ''), $baseDir)) {
-            throw new BcException(__d('baser_core', 'パスにテーマディレクトリ外への参照が含まれています。'));
+            throw new BcBadRequestException(__d('baser_core', 'パスにテーマディレクトリ外への参照が含まれています。'));
         }
     }
 
@@ -202,7 +203,7 @@ class BcThemeFileService implements BcThemeFileServiceInterface
         $paths = array_unique([$path, rawurldecode($path)]);
         foreach ($paths as $target) {
             if (!$this->isWithinThemeDir($target, $theme)) {
-                throw new BcException(__d('baser_core', 'パスにテーマディレクトリ外への参照が含まれています。'));
+                throw new BcBadRequestException(__d('baser_core', 'パスにテーマディレクトリ外への参照が含まれています。'));
             }
         }
     }
@@ -261,6 +262,6 @@ class BcThemeFileService implements BcThemeFileServiceInterface
                 return;
             }
         }
-        throw new BcException(__d('baser_core', 'パスにテーマディレクトリ外への参照が含まれています。'));
+        throw new BcBadRequestException(__d('baser_core', 'パスにテーマディレクトリ外への参照が含まれています。'));
     }
 }

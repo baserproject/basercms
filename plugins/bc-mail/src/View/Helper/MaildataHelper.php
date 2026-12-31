@@ -37,12 +37,12 @@ class MaildataHelper extends BcTextHelper
     ];
 
     /**
-     * メール表示用のデータを出力する
+     * メール表示用のデータを取得する
+     *
      * ※互換性維持用
      *
      * @param string $type コントロールタイプ
      * @param mixed $value 変換前の値
-     * @param array|string $options コントロールソース
      * @param bool $escape エスケープ処理を行うかどうか （初期値 : true）
      * @return string メール用データ
      * @checked
@@ -56,11 +56,11 @@ class MaildataHelper extends BcTextHelper
     }
 
     /**
-     * メール表示用のデータを出力する
+     * メール表示用のデータを取得する
      *
      * @param string $type コントロールタイプ
      * @param mixed $value 変換前の値
-     * @param bool $prefixSpace
+     * @param bool $prefixSpace 先頭にスペースを付けるかどうか（初期値 : true）
      * @return string メール用データ
      * @checked
      * @noTodo

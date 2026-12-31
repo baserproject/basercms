@@ -55,7 +55,7 @@ $this->BcAdmin->setTitle($pageTitle);
         'url' => array_merge(['action' => 'upload', $theme, $plugin, $type], $params),
         'enctype' => 'multipart/form-data']
       ) ?>
-      <?php echo $this->BcAdminForm->control('file', ['type' => 'file']) ?>
+      <?php echo $this->BcAdminForm->control('file', ['type' => 'file', 'id' => 'file']) ?>
       <?php echo $this->BcAdminForm->end() ?>
     </div>
   <?php endif ?>

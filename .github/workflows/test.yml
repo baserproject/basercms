@@ -44,6 +44,10 @@ jobs:
           cp docker-compose.yml.default docker-compose.yml
           sed -i -e "s/basercms:php8.5/basercms:php${{ matrix.php-version }}/g" docker-compose.yml
           sed -i -e "s/XDEBUG_MODE: \"debug\"/XDEBUG_MODE: \"off\"/g" docker-compose.yml
+          # テストはコンテナの中で実行するため、ホスト側のポートは使わない
+          # ホストのポート（443 など）が使用中だと起動に失敗し、公開したポートがコンテナから外への通信に影響することもあるため、
+          # ホスト側のポート番号は Docker の自動割り当てにする（"443:443" → "443"）
+          sed -i -E 's/^([[:space:]]*- )"?[0-9]+:([0-9]+)"?[[:space:]]*$/\1"\2"/' docker-compose.yml
           docker compose up -d
 
       - name: Sleep for 20 seconds

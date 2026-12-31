@@ -5,9 +5,10 @@ namespace BcMcp\Mcp\BcBlog;
 
 use BcBlog\Service\BlogPostsServiceInterface;
 use BcBlog\Service\BlogContentsServiceInterface;
-use BcBlog\Service\BlogCategoriesServiceInterface;
 use BaserCore\Service\UsersServiceInterface;
 use BcMcp\Mcp\BaseMcpTool;
+use BcMcp\Mcp\UploadedImageTrait;
+use Cake\ORM\TableRegistry;
 
 /**
  * ブログ記事ツールクラス
@@ -16,6 +17,8 @@ use BcMcp\Mcp\BaseMcpTool;
  */
 class BlogPostsTool extends BaseMcpTool
 {
+
+    use UploadedImageTrait;
 
     /**
      * ブログ記事関連のツールをサーバーに登録する
@@ -71,13 +74,18 @@ class BlogPostsTool extends BaseMcpTool
                         'blogContent' => ['type' => 'string', 'description' => 'ブログコンテンツ名（省略時はデフォルト）'],
                         'name' => ['type' => 'string', 'description' => '記事のスラッグ。URLにおける記事を特定する識別子（省略時はなし）'],
                         'content' => ['type' => 'string', 'description' => '記事概要（省略時はなし）、マークダウン不可、HTML推奨'],
-                        'category' => ['type' => 'string', 'description' => 'カテゴリ名（省略時はカテゴリなし）'],
+                        'category' => ['type' => 'string', 'description' => 'カテゴリの name または title。完全に一致するものを指定（省略時はカテゴリなし）'],
                         'email' => ['type' => 'string', 'format' => 'email', 'description' => 'ユーザーのメールアドレス（省略時はログインユーザー）'],
                         'status' => ['type' => 'number', 'description' => '公開ステータス（0: 非公開, 1: 公開）、（省略時は0）'],
                         'posted' => ['type' => 'string', 'format' => 'date-time', 'description' => '投稿日（省略時は現在日時）'],
                         'publishBegin' => ['type' => 'string', 'format' => 'date-time', 'description' => '公開開始日時（省略時はなし）'],
                         'publishEnd' => ['type' => 'string', 'format' => 'date-time', 'description' => '公開終了日時（省略時はなし）'],
-                        'eyeCatch' => ['type' => 'string', 'description' => 'アイキャッチ画像。外部画像URLを直接指定'],
+                        'eyeCatch' => ['type' => 'string', 'description' => 'アイキャッチ画像。公開されている画像のURL、または addImageUploadLink が返した image の値（upload:…）'],
+                        'tags' => [
+                            'type' => 'array',
+                            'items' => ['type' => 'string'],
+                            'description' => 'ブログタグ名の配列（省略時はタグなし）。登録済みのブログタグのみ指定可'
+                        ],
                     ],
                     'required' => ['title', 'detail']
                 ]
@@ -97,13 +105,33 @@ class BlogPostsTool extends BaseMcpTool
                         'blogContent' => ['type' => 'string', 'description' => 'ブログコンテンツ名'],
                         'name' => ['type' => 'string', 'description' => '記事のスラッグ。URLにおける記事を特定する識別子'],
                         'content' => ['type' => 'string', 'description' => '記事概要、マークダウン不可、HTML推奨'],
-                        'category' => ['type' => 'string', 'description' => 'カテゴリ名'],
+                        'category' => ['type' => 'string', 'description' => 'カテゴリの name または title。完全に一致するものを指定（省略時は変更しない、空文字でカテゴリなし）'],
                         'email' => ['type' => 'string', 'format' => 'email', 'description' => 'ユーザーのメールアドレス'],
                         'status' => ['type' => 'number', 'description' => '公開ステータス（0: 非公開, 1: 公開）'],
                         'posted' => ['type' => 'string', 'format' => 'date-time', 'description' => '投稿日'],
                         'publishBegin' => ['type' => 'string', 'format' => 'date-time', 'description' => '公開開始日時'],
                         'publishEnd' => ['type' => 'string', 'format' => 'date-time', 'description' => '公開終了日時'],
-                        'eyeCatch' => ['type' => 'string', 'description' => 'アイキャッチ画像。外部画像URLを直接指定'],
+                        'eyeCatch' => ['type' => 'string', 'description' => 'アイキャッチ画像。公開されている画像のURL、または addImageUploadLink が返した image の値（upload:…）'],
+                        'tags' => [
+                            'type' => 'array',
+                            'items' => ['type' => 'string'],
+                            'description' => 'ブログタグ名の配列。登録済みのブログタグのみ指定可。指定した内容に置き換える（省略時は変更なし、空の配列は全て外す）'
+                        ],
+                    ],
+                    'required' => ['id']
+                ]
+            )
+            ->tool(
+                name: 'copyBlogPost',
+                description: 'ブログ記事を複製します。複製した記事は、同じブログに非公開で追加されます。元の記事は変わりません',
+                callback: [$this, 'copyBlogPost'],
+                outputSchema: self::OUTPUT_SCHEMA,
+                annotations: self::ANNOTATION_CREATE,
+                inputSchema: [
+                    'type' => 'object',
+                    'properties' => [
+                        'id' => ['type' => 'number', 'description' => '元の記事ID（必須）'],
+                        'title' => ['type' => 'string', 'description' => '複製した記事のタイトル（省略時は、元のタイトルに _copy が付く）'],
                     ],
                     'required' => ['id']
                 ]
@@ -143,6 +171,9 @@ class BlogPostsTool extends BaseMcpTool
             case 'getBlogPost':
                 if(empty($args['id'])) return false;
                 return ['GET' => "/bc-blog/blog_posts/view/{$args['id']}.json"];
+            case 'copyBlogPost':
+                if(empty($args['id'])) return false;
+                return ['POST' => "/bc-blog/blog_posts/copy/{$args['id']}.json"];
             case 'deleteBlogPost':
                 if(empty($args['id'])) return false;
                 return ['POST' => "/bc-blog/blog_posts/delete/{$args['id']}.json"];
@@ -167,7 +198,8 @@ class BlogPostsTool extends BaseMcpTool
         ?string $publishBegin = null,
         ?string $publishEnd = null,
         ?string $eyeCatch = null,
-        ?int $loginUserId = null
+        ?int $loginUserId = null,
+        ?array $tags = null
     ): array
     {
         // 認証済みの操作者はリクエストのコンテキストから解決する
@@ -185,7 +217,8 @@ class BlogPostsTool extends BaseMcpTool
             $publishBegin,
             $publishEnd,
             $eyeCatch,
-            $loginUserId
+            $loginUserId,
+            $tags
         ) {
             // 必須パラメータのチェック
             if (empty($title)) {
@@ -211,30 +244,19 @@ class BlogPostsTool extends BaseMcpTool
                 'publish_begin' => $publishBegin,
                 'publish_end' => $publishEnd,
             ];
-
-            // アイキャッチ画像の処理
-            if (!empty($eyeCatch) && $this->isFileUploadable($eyeCatch)) {
-                if (!is_array($eyeCatch)) {
-                    $eyeCatchData = $this->processFileUpload($eyeCatch, 'eye_catch');
-                }
-                if ($eyeCatchData !== false && is_array($eyeCatchData)) {
-                    // 配列データをCakePHPのUploadedFileオブジェクトに変換
-                    $data['eye_catch'] = $this->createUploadedFileFromArray($eyeCatchData);
-                } else {
-                    // アップロード処理自体が失敗した場合はエラーとして扱う
-                    return $this->createErrorResponse('アイキャッチ画像のアップロードに失敗しました');
-                }
-            } elseif (!empty($eyeCatch)) {
-                // その他の形式の場合はエラーとして扱う
-                return $this->createErrorResponse('アイキャッチ画像の形式が不正です');
-            }
+            if ($tags !== null) $data['blog_tags'] = ['_ids' => $this->getBlogTagIds($tags)];
 
             $blogPostsService = $this->getService(BlogPostsServiceInterface::class);
 
             // ファイルアップロードの設定を実施
             $blogPostsService->setupUpload($blogContentId);
 
-            $result = $blogPostsService->create($data);
+            if (!empty($eyeCatch)) {
+                $result = $this->saveUploadedImage($eyeCatch, $loginUserId, fn($file) =>
+                    $blogPostsService->create($data + ['eye_catch' => $file]), 'アイキャッチ画像');
+            } else {
+                $result = $blogPostsService->create($data);
+            }
             if ($result) {
                 return $this->createSuccessResponse(
                     $result->toArray(),
@@ -266,7 +288,8 @@ class BlogPostsTool extends BaseMcpTool
         ?string $publishBegin = null,
         ?string $publishEnd = null,
         ?string $eyeCatch = null,
-        ?int $loginUserId = null
+        ?int $loginUserId = null,
+        ?array $tags = null
     ): array
     {
         // 認証済みの操作者はリクエストのコンテキストから解決する
@@ -285,7 +308,8 @@ class BlogPostsTool extends BaseMcpTool
             $publishBegin,
             $publishEnd,
             $eyeCatch,
-            $loginUserId
+            $loginUserId,
+            $tags
         ) {
             // 必須パラメータのチェック
             if (empty($id)) {
@@ -314,31 +338,16 @@ class BlogPostsTool extends BaseMcpTool
             if ($posted !== null) $data['posted'] = $posted;
             if ($publishBegin !== null) $data['publish_begin'] = $publishBegin;
             if ($publishEnd !== null) $data['publish_end'] = $publishEnd;
+            if ($tags !== null) $data['blog_tags'] = ['_ids' => $this->getBlogTagIds($tags)];
 
-            // アイキャッチ画像の処理
-            if ($eyeCatch !== null) {
-                if ($eyeCatch === '') {
-                    // 空文字列の場合は削除
-                    $data['eye_catch'] = null;
-                } elseif ($this->isFileUploadable($eyeCatch)) {
-                    if (!is_array($eyeCatch)) {
-                        $eyeCatchData = $this->processFileUpload($eyeCatch, 'eye_catch');
-                    }
-                    if ($eyeCatchData !== false && is_array($eyeCatchData)) {
-                        // 配列データをCakePHPのUploadedFileオブジェクトに変換
-                        $data['eye_catch'] = $this->createUploadedFileFromArray($eyeCatchData);
-                    } else {
-                        // アップロード処理自体が失敗した場合はエラーとして扱う
-                        return $this->createErrorResponse('アイキャッチ画像のアップロードに失敗しました');
-                    }
-                } else {
-                    // 空文字列でも既知のアップロード可能形式でもない場合はエラーとして扱う
-                    // （既存のアイキャッチを黙って削除しない）
-                    return $this->createErrorResponse('アイキャッチ画像の形式が不正です');
-                }
+            // アイキャッチ画像は、空文字の場合は削除、省略した場合は変更しない
+            if ($eyeCatch === '') $data['eye_catch'] = null;
+            if ($eyeCatch !== null && $eyeCatch !== '') {
+                $result = $this->saveUploadedImage($eyeCatch, $loginUserId, fn($file) =>
+                    $blogPostsService->update($entity, $data + ['eye_catch' => $file]), 'アイキャッチ画像');
+            } else {
+                $result = $blogPostsService->update($entity, $data);
             }
-
-            $result = $blogPostsService->update($entity, $data);
 
             if ($result) {
                 return $this->createSuccessResponse(
@@ -364,8 +373,9 @@ class BlogPostsTool extends BaseMcpTool
     {
         $usersService = $this->getService(UsersServiceInterface::class);
         if (!empty($email)) {
-            $conditions = ['email' => $email];
-            $user = $usersService->getIndex($conditions)->first();
+            // UsersService::getIndex() のメールアドレスは部分一致のため使わない
+            $user = TableRegistry::getTableLocator()->get('BaserCore.Users')
+                ->find()->where(['Users.email' => $email])->first();
             // 操作者以外を投稿者に指定できるのはシステム管理者のみ
             if ($user && $loginUserId && $user->id !== $loginUserId && !$this->isAdminLoginUser($loginUserId)) {
                 throw new \Exception('投稿者に他のユーザーを指定できるのはシステム管理者のみです');
@@ -408,7 +418,19 @@ class BlogPostsTool extends BaseMcpTool
             $conditions['limit'] = $limit;
             $conditions['page'] = $page ?? 1;
 
-            $results = $blogPostsService->getIndex($conditions)->toArray();
+            $results = $blogPostsService->getIndex($conditions)
+                // 投稿者とコメントは、記事の情報として必要な項目だけを返す
+                ->contain([
+                    'Users' => ['fields' => [
+                        'Users.id', 'Users.real_name_1', 'Users.real_name_2', 'Users.nickname'
+                    ]],
+                    'BlogComments' => ['fields' => [
+                        'BlogComments.id', 'BlogComments.blog_content_id', 'BlogComments.blog_post_id',
+                        'BlogComments.no', 'BlogComments.status', 'BlogComments.name', 'BlogComments.url',
+                        'BlogComments.message', 'BlogComments.created', 'BlogComments.modified'
+                    ]]
+                ])
+                ->toArray();
 
             return $this->createSuccessResponse([
                 'data' => $results,
@@ -439,6 +461,45 @@ class BlogPostsTool extends BaseMcpTool
             } else {
                 return $this->createErrorResponse('指定されたIDのブログ記事が見つかりません');
             }
+        });
+    }
+
+    /**
+     * ブログ記事を複製
+     *
+     * @param int $id 元の記事ID
+     * @param string|null $title 複製した記事のタイトル
+     * @param int|null $loginUserId ログインユーザーID
+     * @return array
+     */
+    public function copyBlogPost(int $id, ?string $title = null, ?int $loginUserId = null): array
+    {
+        // 認証済みの操作者はリクエストのコンテキストから解決する
+        $loginUserId = $this->resolveLoginUserId($loginUserId);
+        return $this->executeWithErrorHandling(function() use ($id, $title, $loginUserId) {
+            $blogPosts = TableRegistry::getTableLocator()->get('BcBlog.BlogPosts');
+            $source = $blogPosts->find()->where(['BlogPosts.id' => $id])->first();
+            if (!$source) return $this->createErrorResponse('指定されたIDのブログ記事が見つかりません');
+            if ($title !== null && trim($title) === '') {
+                return $this->createErrorResponse('title には、空でない文字を指定してください。');
+            }
+
+            /** @var \BcBlog\Service\BlogPostsService $blogPostsService */
+            $blogPostsService = $this->getService(BlogPostsServiceInterface::class);
+            // アイキャッチ画像の保存先は、ブログごとに決まる
+            $blogPostsService->setupUpload($source->blog_content_id);
+            $post = $blogPosts->getConnection()->transactional(function() use ($blogPostsService, $id, $title) {
+                $post = $blogPostsService->copy($id);
+                if (!$post) throw new \Exception('ブログ記事を複製できませんでした。');
+                if ($title !== null) $post = $blogPostsService->update($blogPostsService->get($post->id), ['title' => $title]);
+                return $post;
+            });
+            return $this->createSuccessResponse(
+                $blogPostsService->get($post->id)->toArray(),
+                [],
+                sprintf('ブログ記事「%s」を複製し、「%s」を追加しました。', $source->title, $post->title),
+                $loginUserId
+            );
         });
     }
 
@@ -501,20 +562,68 @@ class BlogPostsTool extends BaseMcpTool
 
     /**
      * ブログカテゴリIDを取得
+     *
+     * name、title の順に、完全に一致するカテゴリを探す。
+     * BlogCategoriesService::getIndex() は、名前が空だと全件、名前があると部分一致になるため使わない。
+     *
+     * @param string|null $categoryName 空の場合はカテゴリなし
+     * @param int $blogContentId
+     * @return int|null
+     * @throws \Exception 見つからない場合と、1つに決まらない場合
      */
     protected function getBlogCategoryId(?string $categoryName, int $blogContentId): ?int
     {
-        try {
-            $blogCategoriesService = $this->getService(BlogCategoriesServiceInterface::class);
-            $conditions = [
-                'name' => $categoryName
-            ];
-            $category = $blogCategoriesService->getIndex($blogContentId, $conditions)->first();
+        if ($categoryName === null || $categoryName === '') return null;
 
-            return $category? $category->id : null;
-        } catch (\Exception $e) {
-            return null; // エラー時はnull
+        $blogCategoriesTable = TableRegistry::getTableLocator()->get('BcBlog.BlogCategories');
+        foreach(['name', 'title'] as $field) {
+            $ids = $blogCategoriesTable->find()
+                ->where([
+                    'BlogCategories.blog_content_id' => $blogContentId,
+                    'BlogCategories.' . $field => $categoryName
+                ])
+                ->all()->extract('id')->toList();
+            if (count($ids) === 1) return $ids[0];
+            if ($ids) {
+                throw new \Exception(sprintf('ブログカテゴリ「%s」が複数あります。name で指定してください。', $categoryName));
+            }
         }
+        throw new \Exception(sprintf(
+            'ブログカテゴリ「%s」が見つかりません。getBlogCategories で確認するか、先に addBlogCategory で追加してください。',
+            $categoryName
+        ));
+    }
+
+    /**
+     * ブログタグ名からブログタグIDを取得
+     *
+     * 登録されていないブログタグが含まれる場合は例外とする
+     * （ブログタグの追加は権限が別のため、ここでは追加しない）
+     *
+     * @param array $tagNames
+     * @return int[]
+     * @throws \Exception
+     */
+    protected function getBlogTagIds(array $tagNames): array
+    {
+        /** @var \BcBlog\Model\Table\BlogTagsTable $blogTagsTable */
+        $blogTagsTable = TableRegistry::getTableLocator()->get('BcBlog.BlogTags');
+        $ids = $notFound = [];
+        foreach($tagNames as $tagName) {
+            $blogTag = $blogTagsTable->getByName($tagName);
+            if ($blogTag) {
+                $ids[] = $blogTag->id;
+            } else {
+                $notFound[] = $tagName;
+            }
+        }
+        if ($notFound) {
+            throw new \Exception(sprintf(
+                'ブログタグ「%s」が見つかりません。先に addBlogTag で追加してください。',
+                implode('」「', $notFound)
+            ));
+        }
+        return array_values(array_unique($ids));
     }
 
 }

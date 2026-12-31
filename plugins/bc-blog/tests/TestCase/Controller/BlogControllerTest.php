@@ -502,6 +502,20 @@ class BlogControllerTest extends BcTestCase
             ]));
             $this->assertResponseCode(400);
         }
+
+        // 画像認証ありのブログで、画像認証の値が未指定や文字列以外の場合は 500 ではなく 400
+        $this->getTableLocator()->get('BcBlog.BlogContents')->updateAll(['auth_captcha' => true], ['id' => 1]);
+        foreach ([[], ['captcha_id' => 'abc'], ['captcha_id' => ['abc'], 'auth_captcha' => 'abc']] as $data) {
+            $this->post('/bc-blog/blog/ajax_add_comment', array_merge($data, [
+                'blog_content_id' => 1,
+                'blog_post_id' => 1,
+                'name' => 'name test',
+                'email' => 'test@gmail.com',
+                'message' => 'message test'
+            ]));
+            $this->assertResponseCode(400);
+            $this->assertResponseContains(json_encode('画像の文字が間違っています。再度入力してください。'));
+        }
     }
 
     /**

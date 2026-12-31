@@ -90,7 +90,7 @@ if (!$blogComment->status) {
         <?php endif ?>
         <?= $this->BcAdminForm->postLink('', ['action' => 'delete', $blogContent->id, $blogComment->id, '?' => ['blog_post_id' => $blogComment->blog_post_id]], [
           'confirm' => __d('baser_core', "{0} を本当に削除してもいいですか？", $blogComment->name),
-          'title' => __d('baser_core', '非公開'),
+          'title' => __d('baser_core', '削除'),
           'class' => 'btn-delete bca-btn-icon',
           'data-bca-btn-type' => 'delete',
           'data-bca-btn-size' => 'lg'
@@ -113,7 +113,7 @@ if (!$blogComment->status) {
         <?php endif ?>
         <?= $this->BcAdminForm->postLink('', ['action' => 'delete', $blogContent->id, $blogComment->id], [
           'confirm' => __d('baser_core', "{0} を本当に削除してもいいですか？", $blogComment->name),
-          'title' => __d('baser_core', '非公開'),
+          'title' => __d('baser_core', '削除'),
           'class' => 'btn-delete bca-btn-icon',
           'data-bca-btn-type' => 'delete',
           'data-bca-btn-size' => 'lg'

@@ -135,6 +135,8 @@ class ThemeFilesControllerTest extends BcTestCase
         //取得データを確認
         $pageTitle = $this->_controller->viewBuilder()->getVars()['pageTitle'];
         $this->assertEquals('BcThemeSample｜レイアウトテンプレート一覧', $pageTitle);
+        // ファイルを選ぶと送信する JS（$("#file")）が掴む id があること
+        $this->assertResponseContains('id="file"');
 
         //異常系場合、
         $this->get('/baser/admin/bc-theme-file/theme_files/index');

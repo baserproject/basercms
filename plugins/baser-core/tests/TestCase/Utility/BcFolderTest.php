@@ -198,6 +198,47 @@ class BcFolderTest extends TestCase
     }
 
     /**
+     * test move サブフォルダを含む場合
+     */
+    public function test_moveWithSubFolder()
+    {
+        $path = TMP_TESTS . 'test';
+        (new BcFolder($path . DS . 'sub'))->create();
+        (new BcFile($path . DS . 'test.txt'))->create();
+        (new BcFile($path . DS . 'sub' . DS . 'sub.txt'))->create();
+        $des = TMP_TESTS . 'test_des';
+        try {
+            $result = (new BcFolder($path))->move($des);
+            $this->assertTrue($result);
+            // 移動元のフォルダは残らない
+            $this->assertDirectoryDoesNotExist($path);
+            $this->assertFileExists($des . DS . 'test.txt');
+            $this->assertFileExists($des . DS . 'sub' . DS . 'sub.txt');
+        } finally {
+            (new BcFolder($path))->delete();
+            (new BcFolder($des))->delete();
+        }
+    }
+
+    /**
+     * test copy 実行後もインスタンスのパスが変わらない
+     */
+    public function test_copyKeepsPath()
+    {
+        $path = TMP_TESTS . 'test';
+        (new BcFolder($path . DS . 'sub'))->create();
+        $des = TMP_TESTS . 'test_des';
+        $folder = new BcFolder($path);
+        try {
+            $this->assertTrue($folder->copy($des));
+            $this->assertEquals($path, $folder->pwd());
+        } finally {
+            (new BcFolder($path))->delete();
+            (new BcFolder($des))->delete();
+        }
+    }
+
+    /**
      * test pwd
      * @param string $path
      * @param string $expected

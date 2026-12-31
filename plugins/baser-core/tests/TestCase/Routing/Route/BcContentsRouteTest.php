@@ -67,7 +67,38 @@ class BcContentsRouteTest extends BcTestCase
      */
     public function testGetParams()
     {
-        $this->markTestIncomplete('このテストは、まだ実装されていません。');
+        // 名前付きパラメーター
+        $result = $this->BcContentsRoute->getParams('/service/contact/index/user_id:abc/event_name:def', '/service/contact/', 'BcMail', 'MailContent', 1, null);
+        $this->assertEquals('index', $result['action']);
+        $this->assertEquals(['user_id' => 'abc', 'event_name' => 'def'], $result['named']);
+        $this->assertArrayNotHasKey('_ext', $result);
+
+        // 途中の階層に「.」がある場合、拡張子とみなさない
+        $result = $this->BcContentsRoute->getParams('/service/contact/index/user_id:MTg./event_name:abc', '/service/contact/', 'BcMail', 'MailContent', 1, null);
+        $this->assertEquals('index', $result['action']);
+        $this->assertEquals(['user_id' => 'MTg.', 'event_name' => 'abc'], $result['named']);
+        $this->assertArrayNotHasKey('_ext', $result);
+
+        $result = $this->BcContentsRoute->getParams('/news/archives/category/a.b/2', '/news/', 'BcBlog', 'BlogContent', 1, null);
+        $this->assertEquals('archives', $result['action']);
+        $this->assertEquals(['category', 'a.b', '2'], $result['pass']);
+        $this->assertArrayNotHasKey('_ext', $result);
+
+        // 途中の階層に「.」があり、最後の階層に拡張子がある場合
+        $result = $this->BcContentsRoute->getParams('/news/archives/category/a.b/1.rss', '/news/', 'BcBlog', 'BlogContent', 1, null);
+        $this->assertEquals('archives', $result['action']);
+        $this->assertEquals(['category', 'a.b', '1'], $result['pass']);
+        $this->assertEquals('rss', $result['_ext']);
+
+        // 最後の階層の拡張子
+        $result = $this->BcContentsRoute->getParams('/news/index.rss', '/news/', 'BcBlog', 'BlogContent', 1, null);
+        $this->assertEquals('index', $result['action']);
+        $this->assertEquals('rss', $result['_ext']);
+
+        $result = $this->BcContentsRoute->getParams('/news/archives/1.html', '/news/', 'BcBlog', 'BlogContent', 1, null);
+        $this->assertEquals('archives', $result['action']);
+        $this->assertEquals(['1'], $result['pass']);
+        $this->assertEquals('html', $result['_ext']);
     }
 
     /**
@@ -131,6 +162,59 @@ class BcContentsRouteTest extends BcTestCase
         unset($result['Site']);
         unset($result['_route']);
         $this->assertEquals($expects, $result);
+    }
+
+    /**
+     * Router::parse
+     *
+     * ログインしていないときにプレビューのURLを開いても、ルーティングでは止めない
+     * （preview・status は AppController::restrictNonPublicAccess() で外し、公開データとして扱う）
+     */
+    public function testParse_previewNotLoggedIn()
+    {
+        $this->loadFixtureScenario(ContentBcContentsRouteScenario::class);
+        $this->loadFixtureScenario(SiteBcContentsRouteScenario::class);
+        foreach (['/?preview=default', '/?force=1'] as $url) {
+            $result = Router::parseRequest($this->getRequest($url));
+            $this->assertSame('Pages', $result['controller'], $url);
+        }
+    }
+
+    /**
+     * Router::parse
+     *
+     * 同じリクエストの中では、コンテンツが見つからなかった URL を検索し直さない
+     * （プラグインごとの BcContentsRoute が、同じ検索をルートの数だけ繰り返さない）
+     * 別のリクエストでは検索し直す
+     */
+    public function testParse_notFoundUrlIsNotSearchedAgainInSameRequest()
+    {
+        $this->loadFixtureScenario(ContentBcContentsRouteScenario::class);
+        $this->loadFixtureScenario(SiteBcContentsRouteScenario::class);
+        $request = $this->getRequest('/added-later');
+        Router::setRequest($request);
+        $this->assertNull((new BcContentsRoute('/*', [], []))->parse('/added-later', 'GET'));
+
+        // 見つからなかったあとにコンテンツを足しても、同じリクエストでは検索し直さない
+        ContentFactory::make([
+            'name' => 'added-later',
+            'plugin' => 'BaserCore',
+            'type' => 'Page',
+            'entity_id' => 99,
+            'url' => '/added-later',
+            'site_id' => 1,
+            'parent_id' => 1,
+            'status' => 1,
+            'self_status' => 1,
+            'deleted_date' => null,
+        ])->persist();
+        $this->assertNull((new BcContentsRoute('/{controller}/index', [], []))->parse('/added-later', 'GET'));
+
+        // 別のリクエストでは検索し直す
+        Router::setRequest($this->getRequest('/added-later'));
+        $result = (new BcContentsRoute('/*', [], []))->parse('/added-later', 'GET');
+        $this->assertSame('Pages', $result['controller']);
+        $this->assertSame(99, $result['entityId']);
     }
 
     public static function routerParseDataProvider()

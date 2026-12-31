@@ -90,8 +90,15 @@ class BcThemeConfigHelper extends Helper
     /**
      * ロゴを出力する
      *
-     * @param array $options オプション（初期値 : array()）
-     *    ※ パラメーターは、 BcBaserHelper->getThemeImage() を参照
+     * ロゴは管理画面のテーマ設定にて指定
+     * テンプレートでは、$this->BcBaser->logo() で呼び出す。
+     *
+     * @param array $options オプション（初期値 : []）
+     *  - `class` : 画像に設定する class 属性（初期値 : ''）
+     *  - `alt` : 画像に設定する alt 属性（初期値 : テーマ設定で設定された値）
+     *  - `link` : リンク先URL（初期値 : テーマ設定で設定された値）
+     *  - `width` / `height` : 横幅と高さ（初期値 : ''）
+     *  ※ その他のオプションについては、BcThemeConfigHelper::getThemeImage() を参照
      * @return void
      * @checked
      * @noTodo

@@ -292,8 +292,9 @@ return [
                 'img.srcset' => 'Text',
                 'img.sizes' => 'Text',
                 'img.fetchpriority' => 'Enum#high,low,auto',
-                'img.loading' => 'Enum#lazy,eager',
-                'img.decoding' => 'Enum#sync,async,auto',
+                // BurgerEditor の「アップデートする」で新しくした画像ブロックは、値が空のまま出力するため、空も許可する
+                'img.loading' => 'Enum#,lazy,eager',
+                'img.decoding' => 'Enum#,sync,async,auto',
                 // BurgerEditor は画像が無いときなどに width="auto" を出力するため、ピクセル値以外も許可する
                 'img.width' => 'Text',
                 'img.height' => 'Text',
@@ -741,6 +742,7 @@ return [
     'BcPermission' => [
         'defaultAllows' => [
             '/baser/admin',
+            '/baser/admin/',
             '/baser/admin/baser-core/users/login',
             '/baser/admin/baser-core/users/login_code',
             '/baser/admin/baser-core/users/logout',
@@ -976,15 +978,6 @@ return [
          * コンテンツの作成日を自動で更新する
          */
         'autoUpdateContentCreatedDate' => true,
-
-        /**
-         * preview及びforce指定時に管理画面へログインしていない状況下での挙動判別
-         *
-         *  - true：ログイン画面へリダイレクト
-         *  - false：ログイン画面へリダイレクトしない
-         * @see \BaserCore\Routing\Route\BcContentsRoute
-         */
-        'previewRedirect' => true,
 
         /**
          * 利用するコンテンツ

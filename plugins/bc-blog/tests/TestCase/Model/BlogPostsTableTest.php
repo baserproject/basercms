@@ -25,6 +25,10 @@ use BcBlog\Test\Factory\BlogPostFactory;
 use BcBlog\Test\Scenario\MultiSiteBlogPostScenario;
 use Cake\Core\Configure;
 use Cake\Core\Plugin;
+use Cake\Database\Driver\Mysql;
+use Cake\Database\Driver\Postgres;
+use Cake\Database\Driver\Sqlite;
+use Cake\Datasource\ConnectionManager;
 use Cake\Event\Event;
 use Cake\Utility\Inflector;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
@@ -352,8 +356,13 @@ class BlogPostsTableTest extends BcTestCase
     {
         $rs = $this->execPrivateMethod($this->BlogPostsTable, '_getEntryDatesConditions', [$blogContentId, $year, $month]);
         //戻る値を確認
-        $this->assertEquals($rs["YEAR(`BlogPosts`.`posted`)"], $expectYear);
-        $this->assertEquals($rs["MONTH(`BlogPosts`.`posted`)"], $expertMonth);
+        [$yearKey, $monthKey] = match (ConnectionManager::getConfig('test')['driver']) {
+            Mysql::class => ['YEAR(`BlogPosts`.`posted`)', 'MONTH(`BlogPosts`.`posted`)'],
+            Postgres::class => ["date_part('year', BlogPosts.posted) =", "date_part('month', BlogPosts.posted) ="],
+            Sqlite::class => ["strftime('%Y',BlogPosts.posted)", "strftime('%m',BlogPosts.posted)"],
+        };
+        $this->assertEquals($rs[$yearKey], $expectYear);
+        $this->assertEquals($rs[$monthKey], $expertMonth);
         $this->assertTrue($rs["BlogPosts.status"]);
         $this->assertEquals($rs["BlogPosts.blog_content_id"], 1);
     }
@@ -474,52 +483,6 @@ class BlogPostsTableTest extends BcTestCase
         ]];
         $result = $this->BlogPostsTable->getPublishes($options);
         $this->assertCount(0, $result);
-    }
-
-    /**
-     * afterSave
-     */
-    public function testAfterSave()
-    {
-        $this->markTestIncomplete('こちらのテストはまだ未確認です');
-        $data = ['BlogPost' => [
-            'id' => 99,
-            'no' => 99,
-            'exclude_search' => 0,
-            'name' => 'test-name',
-            'blog_content_id' => 1,
-            'blog_category_id' => null,
-            'posts_date' => '2020-01-27 12:57:59',
-            'content' => 'test-content',
-            'detail' => 'test-detail',
-            'status' => 0,
-            'publish_begin' => '2020-01-27 12:57:59',
-            'publish_end' => '2020-01-28 12:57:59',
-        ]];
-
-        $SearchIndex = ClassRegistry::init('SearchIndex');
-
-        // 登録
-        $data['BlogPost']['exclude_search'] = false;
-        $this->BlogPost->create($data);
-        $this->BlogPost->save();
-
-        $result = $SearchIndex->find('count', [
-            'conditions' => ['SearchIndex.title' => 'test-name'],
-        ]);
-        $this->assertEquals($result, 1, '検索用テーブルへ登録できません');
-
-        // 削除
-        $data['BlogPost']['exclude_search'] = true;
-        $this->BlogPost->create($data);
-        $this->BlogPost->save();
-
-        $result = $SearchIndex->find('count', [
-            'conditions' => ['SearchIndex.title' => 'test-name'],
-        ]);
-        $this->assertEquals($result, 0, '検索用テーブルから削除できません');
-
-        unset($SearchIndex);
     }
 
 
@@ -644,14 +607,6 @@ class BlogPostsTableTest extends BcTestCase
         ];
     }
 
-    /*
-	 * beforeFind
-	 */
-    public function testBeforeFind()
-    {
-        $this->markTestIncomplete('このテストは、まだ実装されていません。');
-    }
-
     /**
      * コピーする
      */
@@ -667,6 +622,8 @@ class BlogPostsTableTest extends BcTestCase
             'name' => 'release',
             'title' => 'プレスリリース',
             'status' => 1,
+            // 草稿が未設定（null）の記事も複製できること
+            'detail_draft' => null,
         ])->persist();
 
         //コピーメソッドを呼ぶ

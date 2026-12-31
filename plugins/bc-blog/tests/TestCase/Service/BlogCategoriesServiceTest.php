@@ -233,6 +233,30 @@ class BlogCategoriesServiceTest extends \BaserCore\TestSuite\BcTestCase
     }
 
     /**
+     * Test delete
+     *
+     * 子カテゴリごと削除したとき、子カテゴリの記事もカテゴリなしになる
+     */
+    public function testDeleteWithChildren()
+    {
+        BlogCategoryFactory::make(['id' => 59, 'blog_content_id' => 1, 'name' => 'parent', 'title' => '親', 'lft' => 1, 'rght' => 6])->persist();
+        BlogCategoryFactory::make(['id' => 60, 'blog_content_id' => 1, 'parent_id' => 59, 'name' => 'child', 'title' => '子', 'lft' => 2, 'rght' => 5])->persist();
+        BlogCategoryFactory::make(['id' => 61, 'blog_content_id' => 1, 'parent_id' => 60, 'name' => 'grandchild', 'title' => '孫', 'lft' => 3, 'rght' => 4])->persist();
+        BlogPostFactory::make(['id' => 1, 'blog_content_id' => 1, 'blog_category_id' => 59])->persist();
+        BlogPostFactory::make(['id' => 2, 'blog_content_id' => 1, 'blog_category_id' => 60])->persist();
+        BlogPostFactory::make(['id' => 3, 'blog_content_id' => 1, 'blog_category_id' => 61])->persist();
+
+        $this->assertTrue($this->BlogCategories->delete(59));
+
+        $this->assertCount(0, $this->BlogCategories->BlogCategories->find()->where(['id IN' => [59, 60, 61]])->toArray());
+        $blogPosts = $this->BlogCategories->BlogCategories->BlogPosts->find()->where(['id IN' => [1, 2, 3]])->all();
+        $this->assertCount(3, $blogPosts);
+        foreach($blogPosts as $blogPost) {
+            $this->assertNull($blogPost->blog_category_id);
+        }
+    }
+
+    /**
      * Test batch
      */
     public function testBatch()

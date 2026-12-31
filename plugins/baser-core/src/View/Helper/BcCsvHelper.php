@@ -232,6 +232,22 @@ class BcCsvHelper extends Helper
     }
 
     /**
+     * BOM を出力するかどうか
+     *
+     * BOM は UTF-8 のときだけ出力する（UTF-8 以外の文字コードで出すと、Excel が UTF-8 として読んで文字化けするため）
+     *
+     * @return bool
+     * @checked
+     * @noTodo
+     * @unitTest
+     */
+    public function isExportBom(): bool
+    {
+        if (!$this->exportBom) return false;
+        return in_array(strtoupper((string)$this->encoding), ['UTF-8', 'UTF8'], true);
+    }
+
+    /**
      * CSVファイルをダウンロードする
      *
      * @param string $fileName
@@ -249,7 +265,7 @@ class BcCsvHelper extends Helper
             }
             Header("Content-disposition: attachment; filename=" . $fileName . ".csv");
             Header("Content-type: application/octet-stream; name=" . $fileName . ".csv");
-            if ($this->exportBom) {
+            if ($this->isExportBom()) {
                 echo pack('C*', 0xEF, 0xBB, 0xBF);
             }
             if ($this->exportCsvHead) {

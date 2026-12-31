@@ -36,6 +36,8 @@ $config = [
         'publishTimer' => false,
         // プラグイン側のCSSを自動的に読み込む
         // テーマ側で読み込みを制御したい場合は false を指定する
+        // テーマでは、npm パッケージ @burger-editor/css と @burger-editor/runtime を
+        // テーマのビルドに取り込み、loadCSS / loadJS を false にする使い方を推奨する
         'loadCSS' => [
             // プラグイン標準のスタイル
             'bge_style_default' => true,
@@ -43,6 +45,14 @@ $config = [
             'bge_style' => true,
             // 画像ポップアップ（colorbox）用のスタイル
             'colorbox' => true,
+        ],
+        // プラグイン側のJSを自動的に読み込む
+        // テーマ側で読み込みを制御したい場合は false を指定する
+        // false にすると、画像のポップアップ・ギャラリー・YouTube・Google Maps のタイプが動かなくなるため、
+        // テーマ側で同等のスクリプトを、DOMContentLoaded より前に実行されるように読み込むこと
+        'loadJS' => [
+            // 公開ページ用のランタイム（npm パッケージ @burger-editor/runtime の bge_functions.min.js）
+            'bge_functions' => true,
         ],
         // 画像タイプのポップアップ選択設定を初期値onにする
         'defaultImagePopup' => true,
@@ -59,6 +69,13 @@ $config = [
         'uploadImageDataSize' => 10485760,
         // 画像以外のアップロード可能な最大サイズ10MB
         'uploadFileDataSize' => 10485760,
+        // ファイル選択ダイアログの一覧で、1ページあたりに表示するファイル数（1以上の整数）
+        // 1以上の数値以外を指定した場合は 10 になる
+        'fileListPerPage' => 10,
+        // 画像選択ダイアログの一覧で、1ページあたりに表示する画像数（2以上の整数）
+        // 先頭の「画像無し」も1件として数えるため、1 を指定するとアップロード直後の画像が選択されない
+        // 1以上の数値以外を指定した場合は 10 になる
+        'imageListPerPage' => 10,
         // 画像リサイズ時の圧縮レベル
         'uploadImageQuality' => [
             IMAGETYPE_JPEG => 90, // JPEG: 0 から 100 を指定
@@ -88,8 +105,6 @@ $config = [
             'jsp', 'jspx', 'asp', 'aspx', 'ashx',
             'htaccess', 'htpasswd',
         ],
-        // 保存対象のターゲットとなるフィールド
-        'targetColumns' => ['content', 'content_draft', 'detail', 'detail_draft']
     ]
 ];
 

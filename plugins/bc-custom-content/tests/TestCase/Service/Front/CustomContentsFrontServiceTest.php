@@ -16,6 +16,7 @@ use BaserCore\Service\BcDatabaseServiceInterface;
 use BaserCore\Test\Factory\PluginFactory;
 use BaserCore\Test\Scenario\InitAppScenario;
 use BaserCore\TestSuite\BcTestCase;
+use Cake\Http\Exception\ForbiddenException;
 use BaserCore\Utility\BcContainerTrait;
 use BcCustomContent\Controller\CustomContentController;
 use BcCustomContent\Service\CustomContentsServiceInterface;
@@ -343,8 +344,21 @@ class CustomContentsFrontServiceTest extends BcTestCase
         $this->assertArrayHasKey('customEntry', $controller->viewBuilder()->getVars());
         $this->assertArrayHasKey('customContent', $controller->viewBuilder()->getVars());
 
+        // 公開していないエントリーは、編集画面を使えない場合は表示しない
+        $this->CustomContentFrontService->EntriesService->CustomEntries->updateAll(['status' => false], ['id' => 1]);
+        $results = [];
+        foreach([[], ['title' => '送信したタイトル']] as $data) {
+            try {
+                $this->CustomContentFrontService->setupPreviewForView(new CustomContentController($request->withParsedBody($data)));
+                $results[] = true;
+            } catch (ForbiddenException) {
+                $results[] = false;
+            }
+        }
+
         //不要なテーブルを削除
         $dataBaseService->dropTable('custom_entry_1_recruit_categories');
+        $this->assertSame([false, false], $results);
     }
 
     /**
@@ -385,8 +399,15 @@ class CustomContentsFrontServiceTest extends BcTestCase
         $this->assertArrayHasKey('customTable', $controller->viewBuilder()->getVars());
         $this->assertArrayHasKey('currentWidgetAreaId', $controller->viewBuilder()->getVars());
 
+        // 公開していないエントリーは、エントリーの一覧画面を使えない場合は含めない
+        $this->CustomContentFrontService->EntriesService->CustomEntries->updateAll(['status' => false], ['id' => 1]);
+        $controller = new CustomContentController($request);
+        $this->CustomContentFrontService->setupPreviewForIndex($controller);
+        $ids = array_map(fn($entry) => $entry->id, iterator_to_array($controller->viewBuilder()->getVar('customEntries')));
+
         //不要なテーブルを削除
         $dataBaseService->dropTable('custom_entry_1_recruit_categories');
+        $this->assertNotContains(1, $ids);
     }
 
     /**

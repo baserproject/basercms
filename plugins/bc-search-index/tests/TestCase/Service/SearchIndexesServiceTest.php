@@ -12,6 +12,7 @@
 namespace BcSearchIndex\Test\TestCase\Service;
 
 use BaserCore\Model\Table\ContentsTable;
+use BaserCore\Test\Factory\ContentFactory;
 use BaserCore\Test\Scenario\SearchIndexesSearchScenario;
 use BcSearchIndex\Model\Table\SearchIndexesTable;
 use BcSearchIndex\Service\SearchIndexesService;
@@ -306,6 +307,39 @@ class SearchIndexesServiceTest extends BcTestCase
         $this->assertEquals(1, $result['SearchIndexes.site_id']);
         $this->assertArrayNotHasKey('SearchIndexes.content_id', $result);
         $this->assertArrayNotHasKey('SearchIndexes.content_filter_id', $result);
+    }
+
+    /**
+     * test getIndex
+     * 公開中のデータを検索する場合は、検索インデックスが古くても、元のコンテンツの公開状態に従う
+     */
+    public function testGetIndex_followsContentStatus(): void
+    {
+        $contents = [
+            1 => ['status' => true],
+            2 => ['status' => false],
+            3 => ['status' => true, 'publish_end' => '2020-01-01 00:00:00'],
+            4 => ['status' => true, 'publish_begin' => date('Y-m-d H:i:s', strtotime('+1 day'))],
+            5 => ['status' => true, 'publish_begin' => '2020-01-01 00:00:00', 'publish_end' => date('Y-m-d H:i:s', strtotime('+1 day'))],
+            6 => ['status' => false, 'deleted_date' => '2020-01-01 00:00:00'],
+        ];
+        foreach($contents as $id => $data) {
+            ContentFactory::make($data + ['id' => $id, 'site_id' => 1, 'publish_begin' => null, 'publish_end' => null])->persist();
+        }
+        // 7 は元のコンテンツが存在せず、8 はコンテンツに紐づかない
+        foreach([1, 2, 3, 4, 5, 6, 7, null] as $i => $contentId) {
+            SearchIndexFactory::make([
+                'id' => $i + 1, 'site_id' => 1, 'content_id' => $contentId, 'status' => true, 'priority' => 0.5,
+                'publish_begin' => null, 'publish_end' => null, 'modified' => '2026-01-01 00:00:00',
+            ])->persist();
+        }
+        $ids = fn($params) => $this->SearchIndexesService->getIndex($params)->all()->extract('id')->toList();
+        $this->assertEquals([1, 5, 7, 8], $ids(['status' => 'publish']));
+        // 公開状態を指定しない場合は絞り込まない
+        $this->assertCount(8, $ids(['site_id' => 1]));
+        // 検索インデックス側が非公開なら、コンテンツが公開中でも対象にしない
+        SearchIndexFactory::make(['id' => 9, 'site_id' => 1, 'content_id' => 1, 'status' => false])->persist();
+        $this->assertNotContains(9, $ids(['status' => 'publish']));
     }
 
 }

@@ -84,12 +84,12 @@ class BcArrayHelper extends Helper
     }
 
     /**
-     * 配列にテキストを追加する
+     * 配列の各要素の前後にテキストを追加する
      *
-     * @param array $array
-     * @param string $prefix
-     * @param string $suffix
-     * @return array
+     * @param array $array 対象の配列（値は文字列）
+     * @param string $prefix 前に追加するテキスト
+     * @param string $suffix 後に追加するテキスト
+     * @return array テキストを追加した配列
      * @checked
      * @noTodo
      * @unitTest

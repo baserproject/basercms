@@ -13,10 +13,13 @@ namespace BcInstaller\Test\TestCase\Controller\Admin;
 use BaserCore\Test\Scenario\InitAppScenario;
 use BaserCore\TestSuite\BcTestCase;
 use BaserCore\Utility\BcContainerTrait;
+use BaserCore\Utility\BcUtil;
 use BcInstaller\Controller\Admin\InstallationsController;
 use Cake\Core\Configure;
+use Cake\Datasource\ConnectionManager;
 use Cake\Event\Event;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
+use Migrations\TestSuite\Migrator;
 
 /**
  * Class InstallationsControllerTest
@@ -139,11 +142,33 @@ class InstallationsControllerTest extends BcTestCase
         $this->assertResponseCode(200);
 
         $config['mode'] = 'createDb';
-        $this->post('/baser/admin/bc-installer/installations/step3', $config);
-        $this->assertResponseCode(200);
-
+        try {
+            $this->post('/baser/admin/bc-installer/installations/step3', $config);
+            $this->assertResponseCode(200);
+        } finally {
+            $this->rebuildTestDb();
+        }
 
         Configure::write("BcEnv.isInstalled", true);
+    }
+
+    /**
+     * テスト用 DB を作り直す
+     *
+     * createDb は全てのテーブルを削除する。また、マイグレーションの実行で test 接続の実体が
+     * default 接続の DB に入れ替わり、以降のテストがそちらの DB で実行されてしまうため、接続し直してからテーブルを作る。
+     */
+    private function rebuildTestDb(): void
+    {
+        ConnectionManager::get('test')->getDriver()->disconnect();
+
+        $migrations = [['plugin' => 'BaserCore']];
+        foreach (Configure::read('BcApp.testAppPluginsToLoad') as $plugin) {
+            if (is_dir(BcUtil::getPluginPath($plugin) . 'config' . DS . 'Migrations')) {
+                $migrations[] = ['plugin' => $plugin];
+            }
+        }
+        (new Migrator())->runMany($migrations);
     }
 
     /**

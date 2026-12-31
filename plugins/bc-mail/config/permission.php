@@ -93,7 +93,6 @@ return [
             ]
         ],
 
-        // TODO ucmitz API未実装のため、URLの値未検証
         'MailFieldsApi' => [
             'title' => __d('baser_core', 'メールフィールドAPI'),
             'plugin' => 'BcMail',

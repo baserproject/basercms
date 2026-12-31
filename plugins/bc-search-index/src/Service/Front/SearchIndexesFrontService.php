@@ -55,7 +55,10 @@ class SearchIndexesFrontService extends SearchIndexesService implements SearchIn
             'query' => $this->parseQuery($request->getQuery('q')),
             'contentFolders' => $contentsService->getContentFolderList(
                 $currentSiteId,
-                ['excludeId' => $contentsService->getSiteRoot($currentSiteId)['id']]
+                [
+                    'excludeId' => $contentsService->getSiteRoot($currentSiteId)['id'],
+                    'conditions' => $contentsService->getConditionAllowPublish()
+                ]
             ),
             'searchIndexesFront' => $frontForm
         ];

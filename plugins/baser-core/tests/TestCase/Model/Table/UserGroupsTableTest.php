@@ -14,6 +14,7 @@ namespace BaserCore\Test\TestCase\Model\Table;
 use BaserCore\Model\Table\UserGroupsTable;
 use BaserCore\Test\Factory\UserGroupFactory;
 use BaserCore\Test\Scenario\UserGroupsScenario;
+use BaserCore\Service\BcDatabaseServiceInterface;
 use BaserCore\TestSuite\BcTestCase;
 use Cake\Validation\Validator;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
@@ -110,6 +111,8 @@ class UserGroupsTableTest extends BcTestCase
     public function testCopy()
     {
         $this->loadFixtureScenario(UserGroupsScenario::class);
+        // PostgreSQL では id を指定したデータの登録でシーケンスが進まないため、合わせておく
+        $this->getService(BcDatabaseServiceInterface::class)->updateSequence();
         $copied = $this->UserGroups->copy(3);
         $originalUserGroup = $this->UserGroups->get(3);
         $query = $this->UserGroups->find()->where(['name' => $originalUserGroup->name . '_copy']);

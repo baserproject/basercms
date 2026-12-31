@@ -249,6 +249,32 @@ class BcFileUploader
     }
 
     /**
+     * アップロードされたファイルの名前を Unicode の NFC にそろえる
+     *
+     * macOS から送られたファイル名は、濁点・半濁点が NFD（例：「ハ」＋「゜」）のまま届くことがある。
+     * 本文などから参照する URL は NFC（「パ」）で書かれることが多く、NFC と NFD を別の名前として扱う
+     * Linux のサーバでは、そのままの名前で保存すると参照先が見つからない（404）。
+     * 保存する前に NFC にそろえる
+     *
+     * @param string|null $fileName
+     * @return string|null
+     * @checked
+     * @noTodo
+     * @unitTest
+     */
+    public static function normalizeFileName(?string $fileName): ?string
+    {
+        if ($fileName === null || $fileName === '' || !class_exists(\Normalizer::class)) {
+            return $fileName;
+        }
+        if (\Normalizer::isNormalized($fileName, \Normalizer::FORM_C)) {
+            return $fileName;
+        }
+        $normalized = \Normalizer::normalize($fileName, \Normalizer::FORM_C);
+        return ($normalized === false)? $fileName : $normalized;
+    }
+
+    /**
      * アップロードされたファイルの拡張子を取得する
      *
      * ファイル名に拡張子が含まれる場合はそれを正とし（小文字に統一）、
@@ -272,12 +298,16 @@ class BcFileUploader
     /**
      * リクエストされたデータを処理しやすいようにセットアップする
      * $data は参照渡し
+     *
+     * ファイル名は NFC にそろえる。ただし、更新前のエンティティ（$oldEntity）に保存されている名前と
+     * 同じ名前のファイルが届いた場合（上書き）は、URL が変わらないように、そろえずにそのまま使う
      * @param array|ArrayObject $data
+     * @param EntityInterface|null $oldEntity 更新前のエンティティ
      * @checked
      * @unitTest
      * @noTodo
      */
-    public function setupRequestData($data)
+    public function setupRequestData($data, ?EntityInterface $oldEntity = null)
     {
         $files = [];
         foreach($this->settings['fields'] as $setting) {
@@ -293,8 +323,11 @@ class BcFileUploader
             }
             if (!empty($data[$name]) && (is_array($data[$name]) || $data[$name] instanceof \Laminas\Diactoros\UploadedFile)) {
                 $uploadFile = $data[$name];
+                $clientFileName = $uploadFile->getClientFilename();
+                $storedFileName = ($oldEntity && is_string($oldEntity->{$name}))? basename($oldEntity->{$name}) : '';
                 $file = [
-                    'name' => $uploadFile->getClientFilename(),
+                    'name' => ($clientFileName !== null && $clientFileName === $storedFileName)?
+                        $clientFileName : self::normalizeFileName($clientFileName),
                     'size' => $uploadFile->getSize(),
                     'type' => $uploadFile->getClientMediaType(),
                     'error' => $uploadFile->getError(),
@@ -595,6 +628,12 @@ class BcFileUploader
     public function deleteFileWhileChecking($setting, $file, $newEntity, $oldEntity, $force = false)
     {
         if ((!empty($file['delete']) || $force) && !empty($oldEntity->{$setting['name']})) {
+            // 他のレコードが同じファイルを使っている場合は、ファイルを残す
+            if (!empty($setting['shared']) && $this->isUsedByOthers($setting, $oldEntity)) {
+                // レコードの削除時は値もそのまま残し、画像だけの削除時は値を空にする
+                if (!$force) $newEntity->{$setting['name']} = '';
+                return $newEntity;
+            }
             $file = $oldEntity->{$setting['name']};
             if (method_exists($oldEntity, 'isLimited') && $oldEntity->isLimited()) {
                 $file = 'limited' . DS . $file;
@@ -603,6 +642,63 @@ class BcFileUploader
             $newEntity->{$setting['name']} = '';
         }
         return $newEntity;
+    }
+
+    /**
+     * 他のレコードが同じファイルを使っているかどうか
+     *
+     * ゴミ箱に入っているレコードも、戻したときにファイルが必要になるため対象に含める
+     *
+     * @param array $setting
+     * @param EntityInterface $entity
+     * @return bool
+     * @checked
+     * @noTodo
+     * @unitTest
+     */
+    public function isUsedByOthers(array $setting, EntityInterface $entity): bool
+    {
+        $alias = $this->table->getAlias();
+        return !$this->table->find()
+            ->applyOptions(['withDeleted'])
+            ->where([
+                $alias . '.' . $setting['name'] => $entity->{$setting['name']},
+                $alias . '.id <>' => $entity->id
+            ])
+            ->all()
+            ->isEmpty();
+    }
+
+    /**
+     * 共有しているファイルの変更を、同じファイルを使う参照側のレコードに反映する
+     *
+     * フィールドの設定 `shared` には、参照元の ID を持つカラム名を配列で指定する（例: エイリアスの alias_id）
+     * 参照元でファイルを差し替え・削除したとき、変更前と同じファイルを使う参照側のレコードの値を変更後の値にそろえ、
+     * 使うレコードがなくなった変更前のファイルを削除する
+     *
+     * @param EntityInterface $oldEntity 変更前のエンティティ
+     * @param EntityInterface $newEntity 変更後のエンティティ
+     * @return void
+     * @checked
+     * @noTodo
+     * @unitTest
+     */
+    public function syncSharedFiles(EntityInterface $oldEntity, EntityInterface $newEntity): void
+    {
+        foreach($this->settings['fields'] as $setting) {
+            if (empty($setting['shared'])) continue;
+            $name = $setting['name'];
+            $oldValue = $oldEntity->{$name};
+            $newValue = $newEntity->{$name} ?? '';
+            if (!$oldValue || !is_string($newValue) || $oldValue === $newValue) continue;
+            $this->table->updateAll([$name => $newValue], [
+                $name => $oldValue,
+                'OR' => array_fill_keys((array)$setting['shared'], $newEntity->id)
+            ]);
+            if (!$this->isUsedByOthers($setting, $oldEntity)) {
+                $this->deleteFile($setting, $oldValue);
+            }
+        }
     }
 
     /**
@@ -1260,7 +1356,10 @@ class BcFileUploader
     public function deleteExistingFile(string $name, array $file, EntityInterface $entity, bool $force = false)
     {
         if ((!empty($file['tmp_name']) || $force) && $entity->{$name}) {
-            $this->deleteFile($this->settings['fields'][$name], $entity->{$name});
+            $setting = $this->settings['fields'][$name];
+            // 他のレコードが同じファイルを使っている場合は、ファイルを残す
+            if (!empty($setting['shared']) && $this->isUsedByOthers($setting, $entity)) return;
+            $this->deleteFile($setting, $entity->{$name});
         }
     }
 

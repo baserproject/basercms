@@ -60,6 +60,8 @@ class BcAdminContentsServiceTest extends BcTestCase
     {
         $this->loadFixtureScenario(InitAppScenario::class);
         $this->loadFixtureScenario(SmallSetContentsScenario::class);
+        // ほかのテストのリクエストに影響されないよう、リクエストを用意する
+        $this->getRequest();
         $contentsService = $this->getService(ContentsServiceInterface::class);
         $vars = $this->BcAdmin->getViewVarsForEdit($contentsService->get(5));
         $this->assertInstanceOf('BaserCore\\Model\\Entity\\Content', $vars['content']);

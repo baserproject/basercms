@@ -185,6 +185,7 @@ class BlogPostsService implements BlogPostsServiceInterface
      * @param string $direction
      * @return string
      * @checked
+     * @noTodo
      * @unitTest
      */
     public function createOrder($sort, $direction)
@@ -197,19 +198,11 @@ class BlogPostsService implements BlogPostsServiceInterface
         }
 
         if ($direction === 'RANDOM') {
-            // TODO ucmitz 未実装
-//            $datasource = strtolower(preg_replace('/^Database\/Bc/', '', ConnectionManager::getDataSource($this->useDbConfig)->config['datasource']));
-            $datasource = 'mysql';
-            switch($datasource) {
-                case 'mysql':
-                    $order = 'RAND()';
-                    break;
-                case 'postgres':
-                    $order = 'RANDOM()';
-                    break;
-                case 'sqlite':
-                    $order = 'RANDOM()';
-                    break;
+            $driver = $this->BlogPosts->getConnection()->getDriver();
+            if ($driver instanceof Postgres || $driver instanceof Sqlite) {
+                $order = 'RANDOM()';
+            } else {
+                $order = 'RAND()';
             }
         } else {
             // sort のサニタイズ (英数字, アンダースコア, ドットのみ許容)
@@ -299,7 +292,11 @@ class BlogPostsService implements BlogPostsServiceInterface
         // ユーザーID
         if (!is_null($params['user_id'])) $conditions['BlogPosts.user_id'] = $params['user_id'];
         // ブログコンテンツID
-        if (!is_null($params['blog_content_id'])) $conditions['BlogPosts.blog_content_id'] = $params['blog_content_id'];
+        if (is_array($params['blog_content_id'])) {
+            if ($params['blog_content_id']) $conditions['BlogPosts.blog_content_id IN'] = $params['blog_content_id'];
+        } elseif (!is_null($params['blog_content_id'])) {
+            $conditions['BlogPosts.blog_content_id'] = $params['blog_content_id'];
+        }
         // サイトID
         if (!is_null($params['site_id'])) $conditions['Contents.site_id'] = $params['site_id'];
         // URL
@@ -370,7 +367,8 @@ class BlogPostsService implements BlogPostsServiceInterface
      *
      * @param array $conditions
      * @param string $category
-     * @param int $blogContentId
+     * @param array|int|null $blogContentId ブログコンテンツID。配列で複数指定できる
+     * @param array|string|null $contentUrl
      * @param bool $force
      * @return array
      * @checked
@@ -380,13 +378,14 @@ class BlogPostsService implements BlogPostsServiceInterface
     public function createCategoryCondition(
         array $conditions,
         string $category,
-        ?int $blogContentId = null,
+        array|int|null $blogContentId = null,
         array|string|null $contentUrl = null,
         bool $force = false)
     {
         $categoryConditions = ['BlogCategories.name' => $category];
         if ($blogContentId) {
-            $categoryConditions['BlogCategories.blog_content_id'] = $blogContentId;
+            $key = 'BlogCategories.blog_content_id' . (is_array($blogContentId)? ' IN' : '');
+            $categoryConditions[$key] = $blogContentId;
         } elseif ($contentUrl) {
             $query = $this->BlogPosts->BlogContents->Contents->find()
                 ->select(['Contents.entity_id']);
@@ -584,6 +583,9 @@ class BlogPostsService implements BlogPostsServiceInterface
         // 所属ブログ・記事番号はリクエストから変更させない。
         // 変更を許すと、特定ブログの記事管理のみ許可されたユーザーが記事を他ブログへ移動できる
         unset($postData['id'], $postData['blog_content_id'], $postData['no']);
+        // BcUploadBehavior が更新前のエンティティを取得できるよう、更新対象自身の id を設定する
+        // （リクエストの id ではないため、他の記事を更新させることにはならない）
+        $postData['id'] = $post->id;
         $postData = $this->filterBlogTagIds($postData);
         $blogPost = $this->BlogPosts->patchEntity($post, $postData);
         return $this->BlogPosts->saveOrFail($blogPost);

@@ -13,7 +13,6 @@ namespace BcBurgerEditor\Controller\Admin;
 
 use BaserCore\Controller\Admin\BcAdminAppController;
 use BaserCore\Utility\BcUtil;
-use BaserCore\Vendor\Imageresizer;
 use BcBurgerEditor\Lib\BurgerEditorUtil;
 use BcBurgerEditor\Service\BurgerEditorService;
 use Cake\Core\Configure;
@@ -29,14 +28,7 @@ class BurgerEditorController extends BcAdminAppController
 
     public $isUse = false;
 
-    protected $imgExts = ['gif', 'jpg', 'jpeg', 'jpe', 'jfif', 'png'];    // 許可画像拡張子
-
-    protected $imageDataMaxsize = 10485760; // アップロード可能な画像の最大サイズ10MB(1024 * 1024 * 10)
     protected $fileDataMaxSize = 10485760; // アップロード可能なファイルの最大サイズ10MB
-
-    public $imgSizeWidthMax = 1920;    // BurgerEditorが許可する最大サイズ
-    public $imgSizeWidthDefault = 1000;    //
-    public $imgSizeWidthSmall = 640;    //
 
     protected $fileListPerPage  = 10; // ファイルリストの1ページあたりの表示件数
     protected $imageListPerPage = 10; // 画像リストの1ページあたりの表示件数
@@ -57,18 +49,7 @@ class BurgerEditorController extends BcAdminAppController
     public function __construct($request = null, $response = null)
     {
         parent::__construct($request, $response);
-        // 画像サイズ設定
-        $uploadImageSize = Configure::read('Bge.uploadImageSize');
-        if ($uploadImageSize) {
-            $this->imgSizeWidthMax = $uploadImageSize['imgSizeWidthMax'];
-            $this->imgSizeWidthDefault = $uploadImageSize['imgSizeWidthDefault'];
-            $this->imgSizeWidthSmall = $uploadImageSize['imgSizeWidthSmall'];
-        }
-
-        //　データサイズ
-        if (Configure::read('Bge.uploadImageDataSize')) {
-            $this->imageDataMaxsize = Configure::read('Bge.uploadImageDataSize');
-        }
+        // データサイズ
         if (Configure::read('Bge.uploadFileDataSize')) {
             $this->fileDataMaxSize = Configure::read('Bge.uploadFileDataSize');
         }
@@ -99,9 +80,6 @@ class BurgerEditorController extends BcAdminAppController
     public function beforeFilter(EventInterface $event)
     {
         $this->FormProtection->setConfig('validate', false);
-        if ($this->getRequest()->getParam('action') === 'panel') {
-            $this->setRequest($this->getRequest()->withAttribute('requested', true));
-        }
         $result = parent::beforeFilter($event);
         $this->BurgerEditorService->setupSavePath();
         $this->set("addonDir", BurgerEditorUtil::getAddonPath());
@@ -128,38 +106,12 @@ class BurgerEditorController extends BcAdminAppController
     }
 
     /**
-     * アップロードされたファイルの中身が拡張子に対応する画像形式かどうかを判定する
-     *
-     * @param \Psr\Http\Message\UploadedFileInterface $uploadedFile
-     * @param string $fileExt 拡張子
-     * @return bool
-     */
-    protected function isValidImageContent($uploadedFile, string $fileExt): bool
-    {
-        $path = $uploadedFile->getStream()->getMetadata('uri');
-        if (!$path || !is_file($path)) return false;
-        $info = @getimagesize($path);
-        if (!$info || empty($info[2])) return false;
-        $expected = [
-            'gif' => [IMAGETYPE_GIF],
-            'jpg' => [IMAGETYPE_JPEG],
-            'jpeg' => [IMAGETYPE_JPEG],
-            'jpe' => [IMAGETYPE_JPEG],
-            'jfif' => [IMAGETYPE_JPEG],
-            'png' => [IMAGETYPE_PNG],
-        ];
-        $types = $expected[strtolower($fileExt)] ?? [];
-        return in_array($info[2], $types, true);
-    }
-
-    /**
      * 画像ファイルアップロード
      *
      * @return \Cake\Http\Response
      */
     public function img_upload()
     {
-        $this->BurgerEditorService->getImageList(); // 一覧情報取得・更新
         BurgerEditorUtil::ensureUploadDirProtection();
         $savePath = $this->BurgerEditorService->getImageFileBaseDir();
 
@@ -172,27 +124,7 @@ class BurgerEditorController extends BcAdminAppController
             if (!$name) {
                 $hasError = 'アップロードに失敗しました';
             } else {
-                if ($uploadedFile->getError() === UPLOAD_ERR_INI_SIZE) {
-                    $hasError = 'ファイル容量が大きすぎます';
-                }
-                $fileExt = BurgerEditorUtil::getExtension($uploadedFile->getClientFilename());
-                if (!in_array(strtolower($fileExt), $this->imgExts)) {
-                    $hasError = "画像形式のファイルをアップロードしてください";
-                } elseif ($uploadedFile->getError() === UPLOAD_ERR_OK && !$this->isValidImageContent($uploadedFile, $fileExt)) {
-                    // 拡張子だけでなくファイルの中身が画像であることを確認する。
-                    // GIF は再エンコードせずそのまま公開ディレクトリへ保存するため、
-                    // 中身が HTML 等のファイルを画像として配置できてしまう
-                    $hasError = "画像形式のファイルをアップロードしてください";
-                }
-                if ($uploadedFile->getError() === UPLOAD_ERR_PARTIAL) {
-                    $hasError = "ファイルが正しくアップロードされませんでした";
-                }
-            }
-
-            // 画像データサイズ制限
-            if (!$hasError && $uploadedFile->getSize() > $this->imageDataMaxsize) {
-                $viewSize = (($this->imageDataMaxsize / 1024) / 1024) . 'MB';
-                $hasError = "データサイズは{$viewSize}以下のファイルをアップロードしてください";
+                $hasError = $this->BurgerEditorService->validateImage($uploadedFile) ?? $hasError;
             }
 
             if ($hasError) break;
@@ -204,80 +136,42 @@ class BurgerEditorController extends BcAdminAppController
         } else {
 
             // 保存
-            $uploaddir = $this->BurgerEditorService->getImageFileBaseDir();
+            $uploaddir = $savePath;
 
             $saveFiles = [];
-            foreach($uploadedFiles as $name => $uploadedFile) {
-                $basename = $uploadedFile->getClientFilename();
-                $filename = $this->BurgerEditorService->nextImageFileId() . "__" . BurgerEditorUtil::b64e(BurgerEditorUtil::getFileNameNoExtension($basename));
-                // 拡張子
-                $baseExt = BurgerEditorUtil::getExtension($basename);
-                if ($baseExt) {
-                    $filename .= "." . $baseExt;
+            foreach($uploadedFiles as $uploadedFile) {
+                $createdFiles = $this->BurgerEditorService->saveImage($uploadedFile);
+                if (!$createdFiles) {
+                    $hasError = '画像の保存に失敗しました';
+                    break;
                 }
-                $uploadedFile->moveTo($uploaddir . $filename);
-                //回転
-                $this->BurgerEditorService->rotateImage($uploaddir . $filename);
-
-                // 基本ファイル名 - 拡張子なし
-                $baseFile = BurgerEditorUtil::getFileNameNoExtension($filename);
-
-                // リサイズ除外拡張子判定
-                if (in_array(strtolower($baseExt), Configure::read('Bge.noResizeExtension'))) {
-                    // 元サイズ - リサイズせずコピー
-                    $thumbFilename = $baseFile . '__org.' . $baseExt;
-                    copy($uploaddir . $filename, $uploaddir . $thumbFilename);
-                    $saveFiles[] = $thumbFilename;
-
-                    // サムネイル作成 - リサイズせずコピー
-                    $thumbFilename = $baseFile . '__small.' . $baseExt;
-                    copy($uploaddir . $filename, $uploaddir . $thumbFilename);
-                    $saveFiles[] = $thumbFilename;
-
-                } else {
-                    // リサイズクラス生成
-                    $imageResizer = new Imageresizer();
-
-                    // 圧縮レベルの取得
-                    $quarity = Configure::read('Bge.uploadImageQuality');
-
-                    // 元サイズ - $this->imgSizeWidthMaxを超える場合は$this->imgSizeWidthMaxにリサイズ
-                    $thumbFilename = $baseFile . '__org.' . $baseExt;
-                    $imageResizer->resize($uploaddir . $filename, $uploaddir . $thumbFilename, $this->imgSizeWidthMax, null, false, $quarity);
-                    $saveFiles[] = $thumbFilename;
-
-                    // サムネイル作成
-                    $thumbFilename = $baseFile . '__small.' . $baseExt;
-                    $imageResizer->resize($uploaddir . $filename, $uploaddir . $thumbFilename, $this->imgSizeWidthSmall, null, false, $quarity);
-                    $saveFiles[] = $thumbFilename;
-
-                    // 標準サイズ
-                    $thumbFilename = $baseFile . '.' . $baseExt;
-                    $imageResizer->resize($uploaddir . $filename, $uploaddir . $thumbFilename, $this->imgSizeWidthDefault, null, false, $quarity);
-                    $saveFiles[] = $thumbFilename;
-
-                    unset($imageResizer);
-                }
-
+                $saveFiles = array_merge($saveFiles, $createdFiles);
             }
 
             /*** BurgerEditor.afterImageSave ***/
-            $this->dispatchEvent('afterImageSave', [
-                'data' => [
-                    'files' => $saveFiles,
-                    'uploaddir' => $uploaddir,
-                ],
-            ]);
-
-            // ファイル読み直し
-            $fileList = $this->getFormatedImageList(null, null, null, $this->imageListPerPage);
-
-            // アップロード後はアップロードされたファイルを選択済みとする(先頭は画像無しなので1を指定)
-            if(isset($fileList['data'][1])){
-                $fileList['pagination']['selectedFileId'] = $fileList['data'][1]['fileId'];
+            // 保存できたファイルがある場合のみ発火する（途中で失敗した場合も、それまでに保存できた分は残る）
+            if ($saveFiles) {
+                $this->dispatchEvent('afterImageSave', [
+                    'data' => [
+                        'files' => $saveFiles,
+                        'uploaddir' => $uploaddir,
+                    ],
+                ]);
             }
 
-            $result = ['error' => $hasError, 'data' => $fileList['data'], 'pagination' => $fileList['pagination']];
+            if ($hasError) {
+                $result = ['error' => $hasError, 'data' => $hasError];
+            } else {
+                // ファイル読み直し
+                $fileList = $this->getFormatedImageList(null, null, null, $this->imageListPerPage);
+
+                // アップロード後はアップロードされたファイルを選択済みとする(先頭は画像無しなので1を指定)
+                if(isset($fileList['data'][1])){
+                    $fileList['pagination']['selectedFileId'] = $fileList['data'][1]['fileId'];
+                }
+
+                $result = ['error' => $hasError, 'data' => $fileList['data'], 'pagination' => $fileList['pagination']];
+            }
         }
 
         return $this->getResponse()
@@ -294,21 +188,7 @@ class BurgerEditorController extends BcAdminAppController
      */
     public function img_delete()
     {
-        $filename = BurgerEditorUtil::mb_basename($this->request->getData('file'));
-        $res = 0;
-        if (file_exists($this->BurgerEditorService->getImageFileBaseDir() . $filename)) {
-            $res = unlink($this->BurgerEditorService->getImageFileBaseDir() . $filename);
-
-            // サイズ別に生成したファイルがあれば削除
-            $baseFile = BurgerEditorUtil::getFileNameNoExtension($filename);
-            $baseExt = BurgerEditorUtil::getExtension($filename);
-            if (file_exists($this->BurgerEditorService->getImageFileBaseDir() . $baseFile . '__org.' . $baseExt)) {
-                unlink($this->BurgerEditorService->getImageFileBaseDir() . $baseFile . '__org.' . $baseExt);
-            }
-            if (file_exists($this->BurgerEditorService->getImageFileBaseDir() . $baseFile . '__small.' . $baseExt)) {
-                unlink($this->BurgerEditorService->getImageFileBaseDir() . $baseFile . '__small.' . $baseExt);
-            }
-        }
+        $res = $this->BurgerEditorService->deleteImage((string)$this->request->getData('file'));
         return $this->getResponse()->withStringBody((string)intval($res));
     }
 
@@ -463,46 +343,16 @@ class BurgerEditorController extends BcAdminAppController
     protected function getFormatedImageList($searchWord = null, $targetPage = null, $selectedFilePath = null, $pageNum = 10)
     {
         $fileList = [];
-        $imageFileList = $this->BurgerEditorService->getImageList();
         $selectedFileId = null;
-        foreach($imageFileList as $filePath) {
-            $fileId = preg_match("/^(\d+)__/", BurgerEditorUtil::mb_basename($filePath), $maches);
-            $fileId = (isset($maches[1]))? $maches[1] : '';
-            $filename = preg_replace("/^\d+__/", "", BurgerEditorUtil::mb_basename($filePath));
-            $basename = BurgerEditorUtil::getFileNameNoExtension($filename);
-            $ext = BurgerEditorUtil::getExtension($filePath);
-            $orgImage = 0;
-            $smallImage = 0;
-            if ($filename != BurgerEditorUtil::mb_basename($filePath)) {
-                $filename = BurgerEditorUtil::b64d($basename) . "." . $ext;
-
-                if (file_exists($this->BurgerEditorService->getImageFileBaseDir() . $fileId . '__' . $basename . '__org.' . $ext)) {
-                    $orgImage = h($this->BurgerEditorService->getImageFileBaseURL() . $fileId . '__' . $basename . '__org.' . $ext);
-                }
-                if (file_exists($this->BurgerEditorService->getImageFileBaseDir() . $fileId . '__' . $basename . '__small.' . $ext)) {
-                    $smallImage = h($this->BurgerEditorService->getImageFileBaseURL() . $fileId . '__' . $basename . '__small.' . $ext);
-                }
+        foreach($this->BurgerEditorService->searchImages($searchWord) as $image) {
+            // 選択済みファイルIDを保持
+            if ($selectedFilePath && $image['file'] === BurgerEditorUtil::mb_basename($selectedFilePath)) $selectedFileId = $image['fileId'];
+            unset($image['file']);
+            foreach(['url', 'name', 'original', 'thumb'] as $key) {
+                if ($image[$key]) $image[$key] = h($image[$key]);
             }
-            if (file_exists($filePath)) {
-                if ($searchWord === null || (strpos($fileId, $searchWord) !== false || strpos($filename, $searchWord) !== false)) {
-                    $fileList[] = [
-                        'url' => h($this->BurgerEditorService->getImageFileBaseURL() . BurgerEditorUtil::mb_basename($filePath)),
-                        'fileId' => $fileId,
-                        'name' => h(mb_convert_encoding($filename, 'UTF-8', 'UTF-8')),  // 文字化けファイルがアップロードされた場合JSONが変換できないためUTF-8として読み込める文字に変換
-                        'filetime' => date('Y/m/d H:i', filemtime($filePath)),
-                        'size' => filesize($filePath),
-                        'original' => $orgImage,
-                        'thumb' => $smallImage,
-                    ];
-
-                    // 選択済みファイルIDを保持
-                    if($selectedFilePath && BurgerEditorUtil::mb_basename($filePath) === BurgerEditorUtil::mb_basename($selectedFilePath)) $selectedFileId = $fileId;
-                }
-            }
+            $fileList[] = $image;
         }
-
-        // No(fileId)の降順に並べ替える
-        $fileList = Hash::sort($fileList, '{n}.fileId', 'DESC');
 
         $webroot = $this->getRequest()->getAttribute('webroot');
 

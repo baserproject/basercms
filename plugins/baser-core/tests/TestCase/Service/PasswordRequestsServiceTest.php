@@ -11,6 +11,7 @@
 
 namespace BaserCore\Test\TestCase\Service;
 
+use BaserCore\Error\BcException;
 use BaserCore\Service\PasswordRequestsService;
 use BaserCore\Service\PasswordRequestsServiceInterface;
 use BaserCore\Test\Factory\PasswordRequestFactory;
@@ -62,6 +63,7 @@ class PasswordRequestsServiceTest extends BcTestCase
      */
     public function testGetEnableRequestData()
     {
+        UserFactory::make(['id' => 1])->persist();
         PasswordRequestFactory::make(['id' => 3, 'user_id' => 1, 'request_key' => 'testkey1'])->persist();
         $passwordRequest = $this->service->getEnableRequestData('testkey1');
         $this->assertEquals(3, $passwordRequest->id);
@@ -187,4 +189,53 @@ class PasswordRequestsServiceTest extends BcTestCase
         PasswordRequestFactory::make(['id' => 1])->persist();
         $this->assertEquals(1, $this->service->get(1)->id);
     }
+
+    /**
+     * test update - 利用状態が無効のユーザーは受け付けないこと
+     */
+    public function testUpdate_disabledUser()
+    {
+        UserFactory::make(['id' => 2, 'email' => 'disabled@example.com'])->suspended()->persist();
+        try {
+            $this->service->update($this->service->getNew(), ['email' => 'disabled@example.com']);
+            $this->fail('例外が発生していません。');
+        } catch (RecordNotFoundException) {
+        }
+        $this->assertEquals(0, $this->service->PasswordRequests->find()->count());
+    }
+
+    /**
+     * test getEnableRequestData - 発行後にユーザーが無効になった・削除された場合は取得できないこと
+     */
+    public function testGetEnableRequestData_unavailableUser()
+    {
+        UserFactory::make(['id' => 2])->suspended()->persist();
+        PasswordRequestFactory::make(['id' => 3, 'user_id' => 2, 'request_key' => 'disabled'])->persist();
+        PasswordRequestFactory::make(['id' => 4, 'user_id' => 999, 'request_key' => 'deleted'])->persist();
+        $this->assertNull($this->service->getEnableRequestData('disabled'));
+        $this->assertNull($this->service->getEnableRequestData('deleted'));
+        $this->assertNull($this->service->getEnableRequestData('notexists'));
+    }
+
+    /**
+     * test updatePassword - 利用状態が無効のユーザーのパスワードは変更しないこと
+     */
+    public function testUpdatePassword_disabledUser()
+    {
+        UserFactory::make(['id' => 2])->suspended()->persist();
+        PasswordRequestFactory::make(['id' => 3, 'user_id' => 2, 'request_key' => 'disabled'])->persist();
+        $usersTable = $this->getTableLocator()->get('BaserCore.Users');
+        $before = $usersTable->get(2)->password;
+        try {
+            $this->service->updatePassword($this->service->get(3), [
+                'password_1' => 'Testtest1234',
+                'password_2' => 'Testtest1234'
+            ]);
+            $this->fail('例外が発生していません。');
+        } catch (BcException) {
+        }
+        $this->assertEquals($before, $usersTable->get(2)->password);
+        $this->assertEquals(0, $this->service->get(3)->used);
+    }
+
 }

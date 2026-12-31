@@ -27,6 +27,11 @@ class PagesFrontService extends PagesService implements PagesFrontServiceInterfa
 {
 
     /**
+     * Trait
+     */
+    use PreviewPermissionTrait;
+
+    /**
      * 固定ページ用のデータを取得する
      * @param EntityInterface $page
      * @param ServerRequest $request
@@ -57,12 +62,19 @@ class PagesFrontService extends PagesService implements PagesFrontServiceInterfa
         $vars = $this->getViewVarsForView($page, $controller->getRequest());
         $request = $controller->getRequest();
         $pageArray = $request->getData();
+        // 送信された内容で書き換える前の、保存されている公開状態で確認する
+        $editScreen = '/baser-core/pages/edit/' . $page->id;
+        $this->requireEditScreenIfUnpublished($page->content, $editScreen);
         if($pageArray) {
             if ($request->getQuery('preview') === 'draft') {
                 $pageArray['contents'] = $pageArray['draft'];
             }
             $page = $this->Pages->patchEntity($page, $pageArray);
             $page->content = $this->Contents->saveTmpFiles($request->getData('content'), mt_rand(0, 99999999));
+        } elseif ($request->getQuery('preview') === 'draft') {
+            // リンクから開いた場合は、保存されている草稿を表示する
+            $this->requireEditScreen($editScreen);
+            $page->contents = $page->draft;
         }
         unset($vars['editLink']);
         $controller->set($vars);

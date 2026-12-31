@@ -85,11 +85,11 @@ class ContentFoldersTable extends AppTable
         $validator
             ->scalar('folder_template')
             ->allowEmptyString('folder_template')
-            ->regex('folder_template', '/^(?!.*\.\.)[^\\\x00]+$/u', __d('baser_core', 'フォルダテンプレート名に「..」やバックスラッシュは使用できません。'));
+            ->regex('folder_template', '/^(?!.*\.\.)[^\\\\\x00]+$/u', __d('baser_core', 'フォルダテンプレート名に「..」やバックスラッシュは使用できません。'));
         $validator
             ->scalar('page_template')
             ->allowEmptyString('page_template')
-            ->regex('page_template', '/^(?!.*\.\.)[^\\\x00]+$/u', __d('baser_core', 'ページテンプレート名に「..」やバックスラッシュは使用できません。'));
+            ->regex('page_template', '/^(?!.*\.\.)[^\\\\\x00]+$/u', __d('baser_core', 'ページテンプレート名に「..」やバックスラッシュは使用できません。'));
         return $validator;
     }
 

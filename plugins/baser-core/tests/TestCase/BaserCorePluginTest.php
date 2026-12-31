@@ -32,6 +32,7 @@ use Cake\Http\Middleware\CsrfProtectionMiddleware;
 use Cake\Http\MiddlewareQueue;
 use Cake\Routing\Middleware\RoutingMiddleware;
 use Cake\Routing\Router;
+use Cake\Utility\Security;
 use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
 use BaserCore\Command\ComposerCommand;
 use BaserCore\Command\CreateReleaseCommand;
@@ -218,6 +219,22 @@ return [];
             $this->assertNotEmpty($service->identifiers()->get($identifiers));
         }
     }
+    /**
+     * test setupJwtAuth
+     *
+     * JWT の検証は、Jwt.algorithm の方式で行う（HS256 のときはソルトを鍵にする）
+     */
+    public function test_setupJwtAuth_algorithm(): void
+    {
+        foreach (['RS256', 'HS256'] as $algorithm) {
+            Configure::write('Jwt.algorithm', $algorithm);
+            $service = $this->Plugin->getAuthenticationService($this->getRequest()->withParam('prefix', 'Api/Admin'));
+            $this->assertSame($algorithm, $service->authenticators()->get('Jwt')->getConfig('algorithm'));
+        }
+        $this->assertSame(Security::getSalt(), $service->authenticators()->get('Jwt')->getConfig('secretKey'));
+        Configure::write('Jwt.algorithm', 'RS256');
+    }
+
     public static function getAuthenticationServiceDataProvider()
     {
         return [
@@ -366,5 +383,36 @@ return [];
             '/bc-mcp/oauth2/verify',
             '/bc-mcp/oauth2/client-info'
         ], $rs);
+    }
+
+    /**
+     * test middleware
+     * サブフォルダに設置した場合も、CSRF をスキップするURLの設定が有効なこと
+     * @dataProvider csrfSkipDataProvider
+     */
+    public function testMiddlewareCsrfSkip(string $base, string $path, bool $expected)
+    {
+        $middlewareQueue = new MiddlewareQueue();
+        $middlewareQueue->add(RoutingMiddleware::class);
+        $csrf = new CsrfProtectionMiddleware();
+        $middlewareQueue->add($csrf);
+        $this->Plugin->middleware($middlewareQueue);
+        $callback = $this->getPrivateProperty($csrf, 'skipCheckCallback');
+
+        $request = $this->getRequest($path)->withAttribute('base', $base);
+        Router::setRequest($request);
+        $this->assertSame($expected, $callback($request));
+    }
+
+    public static function csrfSkipDataProvider()
+    {
+        return [
+            ['', '/bc-mcp', true],
+            ['', '/bc-mcp/oauth2/register/1', true],
+            ['', '/bc-mcp/oauth2/authorize', false],
+            ['/sub', '/bc-mcp', true],
+            ['/sub', '/bc-mcp/oauth2/register/1', true],
+            ['/sub', '/bc-mcp/oauth2/authorize', false],
+        ];
     }
 }

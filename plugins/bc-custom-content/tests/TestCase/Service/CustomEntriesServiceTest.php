@@ -30,6 +30,7 @@ use BcCustomContent\Model\Table\CustomTablesTable;
 use BcCustomContent\Model\Table\CustomEntriesTable;
 use BcCustomContent\Test\Factory\CustomLinkFactory;
 use BcCustomContent\Test\Factory\CustomFieldFactory;
+use BcCustomContent\Test\Factory\CustomEntryFactory;
 use Cake\Datasource\Exception\RecordNotFoundException;
 use BcCustomContent\Test\Scenario\CustomFieldsScenario;
 use BcCustomContent\Test\Scenario\CustomEntriesScenario;
@@ -37,6 +38,7 @@ use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
 use BcCustomContent\Service\CustomTablesServiceInterface;
 use BcCustomContent\Test\Scenario\CustomContentsScenario;
 use BcCustomContent\Service\CustomEntriesServiceInterface;
+use BcCcFile\Utility\BcCcFileUtil;
 
 /**
  * CustomEntriesServiceTest
@@ -443,6 +445,35 @@ class CustomEntriesServiceTest extends BcTestCase
     }
 
     /**
+     * test createIndexConditions 公開年で絞り込めること
+     *
+     * 年の取り出し方はデータベースによって違うため、SQLの文字列ではなく取得した結果で確認する
+     */
+    public function test_createIndexConditions_publishedYear()
+    {
+        $this->getService(CustomTablesServiceInterface::class)->create([
+            'id' => 1,
+            'name' => 'recruit_categories',
+            'title' => '求人情報',
+            'type' => '1',
+            'display_field' => 'title',
+            'has_child' => 0
+        ]);
+        $this->CustomEntriesService->setup(1);
+        $this->loadFixtureScenario(CustomEntriesScenario::class);
+
+        // URLから渡される年は文字列になる
+        foreach([['2023', [1]], ['2025', [2, 3]], ['2024', []], ['abc', []], [2023, [1]]] as [$year, $expected]) {
+            $query = $this->CustomEntriesService->CustomEntries->find()->orderBy(['CustomEntries.id']);
+            $result = $this->CustomEntriesService->createIndexConditions($query, ['publishedYear' => $year]);
+            $this->assertEquals($expected, $result->all()->extract('id')->toList(), $year . '年');
+        }
+
+        // 不要なテーブルを削除
+        $this->getService(BcDatabaseServiceInterface::class)->dropTable('custom_entry_1_recruit_categories');
+    }
+
+    /**
      * test createIndexConditions マルチチェックボックス系フィールドでOR検索設定が効くこと
      *
      * @return void
@@ -643,6 +674,20 @@ class CustomEntriesServiceTest extends BcTestCase
         $result = $this->CustomEntriesService->get('プログラマー 2');
         $this->assertEquals(2, $result->id);
 
+        //スラッグ未入力(name=null)のエントリーをID指定＋公開状態で取得できる（Issue #4643）
+        CustomEntryFactory::make([
+            'id' => 4,
+            'custom_table_id' => 1,
+            'name' => null,
+            'title' => 'スラッグなしエントリー',
+            'status' => 1,
+        ])->persist();
+        $result = $this->CustomEntriesService->get(4, ['status' => 'publish']);
+        $this->assertEquals(4, $result->id);
+        //スラッグ空文字(name='')のエントリーもID指定＋公開状態で取得できる（デグレ防止）
+        $result = $this->CustomEntriesService->get(1, ['status' => 'publish']);
+        $this->assertEquals(1, $result->id);
+
         //異常系実行
         $this->expectException(RecordNotFoundException::class);
         $this->CustomEntriesService->get(99);
@@ -795,6 +840,60 @@ class CustomEntriesServiceTest extends BcTestCase
     }
 
     /**
+     * test update（ファイルフィールドの削除）
+     */
+    public function test_updateDeleteFile()
+    {
+        //準備
+        $customTable = $this->getService(CustomTablesServiceInterface::class);
+        //カスタムテーブルとカスタムエントリテーブルを生成
+        $customTable->create([
+            'id' => 1,
+            'name' => 'recruit_categories',
+            'title' => '求人情報',
+            'type' => '1',
+            'display_field' => 'title',
+            'has_child' => 0
+        ]);
+        $this->CustomEntriesService->setup(1);
+        //フィクチャーからデーターを生成
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $this->loadFixtureScenario(CustomContentsScenario::class);
+        $this->loadFixtureScenario(CustomEntriesScenario::class);
+        $this->loadFixtureScenario(CustomFieldsScenario::class);
+        //ファイルフィールドを追加し、エントリーにファイルを設定
+        CustomFieldFactory::make(['id' => 99, 'name' => 'attachment', 'type' => 'BcCcFile', 'status' => true])->persist();
+        CustomLinkFactory::make(['id' => 99, 'name' => 'attachment', 'custom_table_id' => 1, 'custom_field_id' => 99])->persist();
+        $this->CustomEntriesService->addField(1, 'attachment', 'text');
+        //BcCcFileUtil::setupUploader 内で取得されるテーブルと同一インスタンスとなるよう、改めて取得してサービスに設定する
+        $CustomEntries = TableRegistry::getTableLocator()->get('BcCustomContent.CustomEntries');
+        $this->CustomEntriesService->CustomEntries = $CustomEntries;
+        BcCcFileUtil::setupUploader(1);
+        $this->CustomEntriesService->setup(1);
+        $this->assertTrue($CustomEntries->hasBehavior('BcUpload'));
+        $CustomEntries->updateAll(['attachment' => 'test_attachment.png'], ['id' => 1]);
+        $filePath = $CustomEntries->getSaveDir() . 'test_attachment.png';
+        touch($filePath);
+
+        try {
+            //削除を指定して更新すると、ファイルフィールドの値とファイルが削除されること
+            //（title と creator_id は必須のため、管理画面のフォームと同様に送信する）
+            $customEntry = $this->CustomEntriesService->get(1);
+            $result = $this->CustomEntriesService->update($customEntry, [
+                'title' => $customEntry->title,
+                'creator_id' => 1,
+                'attachment_delete' => 1
+            ]);
+            $this->assertEmpty($result->attachment);
+            $this->assertEmpty($this->CustomEntriesService->get(1)->attachment);
+            $this->assertFileDoesNotExist($filePath);
+        } finally {
+            @unlink($filePath);
+            $this->BcDatabaseService->removeColumn('custom_entry_1_recruit_categories', 'attachment');
+        }
+    }
+
+    /**
      * test delete
      */
     public function test_delete()
@@ -896,8 +995,19 @@ class CustomEntriesServiceTest extends BcTestCase
         //旧カラム名を戻す
         $this->BcDatabaseService->renameColumn('custom_entry_1_recruit_categories', 'name_test', 'name');
         //異常系実行
-        $this->expectExceptionMessage("The specified column doesn't exist: test");
-        $result = $this->CustomEntriesService->renameField(1, 'test', 'test1');
+        try {
+            $this->CustomEntriesService->renameField(1, 'test', 'test1');
+            $this->fail('存在しないフィールドの名前を変更しても、例外が発生しませんでした。');
+        } catch (\InvalidArgumentException $e) {
+            // 文言は DB ごとに異なる（MySQL・SQLite：doesn't、PostgreSQL：does not）
+            $this->assertMatchesRegularExpression("/The specified column (doesn't|does not) exist: test$/", $e->getMessage());
+        } finally {
+            // SQLite では、失敗すると作業用のテーブルが残り、以降のテストの列の変更が失敗する
+            $this->BcDatabaseService->dropTable('custom_entry_1_recruit_categories');
+            if ($this->BcDatabaseService->tableExists('tmp_custom_entry_1_recruit_categories')) {
+                $this->BcDatabaseService->dropTable('tmp_custom_entry_1_recruit_categories');
+            }
+        }
     }
 
     /**
@@ -936,8 +1046,19 @@ class CustomEntriesServiceTest extends BcTestCase
             $this->assertTrue($this->BcDatabaseService->columnExists($tableName, $column));
         }
         //異常系実行
-        $this->expectExceptionMessage("The specified column doesn't exist: test");
-        $result = $this->CustomEntriesService->renameField(1, 'test', 'test1');
+        try {
+            $this->CustomEntriesService->renameField(1, 'test', 'test1');
+            $this->fail('存在しないフィールドの名前を変更しても、例外が発生しませんでした。');
+        } catch (\InvalidArgumentException $e) {
+            // 文言は DB ごとに異なる（MySQL・SQLite：doesn't、PostgreSQL：does not）
+            $this->assertMatchesRegularExpression("/The specified column (doesn't|does not) exist: test$/", $e->getMessage());
+        } finally {
+            // SQLite では、失敗すると作業用のテーブルが残り、以降のテストの列の変更が失敗する
+            $this->BcDatabaseService->dropTable('custom_entry_1_recruit_categories');
+            if ($this->BcDatabaseService->tableExists('tmp_custom_entry_1_recruit_categories')) {
+                $this->BcDatabaseService->dropTable('tmp_custom_entry_1_recruit_categories');
+            }
+        }
 
     }
 

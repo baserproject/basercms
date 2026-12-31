@@ -14,6 +14,7 @@ namespace BcMail\Test\TestCase\Controller\Api\Admin;
 use BaserCore\Service\DblogsServiceInterface;
 use BaserCore\Test\Factory\ContentFactory;
 use BaserCore\Test\Scenario\InitAppScenario;
+use BaserCore\Service\BcDatabaseServiceInterface;
 use BaserCore\TestSuite\BcTestCase;
 use BcMail\Controller\Api\MailMessagesController;
 use BcMail\Service\MailMessagesServiceInterface;
@@ -134,6 +135,8 @@ class MailMessagesControllerTest extends BcTestCase
         $mailContentId = 1;
         $mailMessageTable->setup($mailContentId);
         $mailMessageTable->save(new Entity(['id' => 2]));
+        // PostgreSQL では id を指定したデータの登録でシーケンスが進まないため、合わせておく
+        $this->getService(BcDatabaseServiceInterface::class)->updateSequence();
 
         // テストデータを作成する
         ContentFactory::make([

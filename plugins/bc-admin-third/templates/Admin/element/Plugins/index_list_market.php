@@ -38,7 +38,7 @@
   <?php else: ?>
     <tr>
       <td colspan="6">
-        <p class="no-data"><?php echo __d('baser_core', 'baserマーケットのテーマを読み込めませんでした。') ?></p>
+        <p class="no-data"><?php echo __d('baser_core', 'baserマーケットのプラグインを読み込めませんでした。') ?></p>
       </td>
     </tr>
   <?php endif; ?>

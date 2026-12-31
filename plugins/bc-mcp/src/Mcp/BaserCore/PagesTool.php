@@ -11,12 +11,10 @@ declare(strict_types=1);
 
 namespace BcMcp\Mcp\BaserCore;
 
-use BaserCore\Service\ContentsService;
-use BaserCore\Service\ContentsServiceInterface;
 use BaserCore\Service\PagesService;
 use BaserCore\Service\PagesServiceInterface;
 use BcMcp\Mcp\BaseMcpTool;
-use Cake\ORM\TableRegistry;
+use BcMcp\Mcp\UploadedImageTrait;
 
 /**
  * 固定ページツールクラス
@@ -27,9 +25,14 @@ use Cake\ORM\TableRegistry;
  * 紛らわしい点に注意する。
  * - pages.contents … ページ本文（HTML）
  * - pages.content（Contents アソシエーション）… タイトル・URL・公開状態・親フォルダ
+ *
+ * 公開期間は contents.self_publish_begin / self_publish_end に保存する。
+ * publish_begin / publish_end は、保存時に親フォルダの公開期間も踏まえて計算し直される。
  */
 class PagesTool extends BaseMcpTool
 {
+
+    use UploadedImageTrait;
 
     /**
      * 固定ページ関連のツールをサーバーに登録する
@@ -86,11 +89,10 @@ class PagesTool extends BaseMcpTool
                         'parentId' => ['type' => 'number', 'description' => '親フォルダのコンテンツID（省略時はサイトルート）'],
                         'siteId' => ['type' => 'number', 'description' => 'どのサイトに作成するかを指定するサイトID（省略時はメインサイト）'],
                         'status' => ['type' => 'number', 'description' => '公開ステータス（0: 非公開, 1: 公開）（省略時は0）'],
-                        'description' => ['type' => 'string', 'description' => 'ページの説明'],
                         'publishBegin' => ['type' => 'string', 'format' => 'date-time', 'description' => '公開開始日時（省略時はなし）'],
                         'publishEnd' => ['type' => 'string', 'format' => 'date-time', 'description' => '公開終了日時（省略時はなし）'],
                         'pageTemplate' => ['type' => 'string', 'description' => 'ページテンプレート名（省略時はデフォルト）'],
-                        'eyeCatch' => ['type' => 'string', 'description' => 'アイキャッチ画像。外部画像URLを直接指定'],
+                        'eyeCatch' => ['type' => 'string', 'description' => 'アイキャッチ画像。公開されている画像のURL、または addImageUploadLink が返した image の値（upload:…）'],
                     ],
                     'required' => ['title']
                 ]
@@ -110,18 +112,17 @@ class PagesTool extends BaseMcpTool
                         'name' => ['type' => 'string', 'description' => 'URLのスラッグ。URLにおけるページを特定する識別子'],
                         'parentId' => ['type' => 'number', 'description' => '親フォルダのコンテンツID'],
                         'status' => ['type' => 'number', 'description' => '公開ステータス（0: 非公開, 1: 公開）'],
-                        'description' => ['type' => 'string', 'description' => 'ページの説明'],
                         'publishBegin' => ['type' => 'string', 'format' => 'date-time', 'description' => '公開開始日時'],
                         'publishEnd' => ['type' => 'string', 'format' => 'date-time', 'description' => '公開終了日時'],
                         'pageTemplate' => ['type' => 'string', 'description' => 'ページテンプレート名'],
-                        'eyeCatch' => ['type' => 'string', 'description' => 'アイキャッチ画像。外部画像URLを直接指定'],
+                        'eyeCatch' => ['type' => 'string', 'description' => 'アイキャッチ画像。公開されている画像のURL、または addImageUploadLink が返した image の値（upload:…）。空文字を指定すると外します'],
                     ],
                     'required' => ['id']
                 ]
             )
             ->tool(
                 name: 'deletePage',
-                description: '指定されたIDの固定ページを削除します。ゴミ箱には残らず完全に削除されます',
+                description: '指定されたIDの固定ページをゴミ箱へ移します。restoreContent で元に戻せます',
                 callback: [$this, 'deletePage'],
                 outputSchema: self::OUTPUT_SCHEMA,
                 annotations: self::ANNOTATION_DELETE,
@@ -246,7 +247,6 @@ class PagesTool extends BaseMcpTool
      * @param int|null $parentId 親フォルダのコンテンツID
      * @param int|null $siteId サイトID
      * @param int|null $status 公開ステータス
-     * @param string|null $description 説明
      * @param string|null $publishBegin 公開開始日時
      * @param string|null $publishEnd 公開終了日時
      * @param string|null $pageTemplate ページテンプレート
@@ -261,7 +261,6 @@ class PagesTool extends BaseMcpTool
         ?int $parentId = null,
         ?int $siteId = null,
         ?int $status = 0,
-        ?string $description = null,
         ?string $publishBegin = null,
         ?string $publishEnd = null,
         ?string $pageTemplate = null,
@@ -273,7 +272,7 @@ class PagesTool extends BaseMcpTool
         $loginUserId = $this->resolveLoginUserId($loginUserId);
         return $this->executeWithErrorHandling(function() use (
             $title, $content, $name, $parentId, $siteId, $status,
-            $description, $publishBegin, $publishEnd, $pageTemplate, $eyeCatch, $loginUserId
+            $publishBegin, $publishEnd, $pageTemplate, $eyeCatch, $loginUserId
         ) {
             if (empty($title)) {
                 return $this->createErrorResponse('タイトルは必須です');
@@ -312,10 +311,8 @@ class PagesTool extends BaseMcpTool
                 'author_id' => $loginUserId,
             ];
             if ($name !== null) $contentData['name'] = $name;
-            if ($description !== null) $contentData['description'] = $description;
-            if ($publishBegin !== null) $contentData['publish_begin'] = $publishBegin;
-            if ($publishEnd !== null) $contentData['publish_end'] = $publishEnd;
-            if ($eyeCatch !== null) $contentData['eyecatch'] = $eyeCatch;
+            if ($publishBegin !== null) $contentData['self_publish_begin'] = $publishBegin;
+            if ($publishEnd !== null) $contentData['self_publish_end'] = $publishEnd;
 
             $postData = [
                 // ページ本文は pages.contents に保存する
@@ -324,7 +321,14 @@ class PagesTool extends BaseMcpTool
             ];
             if ($pageTemplate !== null) $postData['page_template'] = $pageTemplate;
 
-            $page = $pagesService->create($postData);
+            if ($eyeCatch !== null && $eyeCatch !== '') {
+                $page = $this->saveUploadedImage($eyeCatch, $loginUserId, function($file) use ($pagesService, $postData) {
+                    $postData['content']['eyecatch'] = $file;
+                    return $pagesService->create($postData);
+                }, 'アイキャッチ画像');
+            } else {
+                $page = $pagesService->create($postData);
+            }
 
             return $this->createSuccessResponse(
                 $page->toArray(),
@@ -346,7 +350,6 @@ class PagesTool extends BaseMcpTool
      * @param string|null $name URLのスラッグ
      * @param int|null $parentId 親フォルダのコンテンツID
      * @param int|null $status 公開ステータス
-     * @param string|null $description 説明
      * @param string|null $publishBegin 公開開始日時
      * @param string|null $publishEnd 公開終了日時
      * @param string|null $pageTemplate ページテンプレート
@@ -361,7 +364,6 @@ class PagesTool extends BaseMcpTool
         ?string $name = null,
         ?int $parentId = null,
         ?int $status = null,
-        ?string $description = null,
         ?string $publishBegin = null,
         ?string $publishEnd = null,
         ?string $pageTemplate = null,
@@ -373,7 +375,7 @@ class PagesTool extends BaseMcpTool
         $loginUserId = $this->resolveLoginUserId($loginUserId);
         return $this->executeWithErrorHandling(function() use (
             $id, $title, $content, $name, $parentId, $status,
-            $description, $publishBegin, $publishEnd, $pageTemplate, $eyeCatch, $loginUserId
+            $publishBegin, $publishEnd, $pageTemplate, $eyeCatch, $loginUserId
         ) {
             /** @var PagesService $pagesService */
             $pagesService = $this->getService(PagesServiceInterface::class);
@@ -384,18 +386,31 @@ class PagesTool extends BaseMcpTool
             if ($name !== null) $contentData['name'] = $name;
             if ($parentId !== null) $contentData['parent_id'] = $parentId;
             if ($status !== null) $contentData['self_status'] = (bool)$status;
-            if ($description !== null) $contentData['description'] = $description;
-            if ($publishBegin !== null) $contentData['publish_begin'] = $publishBegin;
-            if ($publishEnd !== null) $contentData['publish_end'] = $publishEnd;
-            if ($eyeCatch !== null) $contentData['eyecatch'] = $eyeCatch;
+            // 終了日時の前後関係の確認には、開始日時も必要になる。
+            // 片方だけ指定された場合は、もう片方を現在の値で補う
+            if ($publishBegin !== null || $publishEnd !== null) {
+                $contentData['self_publish_begin'] = $publishBegin
+                    ?? $target->content->self_publish_begin?->format('Y-m-d H:i:s');
+                $contentData['self_publish_end'] = $publishEnd
+                    ?? $target->content->self_publish_end?->format('Y-m-d H:i:s');
+            }
+            // アイキャッチ画像は、空文字の場合は管理画面の「削除する」と同じ扱いでファイルごと外し、省略した場合は変更しない
+            if ($eyeCatch === '') $contentData['eyecatch_delete'] = 1;
 
             $postData = ['id' => $id];
             // ページ本文は pages.contents に保存する
             if ($content !== null) $postData['contents'] = $content;
             if ($pageTemplate !== null) $postData['page_template'] = $pageTemplate;
-            if (count($contentData) > 1) $postData['content'] = $contentData;
 
-            $page = $pagesService->update($target, $postData);
+            if ($eyeCatch !== null && $eyeCatch !== '') {
+                $page = $this->saveUploadedImage($eyeCatch, $loginUserId, function($file) use ($pagesService, $target, $postData, $contentData) {
+                    $postData['content'] = $contentData + ['eyecatch' => $file];
+                    return $pagesService->update($target, $postData);
+                }, 'アイキャッチ画像');
+            } else {
+                if (count($contentData) > 1) $postData['content'] = $contentData;
+                $page = $pagesService->update($target, $postData);
+            }
 
             return $this->createSuccessResponse(
                 $page->toArray(),
@@ -409,9 +424,7 @@ class PagesTool extends BaseMcpTool
     /**
      * 固定ページを削除する
      *
-     * PagesService::delete() は完全削除であり、pages のレコードと
-     * 紐づく contents のレコードがいずれも削除される。ゴミ箱にも残らないため
-     * 復元できない点に注意する。
+     * 管理画面と同じく、ゴミ箱へ移す。
      *
      * @param int $id 固定ページID
      * @param int|null $loginUserId ログインユーザーID
@@ -427,7 +440,7 @@ class PagesTool extends BaseMcpTool
             $page = $pagesService->get($id);
             $title = $page->content->title;
 
-            if (!$pagesService->delete($id)) {
+            if (!$this->moveContentToTrash($page->content->id)) {
                 return $this->createErrorResponse('固定ページの削除に失敗しました');
             }
 
@@ -438,38 +451,6 @@ class PagesTool extends BaseMcpTool
                 $loginUserId
             );
         });
-    }
-
-    /**
-     * メインサイトのIDを取得する
-     *
-     * 固定ページは Content が必須で、Content にはサイトの指定が必須である。
-     * サイトIDが省略された場合の既定値として、ID を決め打ちせずメインサイトを
-     * DB から解決する。
-     *
-     * @return int|null
-     */
-    public function getMainSiteId(): ?int
-    {
-        // getRootMain() は SitesTable が提供する（SitesService には無い）
-        $mainSite = TableRegistry::getTableLocator()->get('BaserCore.Sites')->getRootMain();
-        return $mainSite? $mainSite->id : null;
-    }
-
-    /**
-     * サイトルートのコンテンツIDを取得する
-     *
-     * 親フォルダが指定されなかった場合の配置先として使う。
-     *
-     * @param int $siteId サイトID
-     * @return int|null
-     */
-    public function getSiteRootContentId(int $siteId): ?int
-    {
-        /** @var ContentsService $contentsService */
-        $contentsService = $this->getService(ContentsServiceInterface::class);
-        $siteRoot = $contentsService->getSiteRoot($siteId);
-        return $siteRoot? $siteRoot->id : null;
     }
 
 }

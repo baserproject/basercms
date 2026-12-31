@@ -91,6 +91,23 @@ class ContentLinksControllerTest extends BcTestCase
         $result = json_decode((string)$this->_response->getBody());
         $this->assertEquals('入力エラーです。内容を修正してください。', $result->message);
         $this->assertEquals('関連するコンテンツがありません', $result->errors->content->_required);
+
+        // コンテンツのプラグインに登録されていない値を送っても、その値では保存されない
+        // （入力チェックで不正な値として外れ、コンテンツリンクのプラグインが入る）
+        $data = [
+            'url' => '/test-add2',
+            'content' => [
+                'plugin' => "BcContentLink<script>",
+                'type' => 'ContentLink',
+                'site_id' => 1,
+                'title' => 'test add link2',
+                'parent_id' => '1'
+            ]
+        ];
+        $this->post('/baser/api/admin/bc-content-link/content_links/add.json?token=' . $this->accessToken, $data);
+        $this->assertResponseOk();
+        $result = json_decode((string)$this->_response->getBody());
+        $this->assertEquals('BcContentLink', $result->content->plugin);
     }
 
     /**

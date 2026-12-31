@@ -438,6 +438,13 @@ class CustomContentHelperTest extends BcTestCase
         //戻り値を確認
         $this->assertFalse($rs);
 
+        //続けて別のテーブルを指定した場合、
+        $this->assertFalse($this->CustomContentHelper->getLink(2, 'recruit_category'));
+        CustomLinkFactory::make(['id' => 3, 'custom_table_id' => 2, 'custom_field_id' => 1, 'name' => 'recruit_category', 'title' => '別テーブルの分類'])->persist();
+        $this->CustomContentHelper->clearCacheLinks();
+        $this->assertEquals('求人分類', $this->CustomContentHelper->getLink(1, 'recruit_category')->title);
+        $this->assertEquals('別テーブルの分類', $this->CustomContentHelper->getLink(2, 'recruit_category')->title);
+
         //不要なテーブルを削除
         $dataBaseService->dropTable('custom_entry_1_contact');
     }
@@ -547,8 +554,8 @@ class CustomContentHelperTest extends BcTestCase
             'custom_table_id' => 1,
             'custom_field_id' => 2,
             'parent_id' => 2,
-            'lft' => 2,
-            'rght' => 3,
+            'lft' => 4,
+            'rght' => 5,
         ])->persist();
 
         //$isThreaded = false 場合、
@@ -596,8 +603,8 @@ class CustomContentHelperTest extends BcTestCase
             'custom_table_id' => 1,
             'custom_field_id' => 2,
             'parent_id' => 2,
-            'lft' => 2,
-            'rght' => 3,
+            'lft' => 4,
+            'rght' => 5,
         ])->persist();
 
         //カスタムリンクの子がある場合、
@@ -637,7 +644,7 @@ class CustomContentHelperTest extends BcTestCase
         //getLink()メソッドを使ってcacheLinksをセット
         $this->CustomContentHelper->getLink(1, 'recruit_category');
         //関連リンクのエンティティキャッシュがあるか確認すること
-        $this->assertCount(2, $this->getPrivateProperty($this->CustomContentHelper, 'cacheLinks'));
+        $this->assertCount(2, $this->getPrivateProperty($this->CustomContentHelper, 'cacheLinks')[1]);
 
         //関連リンクのエンティティキャッシュを削除するメソッドをコール
         $this->CustomContentHelper->clearCacheLinks();
@@ -727,11 +734,18 @@ class CustomContentHelperTest extends BcTestCase
             '<a href="/test/archives/category/1">Webエンジニア・Webプログラマー</a>'
         ], $result);
 
+        // コンテンツがフォルダの配下にある場合
+        $contents = $this->getTableLocator()->get('BaserCore.Contents');
+        $contents->updateAll(['url' => '/company/test/'], ['id' => 100]);
+        $result = $this->CustomContentHelper->getFieldItemList(100, 'category');
+        $this->assertEquals(['<a href="/company/test/archives/category/1">Webエンジニア・Webプログラマー</a>'], $result);
+        $contents->updateAll(['url' => '/test/'], ['id' => 100]);
+
         // 存在するフィールド（リンクなし）
         $result = $this->CustomContentHelper->getFieldItemList(100, 'category', ['link' => false]);
         $this->assertEquals([
             'Webエンジニア・Webプログラマー'
-        ], $result);
+        ], array_values($result));
 
         // 存在しないフィールド名を指定した場合
         $result = $this->CustomContentHelper->getFieldItemList(100, 'hoge', ['link' => false]);
@@ -743,6 +757,113 @@ class CustomContentHelperTest extends BcTestCase
 
         // 不要なテーブルを削除
         $dataBaseService->dropTable('custom_entry_1_recruit_categories');
+    }
+
+    /**
+     * test getFieldItemList
+     *
+     * フィールドやテーブルが複数ある場合に、関連データのリストを取得できるか確認する
+     *
+     * @dataProvider getFieldItemListWithRelatedDataProvider
+     * @param int $fieldId 関連データのフィールドID（もう一方のIDは、テキストのフィールドに割り当てる）
+     * @param string $displayField 一覧側のテーブルの表示フィールド
+     * @param string $relatedDisplayField 関連先のテーブルの表示フィールド
+     * @param bool $isShared 同じフィールドを、先に別のテーブルでも利用するかどうか
+     * @param string $expected リンクのテキスト
+     */
+    public function testGetFieldItemListWithRelated(
+        int $fieldId,
+        string $displayField,
+        string $relatedDisplayField,
+        bool $isShared,
+        string $expected
+    ) {
+        // 準備
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $this->loginAdmin($this->getRequest('/baser/admin'));
+        $tablesService = $this->getService(CustomTablesServiceInterface::class);
+        $entriesService = $this->getService(CustomEntriesServiceInterface::class);
+        $tables = [
+            1 => ['name' => 'recruit', 'type' => '1', 'display_field' => $displayField],
+            2 => ['name' => 'occupations', 'type' => '2', 'display_field' => $relatedDisplayField],
+            3 => ['name' => 'event', 'type' => '1', 'display_field' => 'title'],
+        ];
+        foreach($tables as $id => $table) {
+            $tablesService->create($table + ['id' => $id, 'title' => $table['name'], 'has_child' => 0]);
+        }
+
+        $textFieldId = $fieldId === 1? 2 : 1;
+        $meta = json_encode(['BcCcRelated' => ['custom_table_id' => '2', 'filter_name' => '', 'filter_value' => '']]);
+        CustomFieldFactory::make(['id' => $textFieldId, 'name' => 'place', 'type' => 'BcCcText', 'status' => 1, 'meta' => $meta])->persist();
+        CustomFieldFactory::make(['id' => $fieldId, 'name' => 'job', 'type' => 'BcCcRelated', 'status' => 1, 'meta' => $meta])->persist();
+        $createLink = fn($id, $tableId, $customFieldId, $name) => CustomLinkFactory::make([
+            'id' => $id,
+            'custom_table_id' => $tableId,
+            'custom_field_id' => $customFieldId,
+            'name' => $name,
+            'title' => $name,
+            'lft' => $id * 2,
+            'rght' => $id * 2 + 1,
+            'status' => 1,
+            'display_front' => 1,
+            'search_target_front' => 1
+        ])->persist();
+        if ($isShared) $entriesService->addFields(3, [$createLink(1, 3, $fieldId, 'job')]);
+        $entriesService->addFields(1, [$createLink(2, 1, $textFieldId, 'place'), $createLink(3, 1, $fieldId, 'job')]);
+
+        foreach([1 => ['recruit', 100], 3 => ['event', 103]] as $tableId => [$name, $contentId]) {
+            CustomContentFactory::make([
+                'id' => $tableId,
+                'custom_table_id' => $tableId,
+                'template' => 'default',
+                'list_count' => 10,
+                'list_order' => 'id',
+                'list_direction' => 'DESC'
+            ])->persist();
+            ContentFactory::make([
+                'id' => $contentId,
+                'url' => "/$name/",
+                'name' => $name,
+                'plugin' => 'BcCustomContent',
+                'type' => 'CustomContent',
+                'site_id' => 1,
+                'title' => $name,
+                'lft' => $contentId,
+                'rght' => $contentId,
+                'entity_id' => $tableId,
+                'status' => true
+            ])->persist();
+        }
+
+        $entry = ['status' => 1, 'published' => '2020-01-01 00:00:00', 'creator_id' => 1];
+        $entriesService->setup(2);
+        $relatedId = $entriesService->create($entry + ['custom_table_id' => 2, 'title' => '営業', 'name' => 'sales'])->id;
+        $entriesService->create($entry + ['custom_table_id' => 2, 'title' => '事務', 'name' => 'office']);
+        $entriesService->setup(1);
+        $entriesService->create($entry + ['custom_table_id' => 1, 'title' => '営業募集', 'name' => '', 'place' => '福岡', 'job' => (string)$relatedId]);
+
+        // 実行
+        $result = (new CustomContentHelper(new View($this->getRequest('/'))))->getFieldItemList(100, 'job');
+
+        // 不要なテーブルを削除
+        $dataBaseService = $this->getService(BcDatabaseServiceInterface::class);
+        foreach($tables as $id => $table) {
+            $dataBaseService->dropTable("custom_entry_{$id}_{$table['name']}");
+        }
+
+        $this->assertSame(['<a href="/recruit/archives/job/' . $relatedId . '">' . $expected . '</a>'], $result);
+    }
+
+    public static function getFieldItemListWithRelatedDataProvider(): array
+    {
+        return [
+            '関連データが先頭のフィールド' => [1, 'title', 'title', false, '営業'],
+            '関連データが先頭以外のフィールド' => [2, 'title', 'title', false, '営業'],
+            '一覧側の表示フィールドが関連先に存在しない' => [1, 'place', 'title', false, '営業'],
+            '関連先の表示フィールドがタイトル以外' => [1, 'title', 'name', false, 'sales'],
+            '同じフィールドを別のテーブルでも利用' => [1, 'title', 'title', true, '営業'],
+            '先頭以外のフィールドを別のテーブルでも利用' => [2, 'title', 'title', true, '営業'],
+        ];
     }
 
      /**
@@ -782,9 +903,23 @@ class CustomContentHelperTest extends BcTestCase
         // 存在する場合
         $result = $this->CustomContentHelper->getYearList(100);
         $this->assertEquals([
-            '<a href="/recruit_categories/year/2023">2023</a>',
-            '<a href="/recruit_categories/year/2025">2025</a>'
+            '<a href="/test/year/2023">2023</a>',
+            '<a href="/test/year/2025">2025</a>'
         ], $result);
+
+        // 公開日が未設定のエントリーは対象外
+        $entries = $this->getTableLocator()->get('BcCustomContent.CustomEntries');
+        $entries->setup(1);
+        $entries->updateAll(['published' => null], ['id' => 1]);
+        $this->assertEquals(['<a href="/test/year/2025">2025</a>'], $this->CustomContentHelper->getYearList(100));
+
+        // エントリーが存在しない場合
+        $entries->deleteAll([]);
+        $this->assertSame([], $this->CustomContentHelper->getYearList(100));
+
+        // カスタムテーブルが紐付けられていない場合
+        $this->getTableLocator()->get('BcCustomContent.CustomContents')->updateAll(['custom_table_id' => null], ['id' => 1]);
+        $this->assertSame([], $this->CustomContentHelper->getYearList(100));
 
         // 存在しないコンテンツIDを指定した場合
         $result = $this->CustomContentHelper->getYearList(999);

@@ -117,10 +117,11 @@ class CustomEntriesControllerTest extends BcTestCase
         $result = json_decode((string)$this->_response->getBody());
         // CakePHP 5.2 では、存在しないテーブルのスキーマ取得時に PDO の生エラーではなく
         // 「Could not describe columns on `テーブル名`」という例外メッセージになる。
-        $this->assertEquals(
+        // SQLite と PostgreSQL では「Cannot describe テーブル名. It has 0 columns.」になる。
+        $this->assertContains($result->message, [
             "データベース処理中にエラーが発生しました。Could not describe columns on `custom_entry_1_recruit_categories`",
-            $result->message
-        );
+            'データベース処理中にエラーが発生しました。Cannot describe custom_entry_1_recruit_categories. It has 0 columns.'
+        ]);
     }
 
     /**
