@@ -11,17 +11,21 @@ declare(strict_types=1);
 
 namespace BcMcp\Test\TestCase\Controller;
 
+use BaserCore\Test\Scenario\InitAppScenario;
 use BaserCore\TestSuite\BcTestCase;
 use BcMcp\Controller\McpProxyController;
 use Cake\Core\Configure;
 use Cake\Http\Exception\BadRequestException;
 use Cake\Http\ServerRequest;
+use CakephpFixtureFactories\Scenario\ScenarioAwareTrait;
 
 /**
  * McpProxyControllerTest
  */
 class McpProxyControllerTest extends BcTestCase
 {
+
+    use ScenarioAwareTrait;
 
     /**
      * test toMcpMessage が MCP の必須ヘッダを引き継ぐ
@@ -139,6 +143,18 @@ class McpProxyControllerTest extends BcTestCase
 
         $this->delete('/bc-mcp');
         $this->assertResponseCode(405);
+    }
+
+    /**
+     * test MCP の受け口は /bc-mcp のみ
+     *
+     * /mcp は CSRF の除外や OAuth2 のメタデータの対象外で利用できないため、ルートを持たない
+     */
+    public function testMcpPathIsNotRouted()
+    {
+        $this->loadFixtureScenario(InitAppScenario::class);
+        $this->get('/mcp');
+        $this->assertResponseCode(404);
     }
 
     /**
