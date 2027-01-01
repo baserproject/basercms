@@ -102,7 +102,11 @@ class OperationLogsTool extends BaseMcpTool
             $page = max(1, (int)$page);
 
             $query = $this->getService(DblogsServiceInterface::class)->getIndex([]);
-            if ((string)$keyword !== '') $query->where(['Dblogs.message LIKE' => '%' . addcslashes($keyword, '\\%_') . '%']);
+            if ((string)$keyword !== '') {
+                // SQLite には既定のエスケープ文字がなく、「\」の扱いも DB によって違うため、「!」を明示する
+                $query->where("Dblogs.message LIKE :keyword ESCAPE '!'")
+                    ->bind(':keyword', '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $keyword) . '%', 'string');
+            }
             if ($userId !== null) $query->where(['Dblogs.user_id' => $userId]);
             $from = $this->parseDate('from', $from, false);
             $to = $this->parseDate('to', $to, true);
