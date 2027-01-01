@@ -85,8 +85,9 @@ class MailControllerTest extends BcTestCase
         $this->assertResponseOk();
 
         // オンでも https のときはそのまま表示する（configRequest は値を足し合わせるので最後に1回だけ呼ぶ）
+        // TRUST_PROXY が有効な環境では、https の判定に HTTPS ではなく X-Forwarded-Proto などを使うため、両方を設定する
         $mailContents->updateAll(['ssl_on' => true], ['id' => 1]);
-        $this->configRequest(['environment' => ['HTTPS' => 'on']]);
+        $this->configRequest(['environment' => ['HTTPS' => 'on', 'HTTP_X_FORWARDED_PROTO' => 'https']]);
         $this->get('/contact/');
         $this->assertResponseOk();
     }
