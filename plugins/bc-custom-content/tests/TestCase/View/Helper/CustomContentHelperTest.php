@@ -907,9 +907,29 @@ class CustomContentHelperTest extends BcTestCase
             '<a href="/test/year/2025">2025</a>'
         ], $result);
 
-        // 公開日が未設定のエントリーは対象外
+        // 非公開のエントリーしかない年は対象外
         $entries = $this->getTableLocator()->get('BcCustomContent.CustomEntries');
         $entries->setup(1);
+        $entries->updateAll(['status' => false], ['id' => 1]);
+        $this->assertEquals(['<a href="/test/year/2025">2025</a>'], $this->CustomContentHelper->getYearList(100));
+
+        // 公開期間の開始前のエントリーしかない年は対象外
+        $entries->updateAll(['status' => true, 'publish_begin' => '2099-01-01 00:00:00'], ['id' => 1]);
+        $this->assertEquals(['<a href="/test/year/2025">2025</a>'], $this->CustomContentHelper->getYearList(100));
+
+        // 公開期間の終了後のエントリーしかない年は対象外
+        $entries->updateAll(['publish_begin' => null, 'publish_end' => '2023-12-31 00:00:00'], ['id' => 1]);
+        $this->assertEquals(['<a href="/test/year/2025">2025</a>'], $this->CustomContentHelper->getYearList(100));
+        $entries->updateAll(['publish_end' => null], ['id' => 1]);
+
+        // 同じ年に公開中のエントリーが残っていれば対象になる
+        $entries->updateAll(['status' => false], ['id' => 2]);
+        $this->assertEquals([
+            '<a href="/test/year/2023">2023</a>',
+            '<a href="/test/year/2025">2025</a>'
+        ], $this->CustomContentHelper->getYearList(100));
+
+        // 公開日が未設定のエントリーは対象外
         $entries->updateAll(['published' => null], ['id' => 1]);
         $this->assertEquals(['<a href="/test/year/2025">2025</a>'], $this->CustomContentHelper->getYearList(100));
 

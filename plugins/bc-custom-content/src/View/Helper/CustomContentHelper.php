@@ -487,12 +487,12 @@ class CustomContentHelper extends CustomContentAppHelper
     }
 
     /**
-     * カスタムエントリーが存在する年のリストを取得する
+     * 公開中のカスタムエントリーが存在する年のリストを取得する
      *
-     * 各年は、年別アーカイブページへのリンクタグとして取得する。公開日が未設定のエントリーは対象外とする。
+     * 各年は、年別アーカイブページへのリンクタグとして取得する。非公開・公開期間外のエントリーと、公開日が未設定のエントリーは対象外とする。
      *
      * @param int $contentId コンテンツID（カスタムコンテンツIDではなく、コンテンツ管理上のID）
-     * @return array 年別アーカイブページへのリンクタグのリスト。エントリーが存在しない場合は空の配列
+     * @return array 年別アーカイブページへのリンクタグのリスト。公開中のエントリーが存在しない場合は空の配列
      * @checked
      * @noTodo
      * @unitTest
@@ -524,6 +524,7 @@ class CustomContentHelper extends CustomContentAppHelper
         $records = $query
             ->select(['year' => $query->func()->extract('YEAR', 'published')])
             ->where(['published IS NOT' => null])
+            ->where($targetEntries->getConditionAllowPublish())
             ->distinct(['year'])
             ->all()
             ->toArray();
