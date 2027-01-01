@@ -23,6 +23,7 @@ use BcCustomContent\Model\Table\CustomEntriesTable;
 use BcCustomContent\Service\CustomEntriesServiceInterface;
 use BcCustomContent\Service\CustomTablesServiceInterface;
 use Cake\Datasource\EntityInterface;
+use Cake\Datasource\Exception\RecordNotFoundException;
 use Cake\ORM\TableRegistry;
 use Cake\Utility\Hash;
 use Cake\View\Helper;
@@ -157,8 +158,8 @@ class BcCcRelatedHelper extends Helper
         if(is_array($fieldValue)){
             $entries = [];
             foreach($fieldValue as $value) {
-                $entry = $entriesService->get($value, ['contain' => 'CustomTables']);
-                if (!$this->isDisplayEntry($entriesService, $entry)) continue;
+                $entry = $this->getDisplayEntry($entriesService, $value);
+                if (!$entry) continue;
                 $entries[] = $entry->{$entry->custom_table->display_field};
             }
             if ($options['getRelatedBody']) {
@@ -169,8 +170,8 @@ class BcCcRelatedHelper extends Helper
             }
             return implode($options['separator'], $entries);
         }else{
-            $entry = $entriesService->get($fieldValue, ['contain' => 'CustomTables']);
-            if (!$this->isDisplayEntry($entriesService, $entry)) return '';
+            $entry = $this->getDisplayEntry($entriesService, $fieldValue);
+            if (!$entry) return '';
         }
 
         if ($options['getRelatedBody'])
@@ -254,6 +255,25 @@ class BcCcRelatedHelper extends Helper
         $table = $customEntriesTable->CustomTables->get($customEntriesTable->tableId);
         if ((string)$table->type !== '1') return [];
         return $customEntriesTable->getConditionAllowPublish();
+    }
+
+    /**
+     * 表示対象の関連データのエントリーを取得する
+     *
+     * 関連先のエントリーが削除されている場合や、表示対象でない場合は null を返す。
+     *
+     * @param CustomEntriesServiceInterface $entriesService
+     * @param mixed $id エントリーID
+     * @return EntityInterface|null
+     */
+    private function getDisplayEntry(CustomEntriesServiceInterface $entriesService, mixed $id): ?EntityInterface
+    {
+        try {
+            $entry = $entriesService->get($id, ['contain' => 'CustomTables']);
+        } catch (RecordNotFoundException) {
+            return null;
+        }
+        return $this->isDisplayEntry($entriesService, $entry)? $entry : null;
     }
 
     /**

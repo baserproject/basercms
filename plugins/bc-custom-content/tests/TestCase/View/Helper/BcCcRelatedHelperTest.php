@@ -138,6 +138,39 @@ class BcCcRelatedHelperTest extends BcTestCase
     }
 
     /**
+     * 関連先のエントリーが削除されていても、エラーにならないことを確認する
+     *
+     * @dataProvider deletedEntryDataProvider
+     */
+    public function test_getWithDeletedEntry(string $url)
+    {
+        $ids = $this->createRelatedEntries('2');
+        $entriesService = $this->getService(CustomEntriesServiceInterface::class);
+        $entriesService->setup(1);
+        $entriesService->delete($ids['CLOSED']);
+        $helper = new BcCcRelatedHelper(new View($this->getRequest($url)));
+        $link = $this->createLink();
+
+        // 単一
+        $this->assertSame('', $helper->get($ids['CLOSED'], $link));
+        $this->assertSame('', $helper->get($ids['CLOSED'], $link, ['getRelatedBody' => true]));
+        $this->assertSame('OPEN', $helper->get($ids['OPEN'], $link));
+
+        // 複数（残っているエントリーだけを表示する）
+        $this->assertSame('OPEN / ENDED', $helper->get([$ids['OPEN'], $ids['CLOSED'], $ids['ENDED']], $link));
+        $this->assertSame(['OPEN'], $helper->get([$ids['OPEN'], $ids['CLOSED']], $link, ['getRelatedBody' => true]));
+        $this->assertSame('', $helper->get([$ids['CLOSED']], $link));
+    }
+
+    public static function deletedEntryDataProvider(): array
+    {
+        return [
+            '公開側' => ['/'],
+            '管理画面' => ['/baser/admin/bc-custom-content/custom_entries/index/1'],
+        ];
+    }
+
+    /**
      * tearDown
      */
     public function tearDown(): void
