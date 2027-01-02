@@ -324,7 +324,7 @@ class PluginsService implements PluginsServiceInterface
             throw new BcException(__d('baser_core', 'PHP実行パスが不正です。'));
         }
         // 元のバージョンに戻す
-        $command = escapeshellarg($php) . ' ' . escapeshellarg(ROOT . DS . 'bin' . DS . 'cake.php') . ' composer ' . escapeshellarg($currentVersion) . ' 2>&1';
+        $command = escapeshellarg($php) . ' ' . escapeshellarg(ROOT . DS . 'bin' . DS . 'cake.php') . ' composer ' . escapeshellarg($currentVersion) . ' --php ' . escapeshellarg($php) . ' --web-php ' . escapeshellarg(PHP_VERSION) . ' 2>&1';
         exec($command, $out, $code);
         if ($code !== 0) {
             throw new BcException(__d('baser_core', 'コアファイルを元に戻そうとしましたが失敗しました。ログを確認してください。'));
@@ -911,7 +911,7 @@ class PluginsService implements PluginsServiceInterface
         copy(ROOT . DS . 'composer.lock', TMP . 'update' . DS . 'composer.lock');
 
         // Composer 実行
-        $command = escapeshellarg($php) . ' ' . escapeshellarg(ROOT . DS . 'bin' . DS . 'cake.php') . ' composer ' . escapeshellarg($targetVersion) . ' --php ' . escapeshellarg($php) . ' --dir ' . escapeshellarg(TMP . 'update');
+        $command = escapeshellarg($php) . ' ' . escapeshellarg(ROOT . DS . 'bin' . DS . 'cake.php') . ' composer ' . escapeshellarg($targetVersion) . ' --php ' . escapeshellarg($php) . ' --dir ' . escapeshellarg(TMP . 'update') . ' --web-php ' . escapeshellarg(PHP_VERSION);
         if ($force) {
             $command .= ' --force true';
         }

@@ -82,6 +82,9 @@ class CreateReleaseCommand extends Command
         if(BcUtil::isTest()) {
             BcComposer::disableBlockInsecure();
         }
+        // 配布パッケージは composer.json の platform で PHP 8.1 に固定している。
+        // 修正版が PHP 8.2 以上を必要とするパッケージがあり、ブロックしたままでは作成できない
+        BcComposer::skipBlockingForPhp81(80100);
         $result = BcComposer::setupComposerForDistribution($version);
         if($result['code'] === 0) {
             $io->out(__d('baser_core', '- Composer による lock ファイルの更新が完了しました。'));

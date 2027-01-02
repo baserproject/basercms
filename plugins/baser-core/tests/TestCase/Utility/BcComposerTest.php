@@ -521,6 +521,31 @@ class BcComposerTest extends BcTestCase
     }
 
     /**
+     * test limitPhpPlatform
+     * @dataProvider limitPhpPlatformDataProvider
+     */
+    public function testLimitPhpPlatform(string $php, string $cliPhp, ?string $platform, ?string $expected)
+    {
+        $path = TMP_TESTS . 'composer.json';
+        (new BcFile($path))->write(json_encode(['config' => $platform ? ['platform' => ['php' => $platform]] : ['sort-packages' => true]]));
+        BcComposer::setup('', TMP_TESTS);
+        BcComposer::limitPhpPlatform($php, $cliPhp);
+        $data = json_decode((new BcFile($path))->read(), true);
+        unlink($path);
+        $this->assertSame($expected, $data['config']['platform']['php'] ?? null);
+    }
+
+    public static function limitPhpPlatformDataProvider(): array
+    {
+        return [
+            '固定がない場合は基準にする' => ['8.1.34', '8.5.12', null, '8.1'],
+            '固定が基準より高い場合は下げる' => ['8.1.34', '8.5.12', '8.2', '8.1'],
+            '固定が基準以下なら変えない' => ['8.3.1', '8.5.12', '8.2', '8.2'],
+            '実行中の PHP が基準なら変えない' => ['8.5.12', '8.5.12', null, null],
+        ];
+    }
+
+    /**
      * test skipBlockingForPhp81
      * @return void
      */
@@ -538,6 +563,59 @@ class BcComposerTest extends BcTestCase
         // setup() で元に戻る
         BcComposer::setup();
         $this->assertSame($default, BcComposer::$export);
+
+        BcComposer::skipBlocking();
+        $this->assertStringContainsString('export COMPOSER_NO_SECURITY_BLOCKING=1;', BcComposer::createCommand('update'));
+        BcComposer::setup();
+    }
+
+    /**
+     * test updateLock / updatePackages
+     * @return void
+     */
+    public function testUpdateLockAndUpdatePackages()
+    {
+        $dir = TMP_TESTS . 'update_lock' . DS;
+        $folder = new BcFolder($dir . 'package');
+        $folder->create();
+        (new BcFile($dir . 'package' . DS . 'composer.json'))->write(json_encode(['name' => 'acme/package', 'version' => '1.0.0']));
+        (new BcFile($dir . 'composer.json'))->write(json_encode([
+            'repositories' => [['type' => 'path', 'url' => './package'], ['packagist.org' => false]],
+            'require' => ['acme/package' => '^1.0']
+        ]));
+        BcComposer::setup('', $dir);
+
+        // composer.lock だけを更新する
+        $this->assertSame(0, BcComposer::updateLock()['code']);
+        $this->assertFileExists($dir . 'composer.lock');
+        $this->assertDirectoryDoesNotExist($dir . 'vendor' . DS . 'acme');
+
+        // 指定したパッケージをインストールする
+        $this->assertSame(0, BcComposer::updatePackages(['acme/package'])['code']);
+        $this->assertFileExists($dir . 'vendor' . DS . 'acme' . DS . 'package' . DS . 'composer.json');
+
+        (new BcFolder($dir))->delete();
+        BcComposer::setup();
+    }
+
+    /**
+     * test getTargetPhpVersion
+     * @dataProvider getTargetPhpVersionDataProvider
+     */
+    public function testGetTargetPhpVersion(string $webPhp, string $cliPhp, string $expected)
+    {
+        $this->assertSame($expected, BcComposer::getTargetPhpVersion($webPhp, $cliPhp));
+    }
+
+    public static function getTargetPhpVersionDataProvider(): array
+    {
+        return [
+            'Web が低い' => ['8.1.34', '8.5.12', '8.1.34'],
+            'CLI が低い' => ['8.5.12', '8.1.34', '8.1.34'],
+            '同じ' => ['8.2.1', '8.2.1', '8.2.1'],
+            '2桁のマイナーバージョン' => ['8.10.0', '8.9.0', '8.9.0'],
+            '形式が不正' => ['invalid', '8.2.1', '8.2.1'],
+        ];
     }
 
     /**

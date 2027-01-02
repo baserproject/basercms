@@ -427,6 +427,13 @@ return [
         'coreReleaseUrl' => 'https://packagist.org/feeds/package.baserproject/baser-core.rss',
 
         /**
+         * コアのタグにある composer.json / composer.lock を取得するためのURL
+         * {version} はバージョン番号、{file} はファイル名に置き換わる
+         * @see \BaserCore\Utility\BcReleaseLock
+         */
+        'coreReleaseFileUrl' => 'https://raw.githubusercontent.com/baserproject/basercms/{version}/{file}',
+
+        /**
          * リリースパッケージに不要なファイル
          * @see \BaserCore\Command\CreateReleaseCommand::deleteExcludeFiles()
          */
@@ -438,6 +445,7 @@ return [
             '.editorconfig',
             '.gitattributes',
             '.gitignore',
+            'composer-8.2.lock',
             'monorepo-builder.php',
             'phpdoc.dist.xml',
             'phpstan.neon',
