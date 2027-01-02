@@ -380,6 +380,51 @@ class BcComposer
     }
 
     /**
+     * composer.json の PHP バージョンの固定を、実行中の PHP に合わせる
+     *
+     * 配布パッケージの composer.json は config.platform.php が 8.1 に固定されているため、
+     * PHP 8.2 以上のサーバでも PHP 8.1 用のパッケージしか選ばれず、アップデートに失敗する。
+     * Web と CLI で PHP のバージョンが違うサーバを考慮し、実行中のバージョンではなく 8.2 とする
+     *
+     * @param int $phpVersionId 実行中の PHP のバージョン（PHP_VERSION_ID の形式）
+     * @return void
+     * @checked
+     * @noTodo
+     * @unitTest
+     */
+    public static function relaxPhpPlatform(int $phpVersionId = PHP_VERSION_ID)
+    {
+        if ($phpVersionId < 80200) return;
+        $file = new BcFile(self::$currentDir . 'composer.json');
+        $data = json_decode($file->read(), true);
+        $platform = $data['config']['platform']['php'] ?? null;
+        if (!is_string($platform) || version_compare($platform, '8.2', '>=')) return;
+        $data['config']['platform']['php'] = '8.2';
+        $json = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $file->write($json);
+    }
+
+    /**
+     * PHP 8.1 の場合に、composer のパッケージのブロックを、実行するコマンドの間だけ解除する
+     *
+     * ブロックの対象になっていないバージョンが PHP 8.2 以上を必要とするパッケージがあり、
+     * PHP 8.1 ではブロックしたままだとアップデートできない。
+     * PHP を 8.2 以上に上げた後まで解除が残らないよう、composer.json には書き込まない。
+     * setup() を実行すると元に戻る
+     *
+     * @param int $phpVersionId 実行中の PHP のバージョン（PHP_VERSION_ID の形式）
+     * @return void
+     * @checked
+     * @noTodo
+     * @unitTest
+     */
+    public static function skipBlockingForPhp81(int $phpVersionId = PHP_VERSION_ID)
+    {
+        if ($phpVersionId >= 80200) return;
+        self::$export .= ' export COMPOSER_NO_SECURITY_BLOCKING=1;';
+    }
+
+    /**
      * 脆弱パッケージの導入を禁止を解除する
      * ユニットテストで過去バージョンのインストールテストがあるため、一時的に解除するのに利用する
      * @return void

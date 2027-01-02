@@ -488,6 +488,59 @@ class BcComposerTest extends BcTestCase
     }
 
     /**
+     * test relaxPhpPlatform
+     * @param int $phpVersionId
+     * @param array $config
+     * @param array $expected
+     * @return void
+     * @dataProvider relaxPhpPlatformDataProvider
+     */
+    public function testRelaxPhpPlatform(int $phpVersionId, array $config, array $expected)
+    {
+        $path = TMP_TESTS . 'composer.json';
+        (new BcFile($path))->write(json_encode(['config' => $config]));
+
+        BcComposer::setup('', TMP_TESTS);
+        BcComposer::relaxPhpPlatform($phpVersionId);
+
+        $data = json_decode((new BcFile($path))->read(), true);
+        unlink($path);
+        $this->assertSame($expected, $data['config']);
+    }
+
+    public static function relaxPhpPlatformDataProvider(): array
+    {
+        $pinned = ['sort-packages' => true, 'platform' => ['php' => '8.1']];
+        return [
+            'PHP 8.1 では固定を変えない' => [80134, $pinned, $pinned],
+            'PHP 8.2 では 8.2 にする' => [80200, $pinned, ['sort-packages' => true, 'platform' => ['php' => '8.2']]],
+            'PHP 8.5 でも 8.2 にする' => [80512, $pinned, ['sort-packages' => true, 'platform' => ['php' => '8.2']]],
+            '8.2 以上の固定は変えない' => [80512, ['platform' => ['php' => '8.3.0']], ['platform' => ['php' => '8.3.0']]],
+            '固定がなければ追加しない' => [80512, ['sort-packages' => true], ['sort-packages' => true]],
+        ];
+    }
+
+    /**
+     * test skipBlockingForPhp81
+     * @return void
+     */
+    public function testSkipBlockingForPhp81()
+    {
+        BcComposer::setup();
+        $default = BcComposer::$export;
+
+        BcComposer::skipBlockingForPhp81(80200);
+        $this->assertSame($default, BcComposer::$export);
+
+        BcComposer::skipBlockingForPhp81(80134);
+        $this->assertStringContainsString('export COMPOSER_NO_SECURITY_BLOCKING=1;', BcComposer::createCommand('update'));
+
+        // setup() で元に戻る
+        BcComposer::setup();
+        $this->assertSame($default, BcComposer::$export);
+    }
+
+    /**
      * test disableBlockInsecure
      * @return void
      */
