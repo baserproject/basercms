@@ -202,6 +202,33 @@ class BcComposer
     }
 
     /**
+     * composer.lock だけを更新する
+     *
+     * @return array
+     * @checked
+     * @noTodo
+     * @unitTest
+     */
+    public static function updateLock()
+    {
+        return self::execCommand('update --with-all-dependencies --no-install --no-scripts ' . self::IGNORE_PLATFORM_REQS);
+    }
+
+    /**
+     * 指定したパッケージとその依存だけを update する
+     *
+     * @param array $packages
+     * @return array
+     * @checked
+     * @noTodo
+     * @unitTest
+     */
+    public static function updatePackages(array $packages)
+    {
+        return self::execCommand('update ' . implode(' ', array_map('escapeshellarg', $packages)) . ' --with-dependencies ' . self::IGNORE_PLATFORM_REQS);
+    }
+
+    /**
      * composer install 実行
      *
      * @return array
@@ -377,6 +404,25 @@ class BcComposer
 
         $json = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $file->write($json);
+    }
+
+    /**
+     * パッケージを選ぶ基準とする PHP のバージョンを取得する
+     *
+     * サイトを表示する PHP と、コマンドを実行する PHP が異なるサーバでは、
+     * 高い方に合わせるとサイトを表示できなくなるため、低い方を基準とする
+     *
+     * @param string $webPhp サイトを表示する PHP のバージョン
+     * @param string $cliPhp コマンドを実行する PHP のバージョン
+     * @return string
+     * @checked
+     * @noTodo
+     * @unitTest
+     */
+    public static function getTargetPhpVersion(string $webPhp, string $cliPhp = PHP_VERSION): string
+    {
+        if (!preg_match('/^\d+\.\d+/', $webPhp)) return $cliPhp;
+        return version_compare($webPhp, $cliPhp, '<') ? $webPhp : $cliPhp;
     }
 
     /**

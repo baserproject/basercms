@@ -541,6 +541,55 @@ class BcComposerTest extends BcTestCase
     }
 
     /**
+     * test updateLock / updatePackages
+     * @return void
+     */
+    public function testUpdateLockAndUpdatePackages()
+    {
+        $dir = TMP_TESTS . 'update_lock' . DS;
+        $folder = new BcFolder($dir . 'package');
+        $folder->create();
+        (new BcFile($dir . 'package' . DS . 'composer.json'))->write(json_encode(['name' => 'acme/package', 'version' => '1.0.0']));
+        (new BcFile($dir . 'composer.json'))->write(json_encode([
+            'repositories' => [['type' => 'path', 'url' => './package'], ['packagist.org' => false]],
+            'require' => ['acme/package' => '^1.0']
+        ]));
+        BcComposer::setup('', $dir);
+
+        // composer.lock だけを更新する
+        $this->assertSame(0, BcComposer::updateLock()['code']);
+        $this->assertFileExists($dir . 'composer.lock');
+        $this->assertDirectoryDoesNotExist($dir . 'vendor' . DS . 'acme');
+
+        // 指定したパッケージをインストールする
+        $this->assertSame(0, BcComposer::updatePackages(['acme/package'])['code']);
+        $this->assertFileExists($dir . 'vendor' . DS . 'acme' . DS . 'package' . DS . 'composer.json');
+
+        (new BcFolder($dir))->delete();
+        BcComposer::setup();
+    }
+
+    /**
+     * test getTargetPhpVersion
+     * @dataProvider getTargetPhpVersionDataProvider
+     */
+    public function testGetTargetPhpVersion(string $webPhp, string $cliPhp, string $expected)
+    {
+        $this->assertSame($expected, BcComposer::getTargetPhpVersion($webPhp, $cliPhp));
+    }
+
+    public static function getTargetPhpVersionDataProvider(): array
+    {
+        return [
+            'Web が低い' => ['8.1.34', '8.5.12', '8.1.34'],
+            'CLI が低い' => ['8.5.12', '8.1.34', '8.1.34'],
+            '同じ' => ['8.2.1', '8.2.1', '8.2.1'],
+            '2桁のマイナーバージョン' => ['8.10.0', '8.9.0', '8.9.0'],
+            '形式が不正' => ['invalid', '8.2.1', '8.2.1'],
+        ];
+    }
+
+    /**
      * test disableBlockInsecure
      * @return void
      */

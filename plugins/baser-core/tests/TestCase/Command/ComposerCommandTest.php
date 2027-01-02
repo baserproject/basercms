@@ -15,6 +15,7 @@ use BaserCore\TestSuite\BcTestCase;
 use BaserCore\Utility\BcComposer;
 use Cake\Command\Command;
 use Cake\Console\TestSuite\ConsoleIntegrationTestTrait;
+use Cake\Core\Configure;
 use BaserCore\Utility\BcFile;
 use BaserCore\Utility\BcFolder;
 
@@ -48,6 +49,7 @@ class ComposerCommandTest extends BcTestCase
         $this->exec('composer --help');
         $this->assertOutputContains('PHPのパス');
         $this->assertOutputContains('実行対象ディレクトリ');
+        $this->assertOutputContains('サイトを表示する PHP のバージョン');
         $this->assertOutputContains('アップデート対象のバージョン番号');
 	}
 
@@ -119,6 +121,28 @@ class ComposerCommandTest extends BcTestCase
         rename(ROOT . DS . 'composer.lock.bak', ROOT . DS . 'composer.lock');
         rename(BASER . 'VERSION.bak.txt', BASER . 'VERSION.txt');
         (new BcFolder(ROOT . DS . 'vendor' . DS . 'baserproject'))->delete();
+    }
+
+    /**
+     * test execute サイトを表示する PHP が 8.1 の場合、コマンドの PHP が 8.2 以上でも platform を 8.1 のままにする
+     * @return void
+     */
+    public function testExecuteWithWebPhp()
+    {
+        copy(ROOT . DS . 'composer.json', ROOT . DS . 'composer.json.bak');
+        copy(ROOT . DS . 'composer.lock', ROOT . DS . 'composer.lock.bak');
+        $getPlatform = fn() => json_decode(file_get_contents(ROOT . DS . 'composer.json'), true)['config']['platform']['php'];
+
+        $this->exec('composer 9999.9999.9999 --web-php 8.1.34');
+        $web81 = $getPlatform();
+        copy(ROOT . DS . 'composer.json.bak', ROOT . DS . 'composer.json');
+        $this->exec('composer 9999.9999.9999 --web-php 8.5.12');
+        $web85 = $getPlatform();
+
+        rename(ROOT . DS . 'composer.json.bak', ROOT . DS . 'composer.json');
+        rename(ROOT . DS . 'composer.lock.bak', ROOT . DS . 'composer.lock');
+        $this->assertSame('8.1', $web81);
+        $this->assertSame(PHP_VERSION_ID >= 80200 ? '8.2' : '8.1', $web85);
     }
 
     /**

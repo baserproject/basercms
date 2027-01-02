@@ -91,6 +91,16 @@ class CreateReleaseCommandTest extends BcTestCase
         $this->assertOutputContains('リリースパッケージの作成が完了しました。/tmp/basercms.zip を確認してください。');
         $this->assertTrue(file_exists(TMP . 'basercms-5.2.3.zip'));
         unlink(TMP . 'basercms-5.2.3.zip');
+
+        // アップデート用のパッケージの一覧
+        $lockPath = TMP . 'basercms-5.2.3-lock.json';
+        $this->assertOutputContains($lockPath);
+        $release = json_decode(file_get_contents($lockPath), true);
+        unlink($lockPath);
+        $this->assertSame('5.2.3', $release['version']);
+        foreach(Configure::read('BcApp.coreReleaseLockPhpVersions') as $php) {
+            $this->assertContains('baserproject/baser-core', array_column($release['sets'][$php]['lock']['packages'], 'name'));
+        }
     }
 
     /**

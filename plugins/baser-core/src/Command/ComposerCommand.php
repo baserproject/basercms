@@ -11,8 +11,10 @@
 
 namespace BaserCore\Command;
 
+use BaserCore\Error\BcException;
 use BaserCore\Utility\BcComposer;
 use BaserCore\Utility\BcFile;
+use BaserCore\Utility\BcReleaseLock;
 use BaserCore\Utility\BcUtil;
 use Cake\Command\Command;
 use Cake\Console\Arguments;
@@ -51,6 +53,10 @@ class ComposerCommand extends Command
         $parser->addOption('dir', [
             'help' => __d('baser_core', '実行対象ディレクトリ'),
             'default' => ''
+        ]);
+        $parser->addOption('web-php', [
+            'help' => __d('baser_core', 'サイトを表示する PHP のバージョン'),
+            'default' => PHP_VERSION
         ]);
         $parser->addOption('force', [
             'help' => __d('baser_core', '指定したバージョンを設定せず composer.json の内容で update する'),
@@ -91,6 +97,25 @@ class ComposerCommand extends Command
             BcComposer::deleteReplace();
         }
 
+        $php = BcComposer::getTargetPhpVersion((string)$args->getOption('web-php'));
+        [$major, $minor] = array_map('intval', explode('.', $php));
+        $phpVersionId = $major * 10000 + $minor * 100;
+
+        // 配布元で動作を確認したパッケージの一覧がある場合は、それを土台にする。
+        // 一覧を利用できない場合は、これまでどおりサイト側でパッケージの組み合わせを選ぶ
+        if(!$args->getOption('force')) {
+            try {
+                if (BcReleaseLock::update($version, $php)) {
+                    $io->out(__d('baser_core', 'Composer によるアップデートが完了しました。'));
+                    return;
+                }
+            } catch (BcException $e) {
+                $this->log($e->getMessage(), LogLevel::ERROR, 'update');
+                $io->error($e->getMessage());
+                $this->abort();
+            }
+        }
+
         // 現行バージョンが5.2系以下の場合、依存する CakePHP 5.0系がセキュリティアドバイザリの
         // 対象になっているため、composer の脆弱パッケージブロックにより新バージョンの
         // ダウンロード自体が失敗する。既にインストール済みの（まさに置き換えようとしている）
@@ -100,8 +125,8 @@ class ComposerCommand extends Command
             BcComposer::disableBlockInsecure();
         }
 
-        BcComposer::relaxPhpPlatform();
-        BcComposer::skipBlockingForPhp81();
+        BcComposer::relaxPhpPlatform($phpVersionId);
+        BcComposer::skipBlockingForPhp81($phpVersionId);
         BcComposer::relaxFrameworkConstraints();
 
         $result = BcComposer::require('baser-core', $version);

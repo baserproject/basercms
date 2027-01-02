@@ -427,6 +427,19 @@ return [
         'coreReleaseUrl' => 'https://packagist.org/feeds/package.baserproject/baser-core.rss',
 
         /**
+         * 配布元で動作を確認したパッケージの一覧を取得するためのURL
+         * {version} はバージョン番号に置き換わる
+         * @see \BaserCore\Utility\BcReleaseLock
+         */
+        'coreReleaseLockUrl' => 'https://github.com/baserproject/basercms/releases/download/{version}/basercms-{version}-lock.json',
+
+        /**
+         * パッケージの一覧を用意する PHP のバージョン
+         * サイトでは、サイトの PHP 以下で最も新しいものを利用する
+         */
+        'coreReleaseLockPhpVersions' => ['8.1', '8.2'],
+
+        /**
          * リリースパッケージに不要なファイル
          * @see \BaserCore\Command\CreateReleaseCommand::deleteExcludeFiles()
          */

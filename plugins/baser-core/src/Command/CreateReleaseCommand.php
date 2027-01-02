@@ -14,6 +14,7 @@ namespace BaserCore\Command;
 use BaserCore\Utility\BcComposer;
 use BaserCore\Utility\BcFile;
 use BaserCore\Utility\BcFolder;
+use BaserCore\Utility\BcReleaseLock;
 use BaserCore\Utility\BcUtil;
 use Cake\Command\Command;
 use Cake\Console\Arguments;
@@ -82,6 +83,9 @@ class CreateReleaseCommand extends Command
         if(BcUtil::isTest()) {
             BcComposer::disableBlockInsecure();
         }
+        // 配布パッケージは composer.json の platform で PHP 8.1 に固定している。
+        // 修正版が PHP 8.2 以上を必要とするパッケージがあり、ブロックしたままでは作成できない
+        BcComposer::skipBlockingForPhp81(80100);
         $result = BcComposer::setupComposerForDistribution($version);
         if($result['code'] === 0) {
             $io->out(__d('baser_core', '- Composer による lock ファイルの更新が完了しました。'));
@@ -90,6 +94,15 @@ class CreateReleaseCommand extends Command
             $this->log($message);
             $this->log(implode("\n", $result['out']));
             $io->error($message);
+            $this->abort();
+        }
+
+        $io->out(__d('baser_core', '- アップデート用のパッケージの一覧を作成します。'));
+        try {
+            $lockFile = BcReleaseLock::create($version, $packagePath);
+        } catch (BcException $e) {
+            $this->log($e->getMessage());
+            $io->error($e->getMessage());
             $this->abort();
         }
 
@@ -107,6 +120,7 @@ class CreateReleaseCommand extends Command
 
         $io->out();
         $io->out(__d('baser_core', 'リリースパッケージの作成が完了しました。/tmp/basercms.zip を確認してください。'));
+        $io->out(__d('baser_core', '{0} を、GitHub のリリースに添付してください。', $lockFile));
     }
 
     /**
