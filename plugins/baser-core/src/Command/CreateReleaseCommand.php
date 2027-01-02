@@ -14,7 +14,6 @@ namespace BaserCore\Command;
 use BaserCore\Utility\BcComposer;
 use BaserCore\Utility\BcFile;
 use BaserCore\Utility\BcFolder;
-use BaserCore\Utility\BcReleaseLock;
 use BaserCore\Utility\BcUtil;
 use Cake\Command\Command;
 use Cake\Console\Arguments;
@@ -97,15 +96,6 @@ class CreateReleaseCommand extends Command
             $this->abort();
         }
 
-        $io->out(__d('baser_core', '- アップデート用のパッケージの一覧を作成します。'));
-        try {
-            $lockFile = BcReleaseLock::create($version, $packagePath);
-        } catch (BcException $e) {
-            $this->log($e->getMessage());
-            $io->error($e->getMessage());
-            $this->abort();
-        }
-
         $io->out(__d('baser_core', '- プラグインを初期化します。'));
         $this->deletePlugins($packagePath);
 
@@ -120,7 +110,6 @@ class CreateReleaseCommand extends Command
 
         $io->out();
         $io->out(__d('baser_core', 'リリースパッケージの作成が完了しました。/tmp/basercms.zip を確認してください。'));
-        $io->out(__d('baser_core', '{0} を、GitHub のリリースに添付してください。', $lockFile));
     }
 
     /**

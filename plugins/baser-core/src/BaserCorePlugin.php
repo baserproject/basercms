@@ -23,6 +23,7 @@ use BaserCore\Command\CreateReleaseCommand;
 use BaserCore\Command\SetupInstallCommand;
 use BaserCore\Command\SetupTestCommand;
 use BaserCore\Command\UpdateCommand;
+use BaserCore\Command\UpdateLockCommand;
 use BaserCore\Event\BcAuthenticationEventListener;
 use BaserCore\Event\BcContainerEventListener;
 use BaserCore\Event\BcControllerEventDispatcher;
@@ -850,6 +851,7 @@ class BaserCorePlugin extends BcPlugin implements AuthenticationServiceProviderI
         $commands->add('setup test', SetupTestCommand::class);
         $commands->add('composer', ComposerCommand::class);
         $commands->add('update', UpdateCommand::class);
+        $commands->add('update_lock', UpdateLockCommand::class);
         $commands->add('create release', CreateReleaseCommand::class);
         $commands->add('setup install', SetupInstallCommand::class);
         $commands->add('create jwt', CreateJwtCommand::class);

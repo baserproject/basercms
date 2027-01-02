@@ -101,8 +101,8 @@ class ComposerCommand extends Command
         [$major, $minor] = array_map('intval', explode('.', $php));
         $phpVersionId = $major * 10000 + $minor * 100;
 
-        // 配布元で動作を確認したパッケージの一覧がある場合は、それを土台にする。
-        // 一覧を利用できない場合は、これまでどおりサイト側でパッケージの組み合わせを選ぶ
+        // 更新先のタグにある composer.lock を土台にする。
+        // 利用できない場合は、これまでどおりサイト側でパッケージの組み合わせを選ぶ
         if(!$args->getOption('force')) {
             try {
                 if (BcReleaseLock::update($version, $php)) {
@@ -126,6 +126,7 @@ class ComposerCommand extends Command
         }
 
         BcComposer::relaxPhpPlatform($phpVersionId);
+        BcComposer::limitPhpPlatform($php);
         BcComposer::skipBlockingForPhp81($phpVersionId);
         BcComposer::relaxFrameworkConstraints();
 

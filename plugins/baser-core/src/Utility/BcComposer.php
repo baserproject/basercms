@@ -215,17 +215,20 @@ class BcComposer
     }
 
     /**
-     * 指定したパッケージとその依存だけを update する
+     * 指定したパッケージだけを update する
+     *
+     * composer.lock にあるその他のパッケージは、バージョンを変えない
      *
      * @param array $packages
+     * @param bool $install false の場合は composer.lock だけを更新する
      * @return array
      * @checked
      * @noTodo
      * @unitTest
      */
-    public static function updatePackages(array $packages)
+    public static function updatePackages(array $packages, bool $install = true)
     {
-        return self::execCommand('update ' . implode(' ', array_map('escapeshellarg', $packages)) . ' --with-dependencies ' . self::IGNORE_PLATFORM_REQS);
+        return self::execCommand('update ' . implode(' ', array_map('escapeshellarg', $packages)) . ($install ? ' ' : ' --no-install --no-scripts ') . self::IGNORE_PLATFORM_REQS);
     }
 
     /**
@@ -451,6 +454,31 @@ class BcComposer
     }
 
     /**
+     * 基準とする PHP が実行中の PHP より低い場合に、composer.json の PHP バージョンの固定をそれ以下にする
+     *
+     * 固定がない、または基準より高いと、サイトを表示する PHP で動かないパッケージが選ばれる
+     *
+     * @param string $php 基準とする PHP のバージョン
+     * @param string $cliPhp 実行中の PHP のバージョン
+     * @return void
+     * @checked
+     * @noTodo
+     * @unitTest
+     * @see getTargetPhpVersion()
+     */
+    public static function limitPhpPlatform(string $php, string $cliPhp = PHP_VERSION)
+    {
+        if (version_compare($php, $cliPhp, '>=')) return;
+        $file = new BcFile(self::$currentDir . 'composer.json');
+        $data = json_decode($file->read(), true);
+        $platform = $data['config']['platform']['php'] ?? null;
+        if (is_string($platform) && version_compare($platform, $php, '<=')) return;
+        $data['config']['platform']['php'] = implode('.', array_slice(explode('.', $php), 0, 2));
+        $json = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $file->write($json);
+    }
+
+    /**
      * PHP 8.1 の場合に、composer のパッケージのブロックを、実行するコマンドの間だけ解除する
      *
      * ブロックの対象になっていないバージョンが PHP 8.2 以上を必要とするパッケージがあり、
@@ -467,6 +495,19 @@ class BcComposer
     public static function skipBlockingForPhp81(int $phpVersionId = PHP_VERSION_ID)
     {
         if ($phpVersionId >= 80200) return;
+        self::skipBlocking();
+    }
+
+    /**
+     * composer のパッケージのブロックを、setup() を再度実行するまでの間だけ解除する
+     *
+     * @return void
+     * @checked
+     * @noTodo
+     * @unitTest
+     */
+    public static function skipBlocking()
+    {
         self::$export .= ' export COMPOSER_NO_SECURITY_BLOCKING=1;';
     }
 

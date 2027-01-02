@@ -25,6 +25,18 @@ return static function (MBConfig $mbConfig): void {
          * 正式リリース
          * タグの送信とマスタの送信
          */
+        // アップデートは、タグの composer.lock のバージョンをそのまま使う。
+        // 古いままタグを付けると、脆弱性のあるバージョンを配ることになるため確認する
+        $work = sys_get_temp_dir() . '/basercms_audit_' . getmypid();
+        mkdir($work);
+        copy(__DIR__ . '/composer.json', $work . '/composer.json');
+        copy(__DIR__ . '/composer-8.2.lock', $work . '/composer.lock');
+        exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/vendor/bin/composer') . ' audit --locked --no-dev --abandoned=ignore --format=summary --no-interaction -d ' . escapeshellarg($work) . ' 2>&1', $out, $code);
+        array_map('unlink', glob($work . '/*'));
+        rmdir($work);
+        if ($code !== 0) {
+            throw new RuntimeException("composer-8.2.lock の確認に失敗しました。bin/cake update_lock を実行し、変更をコミットしてからリリースしてください。\n" . implode("\n", $out));
+        }
 		$mbConfig->defaultBranch('master');
 		$mbConfig->workers([
 			UpdateReplaceReleaseWorker::class

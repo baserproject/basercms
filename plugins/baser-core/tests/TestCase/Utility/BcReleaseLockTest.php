@@ -17,6 +17,7 @@ use BaserCore\Utility\BcComposer;
 use BaserCore\Utility\BcFolder;
 use BaserCore\Utility\BcReleaseLock;
 use Cake\Core\Configure;
+use Composer\Semver\Semver;
 
 /**
  * BcReleaseLockTest
@@ -37,7 +38,7 @@ class BcReleaseLockTest extends BcTestCase
     {
         parent::setUp();
         (new BcFolder($this->dir . 'vendor' . DS . 'baserproject' . DS . 'baser-core'))->create();
-        Configure::write('BcApp.coreReleaseLockUrl', $this->dir . '{version}.json');
+        Configure::write('BcApp.coreReleaseFileUrl', $this->dir . '{version}' . DS . '{file}');
     }
 
     /**
@@ -46,7 +47,6 @@ class BcReleaseLockTest extends BcTestCase
     public function tearDown(): void
     {
         (new BcFolder($this->dir))->delete();
-        if (file_exists(TMP . 'basercms-9.9.9-lock.json')) unlink(TMP . 'basercms-9.9.9-lock.json');
         // static で保持される対象ディレクトリと環境変数を元に戻す
         BcComposer::setup();
         parent::tearDown();
@@ -55,11 +55,11 @@ class BcReleaseLockTest extends BcTestCase
     /**
      * ローカルのパッケージを作成し、composer.lock に書く内容を返す
      */
-    private function createPackage(string $name, string $version, array $require = []): array
+    private function createPackage(string $name, string $version, array $require = [], array $extra = []): array
     {
         $path = $this->dir . 'packages' . DS . str_replace('/', '-', $name) . '-' . $version;
         (new BcFolder($path))->create();
-        $data = ['name' => $name, 'version' => $version] + ($require ? ['require' => $require] : []);
+        $data = ['name' => $name, 'version' => $version] + ($require ? ['require' => $require] : []) + $extra;
         file_put_contents($path . DS . 'composer.json', json_encode($data));
         return $data + [
             'dist' => ['type' => 'path', 'url' => $path, 'reference' => $version],
@@ -89,29 +89,38 @@ class BcReleaseLockTest extends BcTestCase
     }
 
     /**
-     * サイトと、配布元の一覧を用意する
+     * サイトと、更新先のタグのファイルを用意する
+     *
+     * 更新先の baser-core は acme/lib の ^1.0 を必要とする。acme/lib は 1.9.0 まであるが、
+     * タグの composer.lock は 1.1.0（PHP 8.2 以上向けは 1.2.0）としている
      */
-    private function setUpSite(array $additions = [], array $addedPackages = []): void
+    private function setUpSite(array $additions = [], array $addedPackages = [], string $libConstraint = '^1.0'): void
     {
-        $config = ['platform' => ['php' => '8.1']];
+        $this->createPackage('baserproject/baser-core', '9.9.9', ['acme/lib' => $libConstraint]);
+        $this->createPackage('acme/lib', '1.9.0');
+        $this->createPackage('acme/added', '2.9.0');
         $this->writeJson('composer.json', [
-            'repositories' => [['packagist.org' => false]],
-            'require' => ['acme/core' => '1.0.0', 'acme/dropped' => '1.0.0'] + $additions,
-            'config' => $config
+            'repositories' => [['type' => 'path', 'url' => $this->dir . 'packages/*', 'options' => ['symlink' => false]], ['packagist.org' => false]],
+            'require' => ['baserproject/baser-core' => '1.0.0', 'acme/dropped' => '1.0.0'] + $additions,
+            'config' => ['platform' => ['php' => '8.1']]
         ]);
         $this->writeJson('composer.lock', $this->createLock(array_merge([
-            $this->createPackage('acme/core', '1.0.0'),
+            $this->createPackage('baserproject/baser-core', '1.0.0'),
             $this->createPackage('acme/dropped', '1.0.0'),
+            $this->createPackage('acme/lib', '1.0.0'),
         ], $addedPackages)));
         $this->writeJson('vendor/baserproject/baser-core/composer.json', ['require' => ['acme/dropped' => '1.0.0']]);
-        $sets = [];
-        foreach(['8.1' => '1.1.0', '8.2' => '1.2.0'] as $php => $version) {
-            $sets[$php] = [
-                'json' => ['require' => ['acme/core' => $version], 'config' => ['platform' => ['php' => $php]]],
-                'lock' => $this->createLock([$this->createPackage('acme/core', $version)])
-            ];
-        }
-        $this->writeJson('9.9.9.json', ['version' => '9.9.9', 'sets' => $sets]);
+
+        (new BcFolder($this->dir . '9.9.9'))->create();
+        $this->writeJson('9.9.9/composer.json', [
+            'require' => ['php' => '>=8.1', 'acme/lib' => '^1.0'],
+            'require-dev' => ['acme/dev' => '1.0.0'],
+            'config' => ['platform' => ['php' => '8.1']],
+            'replace' => ['baserproject/baser-core' => '9.9.9']
+        ]);
+        $this->writeJson('9.9.9/composer.lock', ['packages-dev' => [$this->createPackage('acme/dev', '1.0.0')]]
+            + $this->createLock([$this->createPackage('acme/lib', '1.1.0')]));
+        $this->writeJson('9.9.9/' . BcReleaseLock::LOCK_PHP82, $this->createLock([$this->createPackage('acme/lib', '1.2.0')]));
         BcComposer::setup('', $this->dir);
     }
 
@@ -119,48 +128,85 @@ class BcReleaseLockTest extends BcTestCase
      * test update
      * @dataProvider updateDataProvider
      */
-    public function testUpdate(string $php, string $expected)
+    public function testUpdate(string $php, string $expectedLib, string $expectedPlatform)
     {
         $this->setUpSite(['acme/added' => '^2.0'], [
-            $this->createPackage('acme/added', '2.0.0', ['acme/child' => '^1.0']),
-            $this->createPackage('acme/child', '1.0.0')
+            $this->createPackage('acme/added', '2.0.0', ['acme/child' => '^1.0', 'acme/virtual' => '^1.0']),
+            $this->createPackage('acme/child', '1.0.0'),
+            $this->createPackage('acme/provider', '1.0.0', [], ['provide' => ['acme/virtual' => '1.0.0']])
         ]);
+        $export = BcComposer::$export;
         $this->assertTrue(BcReleaseLock::update('9.9.9', $php));
-        // 独自に追加されたパッケージと依存は、いまのバージョンのまま残る
-        $this->assertEquals(
-            ['acme/added' => '2.0.0', 'acme/child' => '1.0.0', 'acme/core' => $expected],
-            $this->installedVersions()
-        );
+        // タグの composer.lock のバージョンに固定し、独自に追加されたパッケージと依存は、いまのバージョンのまま残す
+        $this->assertEquals([
+            'acme/added' => '2.0.0', 'acme/child' => '1.0.0', 'acme/provider' => '1.0.0',
+            'acme/lib' => $expectedLib, 'baserproject/baser-core' => '9.9.9'
+        ], $this->installedVersions());
         $json = json_decode(file_get_contents($this->dir . 'composer.json'), true);
-        $this->assertEquals(['acme/core' => $expected, 'acme/added' => '^2.0'], $json['require']);
+        $this->assertEquals(['php' => '>=8.1', 'baserproject/baser-core' => '9.9.9', 'acme/added' => '^2.0'], $json['require']);
+        $this->assertSame($expectedPlatform, $json['config']['platform']['php']);
+        // composer.lock が composer.json と一致している
+        $this->assertSame(0, BcComposer::execCommand('validate --no-check-publish --no-check-all')['code']);
+        // ブロックの解除が残らない
+        $this->assertSame($export, BcComposer::$export);
     }
 
     public static function updateDataProvider(): array
     {
         return [
-            'PHP 8.1' => ['8.1.34', '1.1.0'],
-            'PHP 8.2' => ['8.2.0', '1.2.0'],
-            'PHP 8.5' => ['8.5.12', '1.2.0'],
+            'PHP 8.1' => ['8.1.34', '1.1.0', '8.1'],
+            'PHP 8.2' => ['8.2.0', '1.2.0', '8.2'],
+            'PHP 8.5' => ['8.5.12', '1.2.0', '8.2'],
         ];
     }
 
     /**
-     * test update 一覧を利用できない場合は、composer.json / composer.lock を変更しない
+     * test update 引き継げないパッケージだけを選び直す
+     */
+    public function testUpdateResolveAdditions()
+    {
+        $this->setUpSite(['acme/added' => '^2.0', 'acme/keep' => '^1.0'], [
+            // 更新後のコアと両立しない
+            $this->createPackage('acme/added', '2.0.0', ['baserproject/baser-core' => '1.0.0']),
+            $this->createPackage('acme/keep', '1.0.0')
+        ]);
+        $this->createPackage('acme/keep', '1.9.0');
+        $this->assertTrue(BcReleaseLock::update('9.9.9', '8.1.34'));
+        $this->assertEquals([
+            'acme/added' => '2.9.0', 'acme/keep' => '1.0.0', 'acme/lib' => '1.1.0', 'baserproject/baser-core' => '9.9.9'
+        ], $this->installedVersions());
+    }
+
+    /**
+     * test update タグの composer.lock を利用できない場合は、composer.json / composer.lock を変更しない
      */
     public function testUpdateFallback()
     {
-        // 独自に追加されたパッケージが、更新後のコアと両立しない
-        $this->setUpSite(['acme/added' => '^2.0'], [
-            $this->createPackage('acme/added', '2.0.0', ['acme/core' => '1.0.0'])
-        ]);
-        $json = file_get_contents($this->dir . 'composer.json');
-        $lock = file_get_contents($this->dir . 'composer.lock');
-        $this->assertFalse(BcReleaseLock::update('9.9.9'));
-        $this->assertSame($json, file_get_contents($this->dir . 'composer.json'));
-        $this->assertSame($lock, file_get_contents($this->dir . 'composer.lock'));
+        $assertUnchanged = function(string $version, string $php) {
+            $json = file_get_contents($this->dir . 'composer.json');
+            $lock = file_get_contents($this->dir . 'composer.lock');
+            $this->assertFalse(BcReleaseLock::update($version, $php));
+            $this->assertSame($json, file_get_contents($this->dir . 'composer.json'));
+            $this->assertSame($lock, file_get_contents($this->dir . 'composer.lock'));
+        };
 
-        // 一覧がない
-        $this->assertFalse(BcReleaseLock::update('9.9.8'));
+        // 独自に追加されたパッケージに、更新後のコアと両立するバージョンがない
+        $this->setUpSite(['acme/added' => '2.0.0'], [
+            $this->createPackage('acme/added', '2.0.0', ['baserproject/baser-core' => '1.0.0'])
+        ]);
+        $assertUnchanged('9.9.9', '8.1.34');
+
+        // composer.lock の更新を忘れ、コアが必要とするバージョンと合わない
+        $this->setUpSite([], [], '^1.5');
+        $assertUnchanged('9.9.9', '8.1.34');
+
+        // PHP 8.2 以上向けの composer.lock がない
+        $this->setUpSite();
+        unlink($this->dir . '9.9.9' . DS . BcReleaseLock::LOCK_PHP82);
+        $assertUnchanged('9.9.9', '8.2.0');
+
+        // タグがない
+        $assertUnchanged('9.9.8', '8.1.34');
     }
 
     /**
@@ -179,48 +225,30 @@ class BcReleaseLockTest extends BcTestCase
      */
     public function testFetch()
     {
-        $set = ['json' => ['require' => ['a/b' => '1']], 'lock' => ['packages' => [['name' => 'a/b']]]];
-        $this->writeJson('9.9.9.json', ['version' => '9.9.9', 'sets' => ['8.1' => $set]]);
-        $this->assertEquals(['8.1' => $set], BcReleaseLock::fetch('9.9.9')['sets']);
+        $this->setUpSite();
+        $lib = fn($release) => $release['lock']['packages'][0]['version'];
 
-        // ファイルがない
-        $this->assertNull(BcReleaseLock::fetch('9.9.8'));
+        $release = BcReleaseLock::fetch('9.9.9', '8.1.34');
+        $this->assertSame('1.1.0', $lib($release));
+        $this->assertSame('8.1', $release['json']['config']['platform']['php']);
+        $this->assertSame([], $release['lock']['packages-dev']);
+
+        $release = BcReleaseLock::fetch('9.9.9', '8.10.0');
+        $this->assertSame('1.2.0', $lib($release));
+        $this->assertSame('8.2', $release['json']['config']['platform']['php']);
+
+        // composer.lock 自体が PHP 8.2 以上向けの場合
+        $this->writeJson('9.9.9/composer.json', ['require' => ['php' => '>=8.2'], 'config' => ['platform' => ['php' => '8.2']]]);
+        $this->assertSame('1.1.0', $lib(BcReleaseLock::fetch('9.9.9', '8.5.12')));
+
         // バージョンの形式が不正
         $this->assertNull(BcReleaseLock::fetch('../9.9.9'));
-        // バージョンが一致しない
-        $this->writeJson('9.9.7.json', ['version' => '9.9.9', 'sets' => ['8.1' => $set]]);
-        $this->assertNull(BcReleaseLock::fetch('9.9.7'));
-        // 内容が不足している
-        $this->writeJson('9.9.6.json', ['version' => '9.9.6', 'sets' => ['8.1' => ['json' => []]]]);
-        $this->assertNull(BcReleaseLock::fetch('9.9.6'));
         // JSON でない
-        file_put_contents($this->dir . '9.9.5.json', '<html>');
-        $this->assertNull(BcReleaseLock::fetch('9.9.5'));
+        file_put_contents($this->dir . '9.9.9/composer.lock', '<html>');
+        $this->assertNull(BcReleaseLock::fetch('9.9.9', '8.5.12'));
         // 接続できない
-        Configure::write('BcApp.coreReleaseLockUrl', 'http://127.0.0.1:1/{version}.json');
+        Configure::write('BcApp.coreReleaseFileUrl', 'http://127.0.0.1:1/{version}/{file}');
         $this->assertNull(BcReleaseLock::fetch('9.9.9'));
-    }
-
-    /**
-     * test selectSet
-     * @dataProvider selectSetDataProvider
-     */
-    public function testSelectSet(string $php, ?array $expected)
-    {
-        $sets = ['8.1' => ['a'], '8.10' => ['c'], '8.2' => ['b']];
-        $this->assertSame($expected, BcReleaseLock::selectSet($sets, $php));
-    }
-
-    public static function selectSetDataProvider(): array
-    {
-        return [
-            ['8.0.30', null],
-            ['8.1.0', ['a']],
-            ['8.1.34', ['a']],
-            ['8.2.0', ['b']],
-            ['8.5.12', ['b']],
-            ['8.10.1', ['c']],
-        ];
     }
 
     /**
@@ -251,14 +279,15 @@ class BcReleaseLockTest extends BcTestCase
     {
         $result = BcReleaseLock::mergeJson(
             [
-                'require' => ['acme/core' => '1', 'acme/added' => '1'], 'require-dev' => ['acme/old-dev' => '1'],
+                'require' => ['baserproject/baser-core' => '1', 'acme/added' => '1'], 'require-dev' => ['acme/old-dev' => '1'],
                 'repositories' => ['custom'], 'config' => ['sort-packages' => true, 'platform' => ['php' => '8.1', 'ext-intl' => '1']]
             ],
-            ['require' => ['acme/core' => '2'], 'config' => ['platform' => ['php' => '8.2']], 'repositories' => ['release']],
+            ['require' => ['php' => '>=8.2', 'acme/lib' => '2'], 'config' => ['platform' => ['php' => '8.2']], 'repositories' => ['release']],
+            '2',
             ['require' => ['acme/added' => '1'], 'require-dev' => []]
         );
         $this->assertEquals([
-            'require' => ['acme/core' => '2', 'acme/added' => '1'],
+            'require' => ['php' => '>=8.2', 'baserproject/baser-core' => '2', 'acme/added' => '1'],
             'repositories' => ['custom'],
             'config' => ['sort-packages' => true, 'platform' => ['php' => '8.2', 'ext-intl' => '1']]
         ], $result);
@@ -293,42 +322,72 @@ class BcReleaseLockTest extends BcTestCase
     }
 
     /**
-     * test create
+     * test updateFiles
      */
-    public function testCreate()
+    public function testUpdateFiles()
     {
-        $this->setUpSite();
-        $package = $this->createPackage('acme/core', '1.0.0');
-        $this->writeJson('composer.json', [
-            'repositories' => [['type' => 'path', 'url' => $package['dist']['url']], ['packagist.org' => false]],
-            'require' => ['acme/core' => '1.0.0'],
+        $this->createPackage('acme/lib', '1.0.0');
+        $this->createPackage('acme/dev', '1.0.0');
+        $json = [
+            'repositories' => [['type' => 'path', 'url' => $this->dir . 'packages/*'], ['packagist.org' => false]],
+            'require' => ['acme/lib' => '^1.0'], 'require-dev' => ['acme/dev' => '^1.0'],
             'config' => ['platform' => ['php' => '8.1']]
-        ]);
-        $json = file_get_contents($this->dir . 'composer.json');
+        ];
+        $this->writeJson('composer.json', $json);
+        $read = fn($file) => json_decode(file_get_contents($this->dir . $file), true);
+
+        BcReleaseLock::updateFiles($this->dir);
+
+        $this->assertSame('8.1', $read('composer.lock')['platform-overrides']['php']);
+        $this->assertCount(1, $read('composer.lock')['packages-dev']);
+        $this->assertSame('8.2', $read(BcReleaseLock::LOCK_PHP82)['platform-overrides']['php']);
+        $this->assertSame(['acme/lib'], array_column($read(BcReleaseLock::LOCK_PHP82)['packages'], 'name'));
+        $this->assertSame([], $read(BcReleaseLock::LOCK_PHP82)['packages-dev']);
+        $this->assertEquals($json, $read('composer.json'));
+
+        // 更新できない場合は変更しない
         $lock = file_get_contents($this->dir . 'composer.lock');
+        $this->writeJson('composer.json', ['require' => ['acme/lib' => '^5.0']] + $json);
+        try {
+            BcReleaseLock::updateFiles($this->dir);
+            $this->fail();
+        } catch (BcException) {
+            $this->assertSame($lock, file_get_contents($this->dir . 'composer.lock'));
+        }
+    }
 
-        $path = BcReleaseLock::create('9.9.9', $this->dir);
+    /**
+     * 開発レポジトリの composer.lock が、アップデートの土台として使えることを確認する
+     *
+     * 失敗した場合は `bin/cake update_lock` を実行する
+     */
+    public function testRepositoryLock()
+    {
+        $json = json_decode(file_get_contents(ROOT . DS . 'composer.json'), true);
+        $requires = [];
+        foreach(glob(ROOT . DS . 'plugins' . DS . '*' . DS . 'composer.json') as $path) {
+            $plugin = json_decode(file_get_contents($path), true);
+            foreach($plugin['require'] ?? [] as $name => $constraint) {
+                if (!str_contains($name, '/') || str_starts_with($name, 'baserproject/')) continue;
+                $requires[$name][basename(dirname($path))] = $constraint;
+            }
+        }
+        // ルートにしかないパッケージは、アップデートしたサイトに入らない
+        $root = array_filter($json['require'], fn($name) => str_contains($name, '/'), ARRAY_FILTER_USE_KEY);
+        $this->assertSame([], array_keys(array_diff_key($root, $requires)), 'ルートの composer.json のパッケージを、必要とするプラグインの composer.json にも追加してください。');
 
-        $this->assertSame(TMP . 'basercms-9.9.9-lock.json', $path);
-        $release = json_decode(file_get_contents($path), true);
-        $this->assertSame('9.9.9', $release['version']);
-        $this->assertEquals(Configure::read('BcApp.coreReleaseLockPhpVersions'), array_keys($release['sets']));
-        // 配布パッケージと同じ PHP 向けは、配布パッケージの内容をそのまま使う
-        $this->assertEquals(json_decode($lock, true), $release['sets']['8.1']['lock']);
-        $this->assertSame('8.2', $release['sets']['8.2']['json']['config']['platform']['php']);
-        $this->assertSame('8.2', $release['sets']['8.2']['lock']['platform-overrides']['php']);
-        // 配布パッケージの内容は変わらない
-        $this->assertSame($json, file_get_contents($this->dir . 'composer.json'));
-        $this->assertSame($lock, file_get_contents($this->dir . 'composer.lock'));
-
-        // 作成できない場合
-        $this->writeJson('composer.json', [
-            'repositories' => [['packagist.org' => false]],
-            'require' => ['acme/core' => '5.0.0'],
-            'config' => ['platform' => ['php' => '8.1']]
-        ]);
-        $this->expectException(BcException::class);
-        BcReleaseLock::create('9.9.9', $this->dir);
+        foreach(['composer.lock', BcReleaseLock::LOCK_PHP82] as $file) {
+            $versions = array_column(json_decode(file_get_contents(ROOT . DS . $file), true)['packages'], 'version', 'name');
+            foreach($requires as $name => $constraints) {
+                $this->assertArrayHasKey($name, $versions, "{$file} に {$name} がありません。bin/cake update_lock を実行してください。");
+                foreach($constraints as $plugin => $constraint) {
+                    $this->assertTrue(
+                        Semver::satisfies($versions[$name], $constraint),
+                        "{$file} の {$name} {$versions[$name]} が、{$plugin} の {$constraint} と合いません。bin/cake update_lock を実行してください。"
+                    );
+                }
+            }
+        }
     }
 
 }

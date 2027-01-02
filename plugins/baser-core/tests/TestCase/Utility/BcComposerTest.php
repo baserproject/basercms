@@ -521,6 +521,31 @@ class BcComposerTest extends BcTestCase
     }
 
     /**
+     * test limitPhpPlatform
+     * @dataProvider limitPhpPlatformDataProvider
+     */
+    public function testLimitPhpPlatform(string $php, string $cliPhp, ?string $platform, ?string $expected)
+    {
+        $path = TMP_TESTS . 'composer.json';
+        (new BcFile($path))->write(json_encode(['config' => $platform ? ['platform' => ['php' => $platform]] : ['sort-packages' => true]]));
+        BcComposer::setup('', TMP_TESTS);
+        BcComposer::limitPhpPlatform($php, $cliPhp);
+        $data = json_decode((new BcFile($path))->read(), true);
+        unlink($path);
+        $this->assertSame($expected, $data['config']['platform']['php'] ?? null);
+    }
+
+    public static function limitPhpPlatformDataProvider(): array
+    {
+        return [
+            '固定がない場合は基準にする' => ['8.1.34', '8.5.12', null, '8.1'],
+            '固定が基準より高い場合は下げる' => ['8.1.34', '8.5.12', '8.2', '8.1'],
+            '固定が基準以下なら変えない' => ['8.3.1', '8.5.12', '8.2', '8.2'],
+            '実行中の PHP が基準なら変えない' => ['8.5.12', '8.5.12', null, null],
+        ];
+    }
+
+    /**
      * test skipBlockingForPhp81
      * @return void
      */
@@ -538,6 +563,10 @@ class BcComposerTest extends BcTestCase
         // setup() で元に戻る
         BcComposer::setup();
         $this->assertSame($default, BcComposer::$export);
+
+        BcComposer::skipBlocking();
+        $this->assertStringContainsString('export COMPOSER_NO_SECURITY_BLOCKING=1;', BcComposer::createCommand('update'));
+        BcComposer::setup();
     }
 
     /**
