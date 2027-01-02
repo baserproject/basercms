@@ -211,8 +211,14 @@ class ContentsController extends BcAdminAppController
             $this->ajaxError(500, __d('baser_core', '無効な処理です。'));
         }
         $this->disableAutoRender();
+        $trash = $service->getTrash($id);
         if ($restored = $service->restore($id)) {
-            $this->BcMessage->setSuccess(__d('baser_core', 'ゴミ箱「{0}」を戻しました。', $restored->title));
+            $message = __d('baser_core', 'ゴミ箱「{0}」を非公開の状態で戻しました。', $restored->title);
+            if ($notices = $service->getRestoreNotices($trash, $restored)) {
+                $this->BcMessage->setWarning(implode("\n", array_merge([$message], $notices)), true);
+            } else {
+                $this->BcMessage->setSuccess($message);
+            }
             return $this->redirect(['action' => 'index']);
         } else {
             $this->BcMessage->setError(__d('baser_core', 'ゴミ箱から戻す事に失敗しました。'));

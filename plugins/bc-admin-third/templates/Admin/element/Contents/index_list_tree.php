@@ -17,6 +17,7 @@ use BaserCore\View\BcAdminAppView;
  * @var BcAdminAppView $this
  * @var array $contents
  * @var bool $isContentDeletable
+ * @var array $trashedPlaces ゴミ箱の一覧でのみ渡される、元の場所を表す文言
  */
 ?>
 
@@ -82,6 +83,9 @@ use BaserCore\View\BcAdminAppView;
     <li id="node-<?= $content->id ?>" data-jstree='<?= h(json_encode($jstreeData, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>'class="<?php if ($open): ?>jstree-open<?php endif ?> display-none"
     ><?php
       echo h($content->title);
+      if (isset($trashedPlaces[$content->id])) {
+        echo ' ' . h(__d('baser_core', '［元の場所：{0}］', $trashedPlaces[$content->id]));
+      }
       if (!empty($content->children)) {
         $this->BcBaser->element('Contents/index_list_tree', ['contents' => $content->children]);
       }

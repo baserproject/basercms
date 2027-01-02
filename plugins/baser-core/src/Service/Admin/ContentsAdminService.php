@@ -127,6 +127,7 @@ class ContentsAdminService extends ContentsService implements ContentsAdminServi
     {
         return [
             'contents' => $contents,
+            'trashedPlaces' => is_iterable($contents)? $this->getTrashedPlaceTexts($contents) : [],
             'isContentDeletable' => $this->isContentDeletable(),
             'isUseMoveContents' => false,
             'editInIndexDisabled' => false

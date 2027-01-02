@@ -608,7 +608,7 @@ class ContentFoldersTool extends BaseMcpTool
         $aliases = array_filter($contents, fn($content) => $content->alias_id);
         $others = array_filter($contents, fn($content) => !$content->alias_id);
         foreach(array_merge($aliases, array_reverse($others)) as $content) {
-            if (!$contentsService->delete($content->id)) {
+            if (!$contentsService->delete($content->id, $contents[0]->id)) {
                 throw new BcException('コンテンツフォルダの削除に失敗しました。何も削除していません。');
             }
         }
