@@ -26,16 +26,40 @@ return static function (MBConfig $mbConfig): void {
          * タグの送信とマスタの送信
          */
         // アップデートは、タグの composer.lock のバージョンをそのまま使う。
-        // 古いままタグを付けると、脆弱性のあるバージョンを配ることになるため確認する
-        $work = sys_get_temp_dir() . '/basercms_audit_' . getmypid();
-        mkdir($work);
-        copy(__DIR__ . '/composer.json', $work . '/composer.json');
-        copy(__DIR__ . '/composer-8.2.lock', $work . '/composer.lock');
-        exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/vendor/bin/composer') . ' audit --locked --no-dev --abandoned=ignore --format=summary --no-interaction -d ' . escapeshellarg($work) . ' 2>&1', $out, $code);
-        array_map('unlink', glob($work . '/*'));
-        rmdir($work);
-        if ($code !== 0) {
-            throw new RuntimeException("composer-8.2.lock の確認に失敗しました。bin/cake update_lock を実行し、変更をコミットしてからリリースしてください。\n" . implode("\n", $out));
+        // 古いままタグを付けると、脆弱性のあるバージョンや、前の配布パッケージより古いバージョンを配ることになるため確認する
+        $composer = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/vendor/bin/composer');
+        $errors = [];
+        foreach(['composer.lock' => '8.1', 'composer-8.2.lock' => '8.2'] as $file => $php) {
+            $work = sys_get_temp_dir() . '/basercms_lock_' . getmypid();
+            mkdir($work);
+            $json = json_decode(file_get_contents(__DIR__ . '/composer.json'), true);
+            $json['config']['platform']['php'] = $php;
+            // 開発に使うパッケージは配布しないため、確認の対象にしない
+            unset($json['require-dev']);
+            file_put_contents($work . '/composer.json', json_encode($json, JSON_UNESCAPED_SLASHES));
+            copy(__DIR__ . '/' . $file, $work . '/composer.lock');
+            $options = ' --no-interaction --no-ansi -d ' . escapeshellarg($work) . ' 2>&1';
+
+            $out = [];
+            exec('COMPOSER_NO_SECURITY_BLOCKING=1 ' . $composer . ' update --dry-run --no-install --no-scripts --no-plugins --with-all-dependencies --ignore-platform-req=ext-*' . $options, $out, $code);
+            $old = preg_grep('/^\s+- Upgrading /', $out);
+            if ($code !== 0) {
+                $errors[] = $file . " が最新かどうかを確認できませんでした。\n" . implode("\n", $out);
+            } elseif ($old) {
+                $errors[] = $file . " に古いバージョンがあります。\n" . implode("\n", array_unique($old));
+            }
+
+            // PHP 8.1 で動くものには、脆弱性のないバージョンがないパッケージがあるため、8.2 以上向けだけを確認する
+            if ($file === 'composer-8.2.lock') {
+                $out = [];
+                exec($composer . ' audit --locked --no-dev --abandoned=ignore --format=summary' . $options, $out, $code);
+                if ($code !== 0) $errors[] = $file . " に脆弱性のあるバージョンがあります。\n" . implode("\n", $out);
+            }
+            array_map('unlink', glob($work . '/*'));
+            rmdir($work);
+        }
+        if ($errors) {
+            throw new RuntimeException("bin/cake update_lock を実行し、変更をコミットしてからリリースしてください。\n" . implode("\n", $errors));
         }
 		$mbConfig->defaultBranch('master');
 		$mbConfig->workers([
